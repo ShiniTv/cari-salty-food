@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://carisaltyfood.com/sitemap-index.xml

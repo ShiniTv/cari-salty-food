@@ -1,0 +1,11 @@
+# Minimal Supabase project config for local CLI
+project_id = "cari-salty-food"
+
+[api]
+enabled = true
+
+[db]
+port = 54322
+
+[functions.create-pedido]
+verify_jwt = true

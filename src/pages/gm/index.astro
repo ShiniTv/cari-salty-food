@@ -1,0 +1,10 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { GmApp } from "../../components/gm/GmApp";
+---
+
+<Layout title="GM — Cari Salty Food" description="Panel privado" noCart noIndex noHeader noFooter forceTheme="dark">
+  <section class="flex flex-1 flex-col">
+    <GmApp client:load />
+  </section>
+</Layout>

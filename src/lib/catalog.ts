@@ -1,0 +1,201 @@
+import { createBrowserClient, createServiceClient, getSupabaseEnv } from "./supabase/client";
+import {
+  CATEGORIES,
+  MENU_ITEMS,
+  type MenuCategory,
+  type MenuItem,
+  type MenuCategoryId,
+} from "../data/menu";
+import { SITE } from "../data/site";
+
+export type Promotion = {
+  id: string;
+  titulo: string;
+  copy: string | null;
+  imagen_url: string | null;
+  descuento_pct: number | null;
+  banner: boolean;
+  activo: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+};
+
+export type SiteContentMap = Record<string, string>;
+
+function rowToItem(r: {
+  id: string;
+  categoria: string;
+  titulo: string;
+  descripcion: string | null;
+  imagen_url: string | null;
+  precio: number | string;
+  disponible: boolean;
+  orden: number;
+  destacado: boolean;
+  nuevo: boolean;
+  alt_text?: string | null;
+}): MenuItem {
+  return {
+    id: r.id,
+    category: r.categoria as MenuCategoryId,
+    title: r.titulo,
+    description: r.descripcion || "",
+    price: Number(r.precio),
+    image: r.imagen_url || undefined,
+    disponible: r.disponible,
+    orden: r.orden,
+    destacado: r.destacado,
+    nuevo: r.nuevo,
+  };
+}
+
+export async function getCatalog(): Promise<{ categories: MenuCategory[]; items: MenuItem[] }> {
+  const { configured } = getSupabaseEnv();
+  if (!configured) {
+    return { categories: CATEGORIES, items: MENU_ITEMS };
+  }
+
+  const client = createServiceClient() || createBrowserClient();
+  if (!client) return { categories: CATEGORIES, items: MENU_ITEMS };
+
+  try {
+    const [{ data: cats }, { data: items }] = await Promise.all([
+      client.from("categorias").select("*").order("orden"),
+      client.from("items").select("*").order("orden"),
+    ]);
+
+    if (!cats?.length || !items?.length) {
+      return { categories: CATEGORIES, items: MENU_ITEMS };
+    }
+
+    return {
+      categories: cats.map((c) => ({
+        id: c.id as MenuCategoryId,
+        nombre: c.nombre,
+        orden: c.orden,
+        highlight: !!c.highlight,
+      })),
+      items: items.map(rowToItem),
+    };
+  } catch {
+    return { categories: CATEGORIES, items: MENU_ITEMS };
+  }
+}
+
+export async function getAllItemsForPricing(): Promise<
+  { id: string; titulo: string; precio: number; disponible: boolean }[]
+> {
+  const { configured } = getSupabaseEnv();
+  if (!configured) {
+    return MENU_ITEMS.map((i) => ({
+      id: i.id,
+      titulo: i.title,
+      precio: i.price,
+      disponible: i.disponible !== false,
+    }));
+  }
+
+  const client = createServiceClient() || createBrowserClient();
+  if (!client) {
+    return MENU_ITEMS.map((i) => ({
+      id: i.id,
+      titulo: i.title,
+      precio: i.price,
+      disponible: i.disponible !== false,
+    }));
+  }
+
+  const { data } = await client.from("items").select("id, titulo, precio, disponible");
+  if (!data?.length) {
+    return MENU_ITEMS.map((i) => ({
+      id: i.id,
+      titulo: i.title,
+      precio: i.price,
+      disponible: i.disponible !== false,
+    }));
+  }
+  return data.map((r) => ({
+    id: r.id,
+    titulo: r.titulo,
+    precio: Number(r.precio),
+    disponible: r.disponible,
+  }));
+}
+
+export async function getSiteContent(): Promise<SiteContentMap> {
+  const defaults: SiteContentMap = {
+    "home.tagline": SITE.tagline,
+    "home.slogan": SITE.slogan,
+    "contacto.horarios": SITE.hoursPlaceholder,
+    "contacto.zonas_delivery": "Consultar por WhatsApp al pedir",
+    "pago.titular": "Cari Salty Food",
+    "pago.pago_movil": SITE.whatsappDisplay,
+    "pago.banco": "Consultar en el panel",
+    "pago.instrucciones":
+      "Realizá el pago por Pago Móvil o transferencia y subí el comprobante en tu enlace de pedido.",
+    "nosotros.testimonio_1_quote":
+      "La Cari es otra cosa: pan suave, crunch real y el cheddar en su punto. Las #1 de la ciudad, sin discusión.",
+    "nosotros.testimonio_1_author": "@sofi.comeria",
+    "nosotros.testimonio_2_quote":
+      "Pedí por WhatsApp y llegó caliente. La Royal me salvó el viernes y el sabor se quedó hasta el lunes.",
+    "nosotros.testimonio_2_author": "@alejandro.apure",
+    "nosotros.testimonio_3_quote":
+      "Vinimos por una burger y nos quedamos por los tequeños. Todo para compartir, todo delicioso.",
+    "nosotros.testimonio_3_author": "@losmarquitosve",
+    "media.hero_bg": "/media/hero-bg.png",
+    "media.nosotros_hero": "/media/burger-duo.jpg",
+    "media.nosotros_cocina": "/media/burger-hands.jpg",
+    "media.nosotros_mesa": "/media/food-3.jpg",
+    "media.social_1": "/media/burger-duo.jpg",
+    "media.social_2": "/media/burger-close.jpg",
+    "media.social_3": "/media/food-3.jpg",
+    "media.social_4": "/media/burger-bacon.jpg",
+  };
+
+  const { configured } = getSupabaseEnv();
+  if (!configured) return defaults;
+
+  const client = createServiceClient() || createBrowserClient();
+  if (!client) return defaults;
+
+  try {
+    const { data } = await client.from("site_content").select("section_key, field_key, value_text");
+    if (!data?.length) return defaults;
+    const map = { ...defaults };
+    for (const row of data) {
+      if (row.value_text) map[`${row.section_key}.${row.field_key}`] = row.value_text;
+    }
+    return map;
+  } catch {
+    return defaults;
+  }
+}
+
+export async function getActivePromotions(): Promise<Promotion[]> {
+  const { configured } = getSupabaseEnv();
+  if (!configured) return [];
+
+  const client = createServiceClient() || createBrowserClient();
+  if (!client) return [];
+
+  try {
+    const { data } = await client
+      .from("promotions")
+      .select("id, titulo, copy, imagen_url, descuento_pct, banner, activo, starts_at, ends_at")
+      .eq("activo", true)
+      .order("orden");
+
+    const now = Date.now();
+    return ((data || []) as Promotion[]).filter((p) => {
+      if (p.starts_at && new Date(p.starts_at).getTime() > now) return false;
+      if (p.ends_at && new Date(p.ends_at).getTime() < now) return false;
+      return true;
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function getFeaturedFromItems(items: MenuItem[], limit = 4): MenuItem[] {
+  return items.filter((i) => i.destacado && i.disponible !== false).slice(0, limit);
+}

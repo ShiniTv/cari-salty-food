@@ -1,0 +1,43 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "./database.types";
+
+export type { Database };
+
+let browserClient: SupabaseClient<Database> | null = null;
+
+export function getSupabaseEnv() {
+  const url = import.meta.env.PUBLIC_SUPABASE_URL as string | undefined;
+  const anon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined;
+  return { url, anon, configured: Boolean(url && anon) };
+}
+
+export function createBrowserClient(): SupabaseClient<Database> | null {
+  const { url, anon, configured } = getSupabaseEnv();
+  if (!configured || !url || !anon) return null;
+  if (!browserClient) {
+    browserClient = createClient<Database>(url, anon, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  }
+  return browserClient;
+}
+
+export function createServiceClient(): SupabaseClient<Database> | null {
+  const url =
+    (import.meta.env.SUPABASE_URL as string | undefined) ||
+    (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined);
+  const key = import.meta.env.SUPABASE_SERVICE_ROLE_KEY as string | undefined;
+  if (!url || !key) return null;
+  return createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+export async function isGmUser(client: SupabaseClient<Database>, userId: string): Promise<boolean> {
+  const { data } = await client.from("profiles").select("role").eq("user_id", userId).maybeSingle();
+  return data?.role === "gm";
+}

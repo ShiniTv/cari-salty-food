@@ -1,0 +1,24 @@
+---
+import { formatPrice } from "../../data/menu";
+
+/**
+ * Price chip — soft Apple-like tag, Cari contrast (white/black)
+ */
+interface Props {
+  price: number;
+  dark?: boolean;
+  class?: string;
+}
+
+const { price, dark = false, class: className = "" } = Astro.props;
+---
+
+<span
+  class:list={[
+    "inline-flex items-center rounded-[var(--radius-cta)] px-2.5 py-1 text-[12px] font-semibold tabular-nums leading-none sm:text-[13px]",
+    dark ? "bg-black/90 text-white" : "bg-white text-black",
+    className,
+  ]}
+>
+  {formatPrice(price)}
+</span>

@@ -1,0 +1,57 @@
+---
+/**
+ * Info window / bar — soft Apple-like tile row for contact actions
+ */
+interface Props {
+  href?: string;
+  badge: string;
+  label: string;
+  target?: string;
+  rel?: string;
+  class?: string;
+}
+
+const { href, badge, label, target, rel, class: className = "" } = Astro.props;
+const shell =
+  "flex min-w-0 items-center gap-4 overflow-hidden rounded-[var(--radius-lg)] px-5 py-4 transition duration-[var(--duration-base)] ease-[var(--ease-out)] sm:px-6 sm:py-5";
+---
+
+{
+  href ? (
+    <a
+      href={href}
+      class={`${shell} border border-black/5 bg-white text-black shadow-[var(--shadow-soft)] hover:bg-[var(--color-orange)] ${className}`}
+      target={target}
+      rel={rel}
+    >
+      <span
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-cta)] bg-black text-[11px] font-semibold uppercase tracking-wide text-white"
+        aria-hidden="true"
+      >
+        {badge}
+      </span>
+      <span class="min-w-0 text-left">
+        <span class="block text-[12px] font-medium text-black/45">{label}</span>
+        <span class="mt-0.5 block font-display text-base uppercase leading-tight sm:text-lg [overflow-wrap:anywhere]">
+          <slot />
+        </span>
+      </span>
+      <span class="ml-auto text-xl text-black/30" aria-hidden="true">›</span>
+    </a>
+  ) : (
+    <div class={`${shell} border border-white/10 bg-[var(--color-tile)] ${className}`}>
+      <span
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[11px] font-semibold uppercase tracking-wide text-black"
+        aria-hidden="true"
+      >
+        {badge}
+      </span>
+      <span class="min-w-0 text-left">
+        <span class="block text-[12px] font-medium text-[var(--color-orange)]">{label}</span>
+        <span class="mt-0.5 block text-[length:var(--text-base)] leading-snug text-white/75">
+          <slot />
+        </span>
+      </span>
+    </div>
+  )
+}

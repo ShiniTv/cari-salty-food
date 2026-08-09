@@ -1,0 +1,28 @@
+---
+/**
+ * Eyebrow / etiqueta — apple.com section labels, Cari orange accent
+ */
+interface Props {
+  tone?: "orange" | "muted" | "ink" | "white";
+  class?: string;
+}
+
+const tones = {
+  orange: "text-[var(--color-orange)]",
+  muted: "text-[var(--color-muted)]",
+  ink: "text-black/50",
+  white: "text-white/70",
+};
+
+const { tone = "orange", class: className = "" } = Astro.props;
+---
+
+<span
+  class:list={[
+    "inline-block text-[12px] font-semibold tracking-tight sm:text-[13px]",
+    tones[tone],
+    className,
+  ]}
+>
+  <slot />
+</span>

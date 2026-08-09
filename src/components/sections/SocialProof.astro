@@ -1,0 +1,96 @@
+---
+import Button from "../ui/Button.astro";
+import Label from "../ui/Label.astro";
+import OptImg from "../ui/OptImg.astro";
+import { SITE } from "../../data/site";
+
+interface Props {
+  slogan?: string;
+  gallery?: string[];
+}
+
+const { slogan = SITE.slogan, gallery = [] } = Astro.props;
+
+const galleryPhotos = [
+  { img: gallery[0] || "/media/burger-duo.jpg", alt: "Burgers Cari", depth: "1.4", rotate: "-rotate-6", offset: "md:translate-y-8" },
+  { img: gallery[1] || "/media/burger-close.jpg", alt: "Burger close up", depth: "1.9", rotate: "rotate-3", offset: "md:-translate-y-3" },
+  { img: gallery[2] || "/media/food-3.jpg", alt: "Food combo", depth: "1.2", rotate: "-rotate-3", offset: "md:-translate-y-6" },
+  { img: gallery[3] || "/media/burger-bacon.jpg", alt: "Bacon burger", depth: "1.6", rotate: "rotate-6", offset: "md:translate-y-5" },
+];
+---
+
+<section class="py-[var(--space-unit)] relative overflow-hidden">
+  <div
+    class="mx-auto flex flex-col items-center justify-center w-[var(--container-wide)] rounded-[var(--radius-xl)] bg-gradient-to-b from-[var(--color-tile)] to-black/90 p-8 md:p-14 text-center border border-white/10 relative shadow-xl"
+    data-animate="mouse-parallax"
+  >
+    <Label>Comunidad & Social</Label>
+
+    <h2 class="font-display mt-3.5 max-w-3xl text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white md:text-[clamp(2.5rem,3.8vw,4.25rem)]">
+      {slogan}
+    </h2>
+
+    <p class="mx-auto mt-4 max-w-lg text-[length:var(--text-base)] leading-relaxed text-white/65">
+      Seguinos en Instagram para enterarte de los lanzamientos, promos relámpago y el contenido más tentador.
+    </p>
+
+    {/* Floating gallery around a glowing follow button */}
+    <div class="mt-12 flex w-full flex-wrap items-center justify-center gap-4 md:gap-6">
+      {
+        galleryPhotos.map((photo) => (
+          <div class="will-change-transform" data-depth={photo.depth}>
+            <div class={`group aspect-square w-24 h-24 md:w-36 md:h-36 overflow-hidden rounded-[var(--radius-md)] border border-white/10 shadow-xl transition-transform duration-500 ${photo.rotate} ${photo.offset}`}>
+              <OptImg
+                src={photo.img}
+                alt={photo.alt}
+                class="h-full w-full object-cover transition-transform duration-700 ease-[var(--ease-out)] group-hover:scale-110"
+                loading="lazy"
+                decoding="async"
+                sizes="144px"
+              />
+            </div>
+          </div>
+        ))
+      }
+
+      <a
+        href={SITE.instagramUrl}
+        target="_blank"
+        rel="noopener"
+        class="relative grid h-28 w-28 md:h-40 md:w-40 place-items-center rounded-full will-change-transform"
+        data-depth="2.4"
+        aria-label={`Seguinos en Instagram ${SITE.instagramHandle}`}
+      >
+        <span class="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_35%,var(--color-orange-soft),var(--color-orange))] animate-pulse-glow transition-transform duration-500 hover:scale-105"></span>
+        <span class="absolute inset-1 rounded-full bg-[var(--color-orange)]"></span>
+        <span class="relative z-10 px-2 text-center text-black md:px-3">
+          <span class="block font-display text-sm md:text-base uppercase leading-none">Seguinos</span>
+          <span class="mt-1.5 block text-[9px] font-bold uppercase tracking-wide opacity-80 md:text-[10px] md:tracking-wider">{SITE.instagramHandle}</span>
+        </span>
+      </a>
+    </div>
+
+    <div class="mt-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+      <Button href={SITE.instagramUrl} target="_blank" rel="noopener" size="lg">
+        Ver en Instagram {SITE.instagramHandle}
+      </Button>
+      <Button href="/nosotros" variant="link">Conocé nuestra historia</Button>
+    </div>
+  </div>
+</section>
+
+<style>
+  @keyframes pulse-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 40px -8px rgba(242, 101, 34, 0.7);
+    }
+    50% {
+      box-shadow: 0 0 90px -6px rgba(242, 101, 34, 1);
+    }
+  }
+
+  .animate-pulse-glow {
+    animation: pulse-glow 2.6s ease-in-out infinite;
+  }
+</style>

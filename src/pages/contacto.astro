@@ -1,0 +1,91 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Button from "../components/ui/Button.astro";
+import InfoBar from "../components/ui/InfoBar.astro";
+import Label from "../components/ui/Label.astro";
+import { SITE } from "../data/site";
+import { getSiteContent } from "../lib/catalog";
+
+const content = await getSiteContent();
+const horarios = content["contacto.horarios"] || SITE.hoursPlaceholder;
+const zonasRaw = content["contacto.zonas_delivery"] || "Consultar por WhatsApp al pedir";
+const zonas = zonasRaw
+  .split(/[;,]/)
+  .map((z) => z.trim())
+  .filter(Boolean);
+const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.state}`);
+---
+
+<Layout title={`Contacto — ${SITE.name}`} description={`Ubicación, delivery y WhatsApp de ${SITE.name} en ${SITE.city}.`}>
+  <section class="relative flex flex-1 flex-col pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
+    <header class="mx-auto w-[var(--container)] shrink-0 text-center">
+      <Label>Contacto</Label>
+      <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] text-white md:text-[clamp(2.75rem,5vw,4.25rem)]">
+        Delivery & <span class="text-[var(--color-orange)]">pick-up</span>
+      </h1>
+      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
+        Pedidos por WhatsApp. Sin apps intermedias.
+      </p>
+    </header>
+
+    <div class="mx-auto mt-10 grid w-[var(--container-wide)] flex-1 gap-4 lg:mt-12 lg:grid-cols-2 lg:gap-5 lg:items-stretch">
+      <div class="flex min-w-0 flex-col justify-center gap-3" data-animate="fade-up">
+        <InfoBar href={SITE.whatsappUrl} badge="WA" label="WhatsApp" target="_blank" rel="noopener">
+          {SITE.whatsappDisplay}
+        </InfoBar>
+        <InfoBar href={SITE.instagramUrl} badge="IG" label="Instagram" target="_blank" rel="noopener">
+          {SITE.instagramHandle}
+        </InfoBar>
+        <InfoBar badge="LOC" label="Ubicación">
+          {SITE.address}<br />{SITE.city}, {SITE.state}
+        </InfoBar>
+        <InfoBar badge="HR" label="Horarios">
+          {horarios}
+        </InfoBar>
+        {zonas.length > 0 && (
+          <InfoBar badge="ZNS" label="Zonas de delivery">
+            <ul class="flex flex-wrap gap-x-2 gap-y-1">
+              {zonas.map((z) => (
+                <li key={z} class="inline-flex items-center rounded-full bg-white/5 px-2.5 py-0.5 text-[13px] text-white/80">
+                  {z}
+                </li>
+              ))}
+            </ul>
+          </InfoBar>
+        )}
+
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-3 pt-3">
+          <Button href="/menu" size="lg">Ver el menú</Button>
+          <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">Escribir ahora</Button>
+        </div>
+      </div>
+
+      <div
+        class="min-h-[16rem] overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] sm:min-h-[20rem] lg:min-h-[28rem]"
+        data-animate="fade-up"
+      >
+        <iframe
+          title={`Mapa ${SITE.name}`}
+          class="h-full min-h-[16rem] w-full grayscale contrast-125 sm:min-h-[20rem] lg:min-h-full"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
+        ></iframe>
+      </div>
+    </div>
+
+    <div class="mx-auto mt-14 w-[var(--container)] text-center" data-animate="fade-up">
+      <Label tone="white">¿Listo para un capricho?</Label>
+      <h2 class="font-display mt-3 text-[length:var(--text-2xl)] uppercase leading-tight text-white md:text-[clamp(2rem,4vw,3rem)]">
+        Hacé tu pedido en <span class="text-[var(--color-orange)]">2 minutos</span>
+      </h2>
+      <p class="mx-auto mt-3 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
+        Contanos qué querés y lo tenés caliente en tu puerta. Pagás contra entrega o por Pago Móvil.
+      </p>
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+        <Button href={SITE.whatsappUrl} size="lg" target="_blank" rel="noopener">Pedir por WhatsApp</Button>
+        <Button href="/menu" variant="link">Elegir del menú</Button>
+      </div>
+    </div>
+  </section>
+</Layout>

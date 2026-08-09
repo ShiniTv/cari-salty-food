@@ -1,0 +1,14 @@
+---
+import PriceTag from "./PriceTag.astro";
+
+/** Alias — same flyer price tag */
+interface Props {
+  price: number;
+  dark?: boolean;
+  class?: string;
+}
+
+const { price, dark = false, class: className = "" } = Astro.props;
+---
+
+<PriceTag price={price} dark={dark} class={className} />

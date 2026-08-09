@@ -1,0 +1,19 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { PedidoPortal } from "../../components/pedido/PedidoPortal";
+import { SITE } from "../../data/site";
+
+const raw = Astro.params.codigo || "";
+const codigo = raw.toUpperCase().trim();
+---
+
+<Layout
+  title={`Pedido ${codigo} — ${SITE.name}`}
+  description={`Seguimiento y pago del pedido ${codigo}.`}
+  noCart
+  noIndex
+>
+  <section class="relative flex flex-1 flex-col pt-[calc(var(--header-h)+1.5rem)] pb-[var(--space-unit)]">
+    <PedidoPortal client:load codigo={codigo} />
+  </section>
+</Layout>

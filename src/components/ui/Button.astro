@@ -1,0 +1,57 @@
+---
+/**
+ * CTA — apple.com/iphone language, Cari orange personality.
+ * Primary = filled pill; link = text + chevron; ghost/white/ink variants.
+ */
+interface Props {
+  href?: string;
+  variant?: "primary" | "ghost" | "white" | "ink" | "link";
+  size?: "sm" | "md" | "lg";
+  class?: string;
+  type?: "button" | "submit";
+  target?: string;
+  rel?: string;
+  ariaLabel?: string;
+}
+
+const variants = {
+  primary:
+    "rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-black hover:bg-[var(--color-orange-soft)]",
+  ghost:
+    "rounded-[var(--radius-cta)] border border-white/20 bg-transparent text-white hover:border-white/40 hover:bg-white/5",
+  white:
+    "rounded-[var(--radius-cta)] bg-white text-black hover:bg-white/90",
+  ink:
+    "rounded-[var(--radius-cta)] bg-black text-white hover:bg-black/85",
+  link:
+    "rounded-none bg-transparent px-0 py-0 text-[var(--color-link)] hover:underline underline-offset-4",
+};
+
+const sizes = {
+  sm: "min-h-9 px-4 text-[13px]",
+  md: "min-h-11 px-5 text-[14px]",
+  lg: "min-h-12 px-6 text-[17px]",
+};
+
+const { href, variant = "primary", size = "md", class: className = "", type = "button", target, rel, ariaLabel } =
+  Astro.props;
+
+const isLink = variant === "link";
+const classes = isLink
+  ? `inline-flex items-center gap-1 font-medium tracking-tight transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${variants.link} ${className}`
+  : `inline-flex items-center justify-center gap-2 font-medium tracking-tight transition-all duration-[var(--duration-base)] ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${variants[variant]} ${sizes[size]} ${className}`;
+---
+
+{
+  href ? (
+    <a href={href} class={classes} target={target} rel={rel} aria-label={ariaLabel}>
+      <slot />
+      {isLink && <span aria-hidden="true">›</span>}
+    </a>
+  ) : (
+    <button type={type} class={classes} aria-label={ariaLabel}>
+      <slot />
+      {isLink && <span aria-hidden="true">›</span>}
+    </button>
+  )
+}

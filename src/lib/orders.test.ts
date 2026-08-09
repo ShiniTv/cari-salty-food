@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { formatPrice } from "../data/menu";
+import { buildWhatsAppMessage, buildWhatsAppUrl } from "./whatsapp";
+import {
+  checkRateLimit,
+  generatePedidoCodigo,
+  getClientIp,
+  pedidoRequestSchema,
+  recalculatePedido,
+} from "./orders";
+
+describe("formatPrice", () => {
+  it("formats with comma decimal and dollar", () => {
+    expect(formatPrice(7)).toBe("7,00$");
+    expect(formatPrice(11.3)).toBe("11,30$");
+  });
+});
+
+describe("whatsapp builders", () => {
+  const lines = [
+    { id: "cari", title: "Cari", price: 10, qty: 2 },
+    { id: "tequenos", title: "Tequeños", price: 5, qty: 1 },
+  ];
+
+  it("builds message with totals", () => {
+    const msg = buildWhatsAppMessage(lines, { nombre: "Alex", tipo: "delivery" });
+    expect(msg).toContain("2x Cari");
+    expect(msg).toContain("Total estimado: 25,00$");
+    expect(msg).toContain("Nombre: Alex");
+  });
+
+  it("includes codigo and portal link", () => {
+    const msg = buildWhatsAppMessage(lines, {
+      codigo: "CARI-A3F2",
+      portalUrl: "https://example.com/pedido/CARI-A3F2",
+    });
+    expect(msg).toContain("Pedido CARI-A3F2");
+    expect(msg).toContain("Código: CARI-A3F2");
+    expect(msg).toContain("Seguimiento: https://example.com/pedido/CARI-A3F2");
+  });
+
+  it("builds wa.me url encoded", () => {
+    const url = buildWhatsAppUrl(lines);
+    expect(url.startsWith("https://wa.me/584260478368?text=")).toBe(true);
+    expect(url).toContain("Cari");
+  });
+});
+
+describe("generatePedidoCodigo", () => {
+  it("returns CARI-XXXX format", () => {
+    expect(generatePedidoCodigo()).toMatch(/^CARI-[A-Z0-9]{4}$/);
+  });
+});
+
+describe("recalculatePedido", () => {
+  const catalog = [
+    { id: "cari", titulo: "Cari", precio: 10, disponible: true },
+    { id: "crispy", titulo: "Crispy", precio: 8, disponible: false },
+  ];
+
+  it("recalculates from server catalog ignoring client prices", () => {
+    const result = recalculatePedido([{ id: "cari", qty: 2, price: 1 }], catalog);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.total).toBe(20);
+      expect(result.items[0].price).toBe(10);
+    }
+  });
+
+  it("rejects unavailable items", () => {
+    const result = recalculatePedido([{ id: "crispy", qty: 1 }], catalog);
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects unknown items", () => {
+    const result = recalculatePedido([{ id: "hack", qty: 1 }], catalog);
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("pedidoRequestSchema security", () => {
+  it("accepts valid payload", () => {
+    const parsed = pedidoRequestSchema.safeParse({
+      items_json: [{ id: "cari", qty: 1 }],
+      nombre_cliente: "Test",
+      telefono: "04261234567",
+      tipo: "pickup",
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects missing telefono", () => {
+    const parsed = pedidoRequestSchema.safeParse({
+      items_json: [{ id: "cari", qty: 1 }],
+      nombre_cliente: "Test",
+      tipo: "pickup",
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("rejects empty cart", () => {
+    const parsed = pedidoRequestSchema.safeParse({ items_json: [] });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("rejects oversized qty", () => {
+    const parsed = pedidoRequestSchema.safeParse({
+      items_json: [{ id: "cari", qty: 999 }],
+      nombre_cliente: "Test",
+      telefono: "04261234567",
+      tipo: "pickup",
+    });
+    expect(parsed.success).toBe(false);
+  });
+});
+
+describe("rate limit", () => {
+  it("allows under limit and blocks after", () => {
+    const key = `test-${Math.random()}`;
+    for (let i = 0; i < 5; i++) expect(checkRateLimit(key, 5, 60_000)).toBe(true);
+    expect(checkRateLimit(key, 5, 60_000)).toBe(false);
+  });
+});
+
+describe("getClientIp", () => {
+  it("prefers x-vercel-forwarded-for", () => {
+    const req = new Request("https://example.com", {
+      headers: {
+        "x-forwarded-for": "1.1.1.1, 2.2.2.2",
+        "x-vercel-forwarded-for": "9.9.9.9",
+      },
+    });
+    expect(getClientIp(req)).toBe("9.9.9.9");
+  });
+
+  it("uses last hop of x-forwarded-for when no platform header", () => {
+    const req = new Request("https://example.com", {
+      headers: { "x-forwarded-for": "1.1.1.1, 8.8.8.8" },
+    });
+    expect(getClientIp(req)).toBe("8.8.8.8");
+  });
+});

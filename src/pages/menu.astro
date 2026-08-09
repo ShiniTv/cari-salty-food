@@ -1,0 +1,31 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { MenuCatalog, MenuIndex, MobileMenuNav } from "../components/sections/MenuCatalog";
+import Label from "../components/ui/Label.astro";
+import { SITE } from "../data/site";
+import { getCatalog } from "../lib/catalog";
+
+const { categories, items } = await getCatalog();
+---
+
+<Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`}>
+  <section class="relative flex-1 pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
+    <header class="mx-auto w-[var(--container)] text-center">
+      <Label tone="white">Menú</Label>
+      <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] text-white md:text-[clamp(2.75rem,5vw,4.25rem)]">
+        Pedí lo <span class="text-[var(--color-orange)]">+ crunchy</span>
+      </h1>
+      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
+        Precios en USD. Pedido directo a WhatsApp.
+      </p>
+      <div class="flex justify-center">
+        <MenuIndex categories={categories} />
+      </div>
+      <MobileMenuNav categories={categories} />
+    </header>
+
+    <div class="mx-auto mt-10 w-[var(--container-wide)] sm:mt-12">
+      <MenuCatalog client:load categories={categories} items={items} />
+    </div>
+  </section>
+</Layout>

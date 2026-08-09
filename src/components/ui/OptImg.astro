@@ -1,0 +1,71 @@
+---
+import { getImage } from "astro:assets";
+import type { HTMLAttributes } from "astro/types";
+import { LOCAL_MEDIA, isRemoteImage } from "../../lib/img";
+
+type Props = {
+  src: string;
+  alt?: string;
+  sizes?: string;
+  width?: number;
+  height?: number;
+  loading?: "lazy" | "eager";
+  fetchpriority?: "high" | "low" | "auto";
+  decoding?: "async" | "sync" | "auto";
+  id?: string;
+  style?: string;
+  "data-animate"?: string;
+  "data-depth"?: string;
+} & Omit<HTMLAttributes<"img">, "src" | "alt" | "srcset" | "sizes" | "loading" | "decoding" | "width" | "height">;
+
+const {
+  src,
+  alt = "",
+  sizes = "100vw",
+  loading = "lazy",
+  decoding = "async",
+  width,
+  height,
+  ...attrs
+} = Astro.props;
+
+// Widths restricted to Vercel Image Optimization's default `sizes`.
+const LOCAL_WIDTHS = [640, 828, 1080, 1200, 1920];
+const REMOTE_WIDTHS = [640, 828, 1080, 1200];
+
+let imgSrc = src;
+let srcset: string | undefined;
+
+const local = LOCAL_MEDIA[src];
+if (local) {
+  const optimized = await getImage({
+    src: local,
+    widths: LOCAL_WIDTHS,
+    quality: 78,
+  });
+  imgSrc = optimized.src;
+  srcset = optimized.srcSet.attribute;
+} else if (isRemoteImage(src)) {
+  // Keep the original URL as `src` so images never break if the optimizer
+  // can't reach the remote host; the srcset candidates are CDN-optimized.
+  const optimized = await getImage({
+    src,
+    width: 1200,
+    widths: REMOTE_WIDTHS,
+    quality: 65,
+  });
+  srcset = optimized.srcSet.attribute;
+}
+---
+
+<img
+  src={imgSrc}
+  alt={alt}
+  srcset={srcset}
+  sizes={sizes}
+  loading={loading}
+  decoding={decoding}
+  width={width}
+  height={height}
+  {...attrs}
+/>

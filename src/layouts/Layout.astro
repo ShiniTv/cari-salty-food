@@ -1,0 +1,262 @@
+---
+import "../styles/global.css";
+import { ClientRouter } from "astro:transitions";
+import Header from "../components/ui/Header.astro";
+import Footer from "../components/ui/Footer.astro";
+import { CartTicket } from "../components/cart/Cart";
+import { SITE } from "../data/site";
+import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  noCart?: boolean;
+  noIndex?: boolean;
+  noHeader?: boolean;
+  noFooter?: boolean;
+  forceTheme?: "light" | "dark";
+}
+
+const {
+  title = `${SITE.name} — ${SITE.tagline}`,
+  description = `${SITE.tagline}. Delivery y pick-up en ${SITE.city}. Pedí por WhatsApp.`,
+  image = "/media/burger-bacon.jpg",
+  noCart = false,
+  noIndex = false,
+  noHeader = false,
+  noFooter = false,
+  forceTheme,
+} = Astro.props;
+
+const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
+const canonical = new URL(Astro.url.pathname, siteOrigin);
+const ogImage = image.startsWith("http") ? image : new URL(image, siteOrigin).href;
+const htmlTheme = forceTheme ?? undefined;
+---
+
+<!doctype html>
+<html lang="es" data-theme={htmlTheme}>
+  <head>
+    <meta charset="UTF-8" />
+    <script is:inline>
+      (function () {
+        var el = document.documentElement;
+        if (el.dataset.theme) return;
+        el.dataset.theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noIndex && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonical.href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ClientRouter />
+    {archivoBlackUrl && (
+      <link rel="preload" href={archivoBlackUrl} as="font" type="font/woff2" crossorigin />
+    )}
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Restaurant",
+      name: SITE.name,
+      image: ogImage,
+      servesCuisine: ["Burgers", "Hot Dogs", "Street Food"],
+      priceRange: "$$",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: SITE.address,
+        addressLocality: SITE.city,
+        addressRegion: SITE.state,
+        addressCountry: "VE",
+      },
+      geo: {
+        "@type": "GeoCoordinates",
+        latitude: SITE.geo.lat,
+        longitude: SITE.geo.lng,
+      },
+      openingHoursSpecification: [
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+          ],
+          opens: SITE.openingHours.split(" ")[1].split("-")[0],
+          closes: SITE.openingHours.split(" ")[1].split("-")[1],
+        },
+      ],
+      url: siteOrigin,
+      telephone: `+${SITE.whatsappE164}`,
+      sameAs: [SITE.instagramUrl],
+      acceptsReservations: false,
+      hasMenu: `${siteOrigin}/menu`,
+    })} />
+  </head>
+  <body class="flex min-h-svh flex-col pb-[env(safe-area-inset-bottom)]">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-[var(--color-orange)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"
+    >
+      Ir al contenido
+    </a>
+    {!noHeader && <Header />}
+    <main id="main" class="flex flex-1 flex-col overflow-x-clip">
+      <slot />
+    </main>
+    {!noFooter && <Footer />}
+    {!noCart && <CartTicket client:load />}
+    <div id="cart-live" class="sr-only" aria-live="polite"></div>
+
+    <div id="cari-toast" class="cari-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+      <span id="cari-toast-label" class="min-w-0 truncate"></span>
+      <button id="cari-toast-action" type="button" class="cari-toast-action">
+        Ver pedido <span aria-hidden="true">›</span>
+      </button>
+      <button id="cari-toast-close" type="button" class="cari-toast-close" aria-label="Cerrar aviso">×</button>
+    </div>
+
+    <style is:global>
+      .cari-toast {
+        position: fixed;
+        top: calc(var(--header-h) + 0.75rem);
+        left: 50%;
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        max-width: min(92vw, 26rem);
+        transform: translateX(-50%) translateY(-8px);
+        border-radius: var(--radius-cta);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        box-shadow: var(--shadow-raised);
+        color: var(--color-white);
+        padding: 0.5rem 0.5rem 0.5rem 1rem;
+        font-size: 13px;
+        opacity: 0;
+        transition: opacity var(--duration-base) var(--ease-out),
+          transform var(--duration-base) var(--ease-out);
+        pointer-events: none;
+      }
+      .cari-toast.cari-toast-visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+        pointer-events: auto;
+      }
+      .cari-toast-action {
+        flex-shrink: 0;
+        border-radius: var(--radius-cta);
+        background: var(--color-orange);
+        color: #000;
+        padding: 0.45rem 0.9rem;
+        font-weight: 600;
+        transition: background var(--duration-fast);
+      }
+      .cari-toast-action:hover {
+        background: var(--color-orange-soft);
+      }
+      .cari-toast-close {
+        flex-shrink: 0;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: 999px;
+        color: var(--color-muted);
+        transition: background var(--duration-fast), color var(--duration-fast);
+      }
+      .cari-toast-close:hover {
+        background: var(--color-border);
+        color: var(--color-white);
+      }
+    </style>
+    <script>
+      import { inject } from "@vercel/analytics";
+      inject();
+    </script>
+    <script>
+      import { initMotion } from "../lib/animations/motion";
+      initMotion();
+
+      document.addEventListener("astro:page-load", () => {
+        initMotion();
+      });
+
+      window.addEventListener("cari:analytics", ((e: CustomEvent) => {
+        const detail = e.detail;
+        console.info("[analytics]", detail?.event, detail);
+        if (typeof (window as any).va === "function") {
+          (window as any).va("event", { name: detail?.event, data: detail });
+        }
+      }) as EventListener);
+
+      window.addEventListener("cari:cart-added", ((e: CustomEvent) => {
+        const live = document.getElementById("cart-live");
+        if (live) live.textContent = `${e.detail?.title || "Producto"} agregado al pedido`;
+        const toast = document.getElementById("cari-toast");
+        const label = document.getElementById("cari-toast-label");
+        if (toast && label) {
+          label.textContent = `${e.detail?.title || "Producto"} agregado al pedido`;
+          toast.hidden = false;
+          requestAnimationFrame(() => toast.classList.add("cari-toast-visible"));
+          window.clearTimeout((toast as any).__t);
+          (toast as any).__t = window.setTimeout(() => {
+            toast.classList.remove("cari-toast-visible");
+            window.setTimeout(() => (toast.hidden = true), 300);
+          }, 3200);
+        }
+      }) as EventListener);
+
+      const toastAction = document.getElementById("cari-toast-action");
+      toastAction?.addEventListener("click", () => {
+        window.dispatchEvent(new CustomEvent("cari:cart-open"));
+        const toast = document.getElementById("cari-toast");
+        toast?.classList.remove("cari-toast-visible");
+        window.setTimeout(() => (toast!.hidden = true), 300);
+      });
+      document.getElementById("cari-toast-close")?.addEventListener("click", () => {
+        const toast = document.getElementById("cari-toast");
+        toast?.classList.remove("cari-toast-visible");
+        window.setTimeout(() => (toast!.hidden = true), 300);
+      });
+
+      // Live theme switching (public pages only — GM forces dark)
+      if (!document.documentElement.dataset.theme) {
+        const mq = window.matchMedia("(prefers-color-scheme: light)");
+        const applyTheme = () => {
+          document.documentElement.dataset.theme = mq.matches ? "light" : "dark";
+        };
+        applyTheme();
+        mq.addEventListener?.("change", applyTheme);
+      }
+
+      const fireAnalytics = (name: string, data: Record<string, unknown> = {}) =>
+        window.dispatchEvent(
+          new CustomEvent("cari:analytics", { detail: { event: name, ...data } }),
+        );
+
+      document.addEventListener("click", (e) => {
+        const anchor = (e.target as HTMLElement)?.closest?.("a[href]") as HTMLAnchorElement | null;
+        if (!anchor) return;
+        const href = anchor.getAttribute("href") || "";
+        if (href.includes("wa.me")) {
+          fireAnalytics("whatsapp_click", { label: anchor.textContent?.trim() || "whatsapp" });
+        } else if (href === "/menu" || href.startsWith("/menu")) {
+          fireAnalytics("menu_click", { label: anchor.textContent?.trim() || "menu" });
+        } else if (href.startsWith("/")) {
+          fireAnalytics("nav_click", { page: href });
+        }
+      });
+    </script>
+  </body>
+</html>

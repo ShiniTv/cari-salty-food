@@ -1,0 +1,2 @@
+-- Harden edge function: require JWT and only GM (or disable public use)
+-- Prefer Astro /api/pedidos with service role for order ingestion.

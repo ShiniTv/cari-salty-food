@@ -1,0 +1,55 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Hero from "../components/sections/Hero.astro";
+import MarqueeBanner from "../components/sections/MarqueeBanner.astro";
+import Categories from "../components/sections/Categories.astro";
+import Featured from "../components/sections/Featured.astro";
+import SocialProof from "../components/sections/SocialProof.astro";
+import PromoBanner from "../components/sections/PromoBanner.astro";
+import CTA from "../components/sections/CTA.astro";
+import { SITE } from "../data/site";
+import { getActivePromotions, getCatalog, getFeaturedFromItems, getSiteContent } from "../lib/catalog";
+
+const [{ items }, content, promotions] = await Promise.all([
+  getCatalog(),
+  getSiteContent(),
+  getActivePromotions(),
+]);
+
+const featured = getFeaturedFromItems(items, 3);
+const heroChip = featured[0]
+  ? { title: featured[0].title, price: featured[0].price }
+  : undefined;
+const tagline = content["home.tagline"] || SITE.tagline;
+const slogan = content["home.slogan"] || SITE.slogan;
+const heroImage = content["media.hero_bg"] || "/media/hero-bg.png";
+const galleryImages = [
+  content["media.social_1"] || "/media/burger-duo.jpg",
+  content["media.social_2"] || "/media/burger-close.jpg",
+  content["media.social_3"] || "/media/food-3.jpg",
+  content["media.social_4"] || "/media/burger-bacon.jpg",
+];
+---
+
+<Layout title={`${SITE.name} — Burgers #1 en ${SITE.city}`} image={heroImage}>
+  {/* Hero Section */}
+  <Hero tagline={tagline} image={heroImage} chip={heroChip} />
+
+  {/* Cinta de marca (marquee) */}
+  <MarqueeBanner />
+
+  {/* Promos activas del panel GM */}
+  <PromoBanner promotions={promotions} />
+
+  {/* Categorías en Bento Grid */}
+  <Categories />
+
+  {/* Productos Destacados en Zig-Zag */}
+  <Featured items={featured} />
+
+  {/* Galería & Prueba Social estilo Instagram */}
+  <SocialProof slogan={slogan} gallery={galleryImages} />
+
+  {/* CTA Principal de Cierre */}
+  <CTA />
+</Layout>

@@ -1,0 +1,221 @@
+---
+import Logo from "./Logo.astro";
+import { NAV, SITE } from "../../data/site";
+
+const pathname = Astro.url.pathname;
+---
+
+{/* Apple-style global nav: translucent → solid on scroll, pill hover links */}
+<header class="fixed inset-x-0 top-0 z-50">
+    <div
+      id="globalnav"
+      class="globalnav border-b border-white/10 backdrop-blur-md transition-[background-color,box-shadow] duration-300"
+    >
+      <div class="mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-4 transition-[height] duration-300 ease-[var(--ease-out)]">
+      <a href="/" class="group flex items-center gap-2" aria-label={SITE.name}>
+        <Logo class="text-[1.6rem] leading-none transition-transform duration-300 group-hover:scale-105" />
+        <span class="hidden text-[0.6rem] uppercase tracking-[0.28em] text-white/65 sm:block">
+          bakery & salty
+        </span>
+      </a>
+
+      <nav class="hidden items-center gap-1 md:flex" aria-label="Principal">
+        {
+          NAV.map((item) => (
+            <a
+              href={item.href}
+              class:list={[
+                "relative rounded-full px-3 py-1.5 text-[12px] font-medium tracking-tight transition-colors",
+                pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href))
+                  ? "bg-white/10 text-white"
+                  : "text-white/60 hover:bg-white/5 hover:text-white",
+              ]}
+            >
+              {item.label}
+            </a>
+          ))
+        }
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="cari-cart-open"
+          type="button"
+          aria-label="Ver pedido"
+          class="min-h-8 items-center gap-1.5 rounded-full bg-[var(--color-orange)] px-3.5 py-1.5 text-[13px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true">
+            <path d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
+          </svg>
+          <span>Ver pedido</span>
+          <span
+            id="cari-cart-count"
+            class="hidden min-w-5 rounded-full bg-black/15 px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums"
+          >
+            0
+          </span>
+        </button>
+        <button
+          id="nav-toggle"
+          type="button"
+          class="relative z-[70] inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white md:hidden"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Abrir menú"
+        >
+          <span class="sr-only">Menú</span>
+          <svg id="nav-icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+          <svg id="nav-icon-close" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+{/* Apple iOS-style full-screen menu */}
+<div
+  id="mobile-nav"
+  class="fixed inset-0 z-[60] hidden bg-black/95 backdrop-blur-md md:hidden"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Navegación"
+>
+  <nav class="mx-auto flex h-full w-[var(--container)] flex-col items-center justify-center gap-0.5 overflow-y-auto py-6" aria-label="Móvil">
+    {
+      NAV.map((item) => (
+        <a
+          href={item.href}
+          class="font-display py-2.5 text-[1.65rem] uppercase leading-none tracking-tight text-white/90 transition hover:text-[var(--color-orange)]"
+        >
+          {item.label}
+        </a>
+      ))
+    }
+    <div class="my-5 h-px w-14 bg-white/15" aria-hidden="true"></div>
+    <a
+      href="/menu"
+      class="rounded-full bg-[var(--color-orange)] px-8 py-3 text-[15px] font-medium text-black transition hover:bg-[var(--color-orange-soft)]"
+    >
+      Pedir ahora
+    </a>
+  </nav>
+</div>
+
+<style>
+  #globalnav {
+    background-color: var(--color-header);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02);
+  }
+  #globalnav.is-solid {
+    background-color: var(--color-header-solid);
+    box-shadow: 0 8px 30px -12px rgba(0, 0, 0, 0.45);
+  }
+  /* Apple nav shrink: whole app adjusts via --header-h */
+  html.is-scrolled {
+    --header-h: var(--header-h-compact);
+  }
+
+  /* "Ver pedido" in the top bar: hidden on mobile, desktop shows only with items */
+  #cari-cart-open {
+    display: none;
+  }
+  @media (min-width: 640px) {
+    #cari-cart-open {
+      display: inline-flex;
+    }
+    #cari-cart-open.cari-cart-hidden {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  function setNavOpen(open) {
+    const btn = document.getElementById("nav-toggle");
+    const panel = document.getElementById("mobile-nav");
+    const iconOpen = document.getElementById("nav-icon-open");
+    const iconClose = document.getElementById("nav-icon-close");
+    if (!btn || !panel) return;
+
+    panel.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", String(open));
+    btn.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
+    iconOpen?.classList.toggle("hidden", open);
+    iconClose?.classList.toggle("hidden", !open);
+    document.body.style.overflow = open ? "hidden" : "";
+  }
+
+  const w = window;
+  if (!w.__cariNavBound) {
+    w.__cariNavBound = true;
+
+    function updateGlobalNav() {
+      const bar = document.getElementById("globalnav");
+      if (bar) bar.classList.toggle("is-solid", window.scrollY > 12);
+      document.documentElement.classList.toggle("is-scrolled", window.scrollY > 12);
+    }
+
+    window.addEventListener("scroll", updateGlobalNav, { passive: true });
+
+    document.addEventListener("click", (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest("#nav-toggle")) return;
+      e.preventDefault();
+      const panel = document.getElementById("mobile-nav");
+      const isOpen = panel ? !panel.classList.contains("hidden") : false;
+      setNavOpen(!isOpen);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      setNavOpen(false);
+    });
+
+    document.addEventListener("astro:page-load", () => {
+      updateGlobalNav();
+      updateCartButton();
+      setNavOpen(false);
+    });
+
+    const cartBtn = document.getElementById("cari-cart-open");
+    const cartBadge = document.getElementById("cari-cart-count");
+
+    function cartCount() {
+      try {
+        const raw = localStorage.getItem("cari-cart-v1");
+        if (!raw) return 0;
+        return JSON.parse(raw).reduce(function (sum, l) {
+          return sum + (l.qty || 0);
+        }, 0);
+      } catch {
+        return 0;
+      }
+    }
+
+    function updateCartButton() {
+      const n = cartCount();
+      if (cartBadge) {
+        cartBadge.textContent = String(n);
+        cartBadge.classList.toggle("hidden", n === 0);
+      }
+      if (cartBtn) {
+        cartBtn.classList.toggle("cari-cart-hidden", n === 0);
+        cartBtn.setAttribute("aria-label", n > 0 ? `Ver pedido, ${n} ${n === 1 ? "ítem" : "ítems"}` : "Ver pedido");
+      }
+    }
+
+    window.addEventListener("cari:cart-updated", updateCartButton);
+    window.addEventListener("cari:cart-added", updateCartButton);
+    cartBtn?.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("cari:cart-open"));
+    });
+
+    updateGlobalNav();
+    updateCartButton();
+  }
+</script>

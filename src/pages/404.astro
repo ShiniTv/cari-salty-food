@@ -1,0 +1,25 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Button from "../components/ui/Button.astro";
+import { SITE } from "../data/site";
+---
+
+<Layout
+  title={`404 — ${SITE.name}`}
+  description="Página no encontrada. Volvé al menú o escribinos por WhatsApp."
+  noIndex
+>
+  <section class="relative flex flex-1 flex-col items-center justify-center pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] text-center sm:pt-[calc(var(--header-h)+2rem)]">
+    <p class="font-display text-[clamp(4rem,14vw,9rem)] uppercase leading-none text-[var(--color-orange)]">404</p>
+    <h1 class="font-display mt-2 text-[length:var(--text-2xl)] uppercase text-white md:text-[clamp(2rem,4vw,3rem)]">
+      Esta página se nos <span class="text-[var(--color-orange)]">pasó de fritura</span>
+    </h1>
+    <p class="mx-auto mt-3 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
+      No encontramos lo que buscás. Volvé al menú o pedinos directo por WhatsApp.
+    </p>
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+      <Button href="/" size="lg">Volver al inicio</Button>
+      <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">Pedir por WhatsApp</Button>
+    </div>
+  </section>
+</Layout>

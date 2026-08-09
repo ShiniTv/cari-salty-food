@@ -1,0 +1,61 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Button from "../components/ui/Button.astro";
+import PriceTag from "../components/ui/PriceTag.astro";
+import Logo from "../components/ui/Logo.astro";
+---
+
+<Layout title="Design System — Cari" noCart noIndex>
+  <section class="mx-auto w-[var(--container)] space-y-16 py-28">
+    <div>
+      <p class="text-sm uppercase tracking-[0.3em] text-[var(--color-orange)]">Design system</p>
+      <h1 class="font-display mt-2 text-[length:var(--text-3xl)] uppercase text-white">Tokens & UI</h1>
+      <p class="mt-3 max-w-xl text-white/60">
+        Lenguaje rectangular premium: radios sm/md/lg. Sin píldoras.
+      </p>
+    </div>
+
+    <div>
+      <h2 class="font-display mb-4 text-2xl uppercase text-white">Logo</h2>
+      <Logo class="text-6xl" />
+    </div>
+
+    <div>
+      <h2 class="font-display mb-4 text-2xl uppercase text-white">Radios</h2>
+      <div class="flex flex-wrap gap-4">
+        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-sm)] border border-white/20 bg-[#141414] text-xs">sm 8px</div>
+        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-md)] border border-white/20 bg-[#141414] text-xs">md 14px</div>
+        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-lg)] border border-white/20 bg-[#141414] text-xs">lg 20px</div>
+      </div>
+    </div>
+
+    <div>
+      <h2 class="font-display mb-4 text-2xl uppercase text-white">Colores</h2>
+      <div class="flex flex-wrap gap-4">
+        <div class="h-24 w-24 rounded-[var(--radius-md)] bg-[var(--color-orange)]"></div>
+        <div class="h-24 w-24 rounded-[var(--radius-md)] bg-[var(--color-orange-hot)]"></div>
+        <div class="h-24 w-24 rounded-[var(--radius-md)] border border-white/20 bg-black"></div>
+        <div class="h-24 w-24 rounded-[var(--radius-md)] bg-white"></div>
+        <div class="h-24 w-24 rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)]"></div>
+      </div>
+    </div>
+
+    <div>
+      <h2 class="font-display mb-4 text-2xl uppercase text-white">Tipografía</h2>
+      <p class="font-display text-4xl uppercase">Archivo Black Display</p>
+      <p class="mt-2 font-script text-4xl text-[var(--color-orange)]">cari script</p>
+      <p class="mt-2 max-w-lg text-white/70">DM Sans para cuerpo: legible, moderna, street-food ready.</p>
+    </div>
+
+    <div>
+      <h2 class="font-display mb-4 text-2xl uppercase text-white">Botones & price tags</h2>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button>Primary</Button>
+        <Button variant="ghost">Ghost</Button>
+        <Button variant="white">White</Button>
+        <PriceTag price={7.5} />
+        <PriceTag price={11.3} dark />
+      </div>
+    </div>
+  </section>
+</Layout>

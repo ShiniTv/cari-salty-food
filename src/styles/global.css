@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "@fontsource/archivo-black/latin-400.css";
+@import "@fontsource/dm-sans/latin-400.css";
+@import "@fontsource/dm-sans/latin-500.css";
+@import "@fontsource/dm-sans/latin-700.css";
+@import "@fontsource/dm-sans/latin-400-italic.css";
+@import "@fontsource/pacifico/latin-400.css";
+
+@theme {
+  --font-display: "Archivo Black", "Arial Black", Impact, sans-serif;
+  --font-body: "DM Sans", system-ui, sans-serif;
+  --font-script: "Pacifico", cursive;
+  --color-brand: #f26522;
+  --color-ink: var(--theme-black);
+  --color-white: var(--theme-white);
+  --color-black: var(--theme-black);
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-white);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+.font-script {
+  font-family: var(--font-script);
+}
+
+/* Apple-style headline rhythm */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+@layer base {
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+::selection {
+  background: var(--color-orange);
+  color: #000;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-orange);
+  outline-offset: 3px;
+}
+
+@media (prefers-contrast: more) {
+  :focus-visible {
+    outline: 3px double var(--color-orange);
+    outline-offset: 2px;
+  }
+}
+
+/* Heavy grids: skip off-screen paint (use on large lists/galleries) */
+.cari-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: 900px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* View Transitions */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-out);
+}

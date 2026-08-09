@@ -1,0 +1,31 @@
+---
+/**
+ * Tile / box — apple.com product tiles (soft fill, large radius, no hard border)
+ */
+interface Props {
+  tone?: "orange" | "white" | "elevated" | "tile";
+  class?: string;
+  as?: "div" | "section" | "article";
+  padded?: boolean;
+}
+
+const tones = {
+  orange: "border border-black/5 bg-[var(--color-orange)] text-black",
+  white: "border border-black/5 bg-white text-black",
+  elevated: "border border-white/10 bg-[var(--color-bg-elevated)] text-white",
+  tile: "border border-white/10 bg-[var(--color-tile)] text-white",
+};
+
+const { tone = "tile", class: className = "", as: Tag = "div", padded = true } = Astro.props;
+---
+
+<Tag
+  class:list={[
+    "overflow-hidden rounded-[var(--radius-lg)]",
+    padded && "px-6 py-6 sm:px-8 sm:py-8",
+    tones[tone],
+    className,
+  ]}
+>
+  <slot />
+</Tag>

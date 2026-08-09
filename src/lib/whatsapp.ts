@@ -1,0 +1,74 @@
+import { SITE } from "../data/site";
+import type { MenuItem } from "../data/menu";
+import { formatPrice } from "../data/menu";
+
+export interface CartLine {
+  id: string;
+  title: string;
+  price: number;
+  qty: number;
+  notes?: string;
+}
+
+export function buildWhatsAppMessage(
+  lines: CartLine[],
+  opts?: {
+    nombre?: string;
+    telefono?: string;
+    notas?: string;
+    tipo?: "delivery" | "pickup";
+    codigo?: string;
+    portalUrl?: string;
+  },
+): string {
+  const header = opts?.codigo
+    ? `¡Hola ${SITE.name}! Pedido ${opts.codigo}`
+    : `¡Hola ${SITE.name}! Quiero hacer un pedido:`;
+  const items = lines
+    .map((l) => {
+      const note = l.notes ? ` (${l.notes})` : "";
+      return `• ${l.qty}x ${l.title}${note} — ${formatPrice(l.price * l.qty)}`;
+    })
+    .join("\n");
+  const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const meta: string[] = [];
+  if (opts?.codigo) meta.push(`Código: ${opts.codigo}`);
+  if (opts?.portalUrl) meta.push(`Seguimiento: ${opts.portalUrl}`);
+  if (opts?.tipo) meta.push(`Tipo: ${opts.tipo === "delivery" ? "Delivery" : "Pick-up"}`);
+  if (opts?.nombre) meta.push(`Nombre: ${opts.nombre}`);
+  if (opts?.telefono) meta.push(`Teléfono: ${opts.telefono}`);
+  if (opts?.notas) meta.push(`Notas: ${opts.notas}`);
+
+  return [header, "", items, "", `Total estimado: ${formatPrice(total)}`, ...meta, "", SITE.crunchy]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function buildWhatsAppUrl(
+  lines: CartLine[],
+  opts?: {
+    nombre?: string;
+    telefono?: string;
+    notas?: string;
+    tipo?: "delivery" | "pickup";
+    codigo?: string;
+    portalUrl?: string;
+  },
+): string {
+  const text = encodeURIComponent(buildWhatsAppMessage(lines, opts));
+  return `${SITE.whatsappUrl}?text=${text}`;
+}
+
+export function itemToCartLine(item: MenuItem, qty = 1, notes?: string): CartLine {
+  return {
+    id: item.id,
+    title: item.title,
+    price: item.price,
+    qty,
+    notes,
+  };
+}
+
+export function pedidoPortalPath(codigo: string): string {
+  return `/pedido/${codigo}`;
+}

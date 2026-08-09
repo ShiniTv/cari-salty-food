@@ -1,0 +1,52 @@
+---
+import type { Promotion } from "../../lib/catalog";
+import Label from "../ui/Label.astro";
+import Button from "../ui/Button.astro";
+import OptImg from "../ui/OptImg.astro";
+
+interface Props {
+  promotions: Promotion[];
+}
+
+const { promotions } = Astro.props;
+---
+
+{
+  promotions.length > 0 && (
+    <section class="py-[var(--space-6)]" aria-label="Promociones" data-promo>
+      <div class="mx-auto flex w-[var(--container-wide)] flex-col gap-5">
+        {
+          promotions.map((promo) => (
+            <div
+              class="relative flex min-h-[12rem] flex-col items-center justify-center overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-orange)] px-6 py-12 text-center text-black sm:px-10"
+              data-animate="fade-up"
+            >
+              {promo.imagen_url && (
+                <OptImg
+                  src={promo.imagen_url}
+                  alt=""
+                  class="absolute inset-0 h-full w-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+              <div class={`relative ${promo.imagen_url ? "bg-black/20 backdrop-blur-[2px]" : ""} flex flex-col items-center justify-center px-4 py-6`}>
+                <Label tone="ink">Promo</Label>
+                <h2 class="font-display mt-2 text-[length:var(--text-2xl)] uppercase leading-none md:text-[length:var(--text-3xl)]">
+                  {promo.titulo}
+                </h2>
+                {promo.copy && <p class="mx-auto mt-3 max-w-xl text-black/70">{promo.copy}</p>}
+                {promo.descuento_pct != null && (
+                  <p class="mt-2 font-display text-2xl">{promo.descuento_pct}% off</p>
+                )}
+                <div class="mt-7">
+                  <Button href="/menu" variant="ink" size="lg">Pedir ahora</Button>
+                </div>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+  )
+}
