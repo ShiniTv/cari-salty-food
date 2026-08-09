@@ -1,22 +1,73 @@
-## Development
+# AGENTS.md — Guía operativa de Cari Salty Food
 
-When starting the dev server, use background mode:
+> Leé esto primero. Es la fuente de verdad operativa del proyecto (comandos, convenciones, arquitectura, gotchas y deploy).
 
+Sitio de delivery/pick-up para **Cari Salty Food** con panel **GM** privado. Stack: Astro 7 (SSR en Vercel) + React islands + Tailwind 4 + Supabase (Postgres/RLS/Auth/Storage). Documentación extensa en [`docs/`](README.md#documentación).
+
+## 1. Comandos
+
+### Dev server en background
+
+```bash
+npm run dev -- --background    # levanta y vuelve el prompt
+# (opciones de background: status / logs / stop; usa el puerto 4321)
 ```
-astro dev --background
+
+> Algunas tareas (verificar carrito, GM) requieren el dev server arriba en `http://localhost:4321`.
+
+### Verificación
+
+| Comando | Qué corre | Notas |
+|---|---|---|
+| `npm run test:unit` | Vitest (20 tests unit/security) | Sin dev server |
+| `npm run build` | Build de producción SSR | Sin dev server |
+| `npm run test:e2e` | Playwright smoke (8) | Levanta su propio server |
+| `npm run test:smoke` | `scripts/smoke-perf.mjs` (16) | Requiere dev server |
+| `npm run test:verify` | botones (10) + cart-flow (9) + menu-add (3) | Requiere dev server |
+| `npm run test:verify:prod` | `scripts/verify-prod.mjs` (6) | Contra producción |
+| `npm run test:security` | Suites de `src/lib/orders.test.ts` | Sin dev server |
+
+Flujo recomendado tras editar: `npm run test:unit` → `npm run build` → (si toca UI/carrito) `npm run test:verify`.
+
+### Deploy
+
+```bash
+git push origin main      # CI (GitHub Actions) + auto-deploy Vercel
+npx vercel --prod         # deploy manual alternativo
 ```
 
-Manage the background server with `astro dev stop`, `astro dev status`, and `astro dev logs`.
+## 2. Convenciones
 
-## Documentation
+- **Islands React con `client:load`**, nunca `client:visible` en componentes que pueden renderizar `null` en SSR (rompe el carrito/toast en la hidratación visible).
+- **Claves de imagen `/media/*`**: resuelve con `LOCAL_MEDIA[key].src` (fallback a la key). Las imágenes viven en `src/assets/media/`; no asumas que existe `public/media/<archivo>`.
+- **Tokens de diseño** (`src/styles/tokens.css`) en vez de valores hardcodeados (colores, radios, espaciado).
+- **Sin `rounded-full`** en UI de producto/carrito (estética "premium deluxe"); reservarlo solo para badges/botones circulares.
+- **Precios en USD** como números; el formateo va por componente (`PriceTag`).
+- **`zod` para validación** en los bordes de API (`src/lib/orders.ts`); nunca confíes en el precio del cliente.
+- **Service role solo en server** (`SUPABASE_SERVICE_ROLE_KEY`); en cliente solo `PUBLIC_*`. Jamás commitear secrets.
 
-Full documentation: https://docs.astro.build
+## 3. Arquitectura en 30 segundos
 
-Consult these guides before working on related tasks:
+- **Render:** SSR (`output: "server"`) con islands React; estáticos bajo demanda (ver `docs/ARCHITECTURE.md`).
+- **Catálogo:** Supabase como fuente real con **fallback local** (`src/data/menu.ts`) cuando no hay DB/service key → el sitio nunca muere sin backend.
+- **Carrito:** store en `src/lib/cart.ts` + UI en `src/components/cart/Cart.tsx` + ticket/toast en `Layout.astro`. Botones "Ver pedido" aparecen solo cuando `count > 0` (Header con `.cari-cart-active`).
+- **Pedidos:** `POST /api/pedidos` (service role, recálculo server-side, código `CARI-XXXX`). Portal `/pedido/[codigo]`. WhatsApp = canal de aviso, no la fuente (ver `docs/ORDERS.md`).
+- **Media:** `astro:assets` + `imageService` de Vercel (`/_vercel/image`); fuentes self-hosted; comprobantes de pago en bucket privado.
+- **Caching/ISR:** solo `/404` y `/design-system` con ISR; páginas de contenido (`/`, `/menu`, `/nosotros`, `/contacto`) dinámicas para reflejar al instante los cambios del panel GM.
 
-- [Adding pages, dynamic routes, or middleware](https://docs.astro.build/en/guides/routing/)
-- [Working with Astro components](https://docs.astro.build/en/basics/astro-components/)
-- [Using React, Vue, Svelte, or other framework components](https://docs.astro.build/en/guides/framework-components/)
-- [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
-- [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
-- [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+## 4. Gotchas
+
+- **`_jsxDEV is not a function` en dev** → cache Vite obsoleta: borrar `node_modules/.vite` y reiniciar el dev server.
+- **Playwright "Executable doesn't exist"** → `npx playwright install chromium`. Los scripts `scripts/verify-*.mjs` tienen hardcodeada la ruta al EXE (`ms-playwright\chromium_headless_shell-1234\...`); actualizarla si cambia la versión.
+- **Menú sin cambios del panel** → `/menu` debe responder `cache=MISS` (excluida de ISR). Si vuelve `HIT`, revisar `astro.config.mjs`.
+- **GM no guarda** → verificar rol `gm` en `public.profiles` y que `SUPABASE_SERVICE_ROLE_KEY` exista en el entorno (server), no solo en `.env.local` local.
+- **Edge function `create-pedido`** es legacy; los pedidos entran por `/api/pedidos`. No desplegar/reutilizar.
+- **Rate limit** de pedidos es in-memory (por instancia), suficiente para este tráfico; roadmap: Upstash/KV.
+- **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
+
+## 5. Conteo de archivos clave
+
+- API: `src/pages/api/pedidos.ts` (POST), `api/pedidos/[codigo].ts` (GET), `api/pedidos/[codigo]/comprobante.ts` (POST).
+- Panel GM: `src/pages/gm/` + `src/components/gm/` (login, CRUD menú/promos/media/textos, pedidos).
+- Migraciones Supabase: `supabase/migrations/` (0000 schema · 0001 seed · 0002 GM/security · 0003 pedidos ops).
+- CI: `.github/workflows/ci.yml` (Node 22, vitest, build, playwright chromium, audit).

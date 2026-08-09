@@ -14,6 +14,9 @@
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "test:security": "vitest run src/lib/orders.test.ts",
+    "test:smoke": "node scripts/smoke-perf.mjs",
+    "test:verify": "node scripts/verify-buttons.mjs && node scripts/verify-cart-flow.mjs && node scripts/verify-menu-add.mjs",
+    "test:verify:prod": "node scripts/verify-prod.mjs",
     "lhci": "lhci autorun"
   },
   "dependencies": {

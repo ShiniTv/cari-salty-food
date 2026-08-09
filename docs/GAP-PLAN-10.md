@@ -1,75 +1,46 @@
-# Plan de cierre a ~10/10 — Cari Salty Food
+# Roadmap a ~10/10 — Cari Salty Food
 
-Baseline post-rediseño: **7.7/10**. Objetivo: **≥9.5/10** operativo (cercano a 10/10).
+Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetivo: ≥9.5 operativo.
 
-## Prioridad P0 — impacto inmediato en score
+## ✅ Completado (verificado)
 
-1. **Cart checkout premium + a11y** ([`src/components/cart/Cart.tsx`](src/components/cart/Cart.tsx))
-   - Footer sticky con total + CTA WhatsApp
-   - `role="alert"`, `aria-invalid`, focus al primer error
-   - Label accesible en barra “Ver pedido (N · total)”
-   - Restaurar focus al opener al cerrar
-   - **Impacto:** Frontend 8 → 9
+| Item | Evidencia |
+|---|---|
+| Cart checkout + a11y (sticky footer, `role="alert"`, focus, aria) | `src/components/cart/Cart.tsx`, tests |
+| Botones de pedido correctos (ocultos hasta agregar; superior+inferior; desktop+mobile) | `scripts/verify-buttons.mjs` 10/10 |
+| Thumbnails del carrito (fix 404 `/media/*`) | `LOCAL_MEDIA` en `Cart.tsx` |
+| Focus rings y validación MIME/size de uploads | `src/lib/mediaUpload.ts`, formularios |
+| Deps: 0 high (`npm audit --omit=dev`) | CI · removido `@astrojs/node` |
+| Deploy Vercel producción + auto-deploy por git + CI verde | `docs/DEPLOYMENT.md` |
+| Revalidación de contenido del panel (páginas fresh) | `astro.config.mjs` ISR excludes |
+| Media pipeline: fuentes self-hosted, `srcset`, JS on-demand, cache headers | `scripts/smoke-perf.mjs` 16/16 |
 
-2. **Focus rings visibles** (cart inputs + GM fields)
-   - Sustituir `outline-none` por `focus-visible:ring-2 ring-orange`
-   - **Impacto:** a11y / QA
+## ⏳ Roadmap pendiente
 
-3. **Normalizar radios GM** ([`src/components/gm/GmApp.tsx`](src/components/gm/GmApp.tsx))
-   - Reemplazar `rounded-xl/2xl/lg` hardcode por `--radius-*`
-   - Validar MIME/size antes de upload
-   - **Impacto:** Admin 8.5 → 9
+### P1 — Seguridad y ops
 
-## Prioridad P1 — seguridad y ops
+- [ ] **Rate limit durable** (`src/lib/orders.ts`) — Upstash/Vercel KV en vez del `Map` in-memory (spooleable con múltiples IPs / multi-instancia).
+- [ ] **E2E de GM** — login con credenciales de test, CRUD de precio, deny de no-GM (RLS), subida de media.
+- [ ] Revisar CSP: mantener `unsafe-eval`/`unsafe-inline` documentado (requerido por GSAP/dev); evaluar nonces si el build lo permite.
 
-4. **Remediar deps high** (`@astrojs/vercel` → `path-to-regexp`)
-   - Actualizar adapter compatible; CI debe fallar en `npm audit --omit=dev --audit-level=high`
-   - **Impacto:** Security 7 → 8.5
+### P2 — Perf / SEO / Deploy
 
-5. **Rate limit durable** ([`src/lib/orders.ts`](src/lib/orders.ts))
-   - Upstash/Vercel KV o edge; no confiar solo en `x-forwarded-for` spoofeable
-   - Si falta `SERVICE_ROLE_KEY` en prod: log + métrica (mantener WA flow)
+- [ ] **LHCI en CI** — gatear el build con `lighthouserc.json` (a11y ≥0.9, CLS ≤0.05).
+- [ ] **Conectar dominio `carisaltyfood.com`** en Vercel + DNS. Los canónicos/OG ya apuntan ahí (`astro.config.mjs` `site`).
+- [ ] **Sitemap dinámico** desde las rutas Astro (hoy `public/sitemap-index.xml` es estático).
+- [ ] Hero en **AVIF/WebP** con anchos responsive (hoy PNG 2048).
 
-6. **Tests GM/RLS**
-   - E2E: login GM (credenciales de test), CRUD precio, deny non-GM
-   - Unit: validación upload helpers
-   - **Impacto:** Testing 7 → 9
+### P3 — Merchandising / trust
 
-## Prioridad P2 — perf / SEO / deploy $10k
+- [ ] Social proof real (reseñas/UGC) editable desde el panel (`site_content` / `promotions`).
+- [ ] Featured con fotos por producto (vía Media CMS + `media_id`).
 
-7. **Media pipeline**
-   - AVIF/WebP responsive; poster hero mobile; budget LCP &lt; 2s
-   - LHCI en CI (gate performance ≥0.95, CLS ≤0.05)
+## Definition of Done (≈10/10)
 
-8. **Sitemap dinámico + deploy Vercel live**
-   - Generar desde rutas Astro; preview URL + production domain
-   - Headers ya en `vercel.json`
-
-9. **Merchandising / trust**
-   - Social proof real (reseñas/UGC) vía `site_content` o promos
-   - Featured art-directed (fotos por producto desde Media CMS)
-
-## Orden de sprints sugerido
-
-| Sprint | Entregables | Score meta |
-|---|---|---|
-| S1 | Cart sticky+a11y, focus rings, GM radii/upload validation | ~8.5 |
-| S2 | Deps audit fail-closed, rate limit KV, tests GM | ~9.0 |
-| S3 | Media optimize + LHCI + deploy prod | ~9.5 |
-| S4 | Trust/UGC + polish residual | ~9.7–10 |
-
-## Equipo
-
-- Frontend/UX: S1 cart + surfaces
-- Backend/Security: S2 rate limit + audit
-- QA: ampliar e2e/LHCI
-- Ops: Vercel + Supabase prod checklist
-
-## Definition of Done (10/10 cercano)
-
-- [ ] Lighthouse mobile Home/Menú ≥95
-- [ ] 0 vulnerabilidades high en prod deps
-- [ ] Cart a11y audit limpio (axe)
-- [ ] GM e2e verde en CI
-- [ ] Deploy producción con dominio + SSL
+- [ ] Lighthouse mobile Home/Menú ≥0.9 en CI
+- [ ] 0 vulnerabilidades high en prod deps (mantener)
+- [ ] GM e2e verde en CI (auth/RLS/upload)
+- [ ] Rate limit durable
+- [ ] Dominio custom conectado + SSL
+- [ ] Sitemap dinámico + AVIF
 - [ ] Scorecard global ≥9.5
