@@ -119,16 +119,31 @@ const pathname = Astro.url.pathname;
     --header-h: var(--header-h-compact);
   }
 
-  /* "Ver pedido" in the top bar: hidden on mobile, desktop shows only with items */
+  /* "Ver pedido" in the top bar: hidden until the cart has items.
+     Desktop: full pill with label. Mobile: compact icon + badge. */
   #cari-cart-open {
     display: none;
   }
-  @media (min-width: 640px) {
-    #cari-cart-open {
-      display: inline-flex;
+  #cari-cart-open.cari-cart-active {
+    display: inline-flex;
+  }
+  @media (max-width: 639.98px) {
+    #cari-cart-open.cari-cart-active {
+      position: relative;
+      align-items: center;
+      justify-content: center;
+      width: 2.5rem;
+      height: 2.5rem;
+      padding: 0;
+      border-radius: 9999px;
     }
-    #cari-cart-open.cari-cart-hidden {
+    #cari-cart-open.cari-cart-active > span:not(#cari-cart-count) {
       display: none;
+    }
+    #cari-cart-count {
+      position: absolute;
+      top: -0.2rem;
+      right: -0.2rem;
     }
   }
 </style>
@@ -204,7 +219,7 @@ const pathname = Astro.url.pathname;
         cartBadge.classList.toggle("hidden", n === 0);
       }
       if (cartBtn) {
-        cartBtn.classList.toggle("cari-cart-hidden", n === 0);
+        cartBtn.classList.toggle("cari-cart-active", n > 0);
         cartBtn.setAttribute("aria-label", n > 0 ? `Ver pedido, ${n} ${n === 1 ? "ítem" : "ítems"}` : "Ver pedido");
       }
     }

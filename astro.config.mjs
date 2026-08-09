@@ -10,10 +10,20 @@ export default defineConfig({
   adapter: vercel({
     imageService: true,
     isr: {
-      // Cache on-demand pages at the CDN edge (TTL 1h). Order/dashboard/API
-      // routes stay uncached so order status is always fresh.
+      // Content pages read editable data (items, categories, promotions,
+      // site_content) from Supabase, so they render fresh on every request so
+      // GM panel changes appear immediately. Only utility pages stay cached.
       expiration: 3600,
-      exclude: [/^\/pedido/, /^\/gm/, /^\/admin/, /^\/api/],
+      exclude: [
+        /^\/$/,
+        /^\/menu/,
+        /^\/nosotros/,
+        /^\/contacto/,
+        /^\/pedido/,
+        /^\/gm/,
+        /^\/admin/,
+        /^\/api/,
+      ],
     },
   }),
   integrations: [react()],

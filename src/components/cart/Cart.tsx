@@ -3,6 +3,7 @@ import { useCart } from "../../lib/cart";
 import { formatPrice, getItemById } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
+import { LOCAL_MEDIA } from "../../lib/img";
 
 function BagIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -555,7 +556,8 @@ export function CartTicket() {
                   <ul className="divide-y divide-[var(--color-border)]">
                     {lines.map((line) => {
                       const key = `${line.id}|${line.notes || ""}`;
-                      const img = getItemById(line.id)?.image;
+                      const rawImg = getItemById(line.id)?.image;
+                      const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
                       return (
                         <li key={key} className={`cari-row ${leaving === key ? "cari-row-leave" : ""} flex items-center gap-3 py-3.5 first:pt-1`}>
                           {img ? (
