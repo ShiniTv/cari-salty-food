@@ -40,6 +40,8 @@ export const GET: APIRoute = async ({ params }) => {
         estado: data.estado,
         estado_label: ESTADO_LABELS[estado] || data.estado,
         total_estimado: Number(data.total_estimado),
+        total_bs: data.total_bs != null ? Number(data.total_bs) : null,
+        tasa_usd_ves: data.tasa_usd_ves != null ? Number(data.tasa_usd_ves) : null,
         nombre_cliente: data.nombre_cliente,
         telefono: data.telefono,
         tipo: data.tipo,

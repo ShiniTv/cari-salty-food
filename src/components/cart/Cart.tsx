@@ -4,6 +4,7 @@ import { formatPrice, getItemById } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
 import { LOCAL_MEDIA } from "../../lib/img";
+import { formatVes, toVes } from "../../lib/money";
 
 function BagIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -163,6 +164,7 @@ export function CartTicket() {
   const [leaving, setLeaving] = useState<string | null>(null);
   const [lastRemoved, setLastRemoved] = useState<CartLine | null>(null);
   const [copied, setCopied] = useState(false);
+  const [usdVes, setUsdVes] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -181,6 +183,19 @@ export function CartTicket() {
     const onOpen = () => setOpen(true);
     window.addEventListener("cari:cart-open", onOpen);
     return () => window.removeEventListener("cari:cart-open", onOpen);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/tasa")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.ok && typeof d.tasa === "number" && d.tasa > 0) setUsdVes(d.tasa);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -318,6 +333,7 @@ export function CartTicket() {
       tipo,
       codigo: success.codigo,
       portalUrl,
+      usdVes: usdVes ?? undefined,
     });
     window.dispatchEvent(
       new CustomEvent("cari:analytics", {
@@ -341,7 +357,7 @@ export function CartTicket() {
 
   function fallbackWhatsApp() {
     const notasFull = [notas, tipo === "delivery" ? `Dir: ${direccion}` : null].filter(Boolean).join(" | ");
-    const url = buildWhatsAppUrl(lines, { nombre, telefono, notas: notasFull, tipo });
+    const url = buildWhatsAppUrl(lines, { nombre, telefono, notas: notasFull, tipo, usdVes: usdVes ?? undefined });
     const opened = window.open(url, "_blank", "noopener,noreferrer");
     if (!opened) window.location.href = url;
   }
@@ -476,6 +492,9 @@ export function CartTicket() {
                     </p>
                     <p className="mt-2 text-[14px] text-[var(--color-muted)]">
                       Total estimado {formatPrice(success.total)}
+                      {usdVes != null && (
+                        <span className="ml-1.5">· ≈ {formatVes(toVes(success.total, usdVes))} Bs</span>
+                      )}
                     </p>
                   </div>
 
@@ -783,12 +802,26 @@ export function CartTicket() {
                     <span className="text-[var(--color-muted)]">
                       {count} {count === 1 ? "ítem" : "ítems"}
                     </span>
-                    <span className="font-medium tabular-nums text-[var(--color-white)]">{formatPrice(total)}</span>
+                    <span className="font-medium tabular-nums text-[var(--color-white)]">
+                      {formatPrice(total)}
+                      {usdVes != null && (
+                        <span className="ml-2 text-[12px] font-normal text-[var(--color-muted)]">
+                          ≈ {formatVes(toVes(total, usdVes))} Bs
+                        </span>
+                      )}
+                    </span>
                   </div>
                   <div className="mb-4 flex items-end justify-between gap-3">
-                    <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-[var(--color-muted)]">
-                      Total estimado
-                    </p>
+                    <div>
+                      <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-[var(--color-muted)]">
+                        Total estimado
+                      </p>
+                      {usdVes != null && (
+                        <p className="mt-1 text-[12px] tabular-nums text-[var(--color-muted)]">
+                          ≈ {formatVes(toVes(total, usdVes))} Bs
+                        </p>
+                      )}
+                    </div>
                     <p className="font-display text-[1.75rem] leading-none tabular-nums text-[var(--color-white)]">
                       {formatPrice(total)}
                     </p>

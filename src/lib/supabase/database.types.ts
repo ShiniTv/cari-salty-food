@@ -72,6 +72,8 @@ export type Database = {
           codigo: string;
           items_json: Json;
           total_estimado: number;
+          total_bs: number | null;
+          tasa_usd_ves: number | null;
           nombre_cliente: string | null;
           telefono: string | null;
           notas: string | null;
@@ -87,6 +89,8 @@ export type Database = {
         Insert: {
           items_json: Json;
           total_estimado: number;
+          total_bs?: number | null;
+          tasa_usd_ves?: number | null;
           codigo: string;
           nombre_cliente?: string | null;
           telefono?: string | null;
@@ -100,6 +104,23 @@ export type Database = {
           motivo?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["pedidos"]["Insert"]>;
+      };
+      exchange_rates: {
+        Row: {
+          id: string;
+          moneda: string;
+          tasa: number;
+          fecha: string;
+          fuente: string;
+          created_at: string;
+        };
+        Insert: {
+          moneda?: string;
+          tasa: number;
+          fecha: string;
+          fuente?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["exchange_rates"]["Insert"]>;
       };
       site_content: {
         Row: {

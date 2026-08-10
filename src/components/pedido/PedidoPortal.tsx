@@ -4,12 +4,15 @@ import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
 import { LOCAL_MEDIA } from "../../lib/img";
+import { formatVes, toVes } from "../../lib/money";
 
 type PortalPedido = {
   codigo: string;
   estado: PedidoEstado;
   estado_label: string;
   total_estimado: number;
+  total_bs: number | null;
+  tasa_usd_ves: number | null;
   nombre_cliente: string | null;
   telefono: string | null;
   tipo: string | null;
@@ -156,6 +159,14 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
               <p className="mt-1 font-display text-[1.75rem] tabular-nums text-white">
                 {formatPrice(pedido.total_estimado)}
               </p>
+              {pedido.total_bs != null && (
+                <p className="mt-0.5 text-[13px] tabular-nums text-white/55">
+                  ≈ {formatVes(pedido.total_bs)} Bs
+                  {pedido.tasa_usd_ves != null && (
+                    <span className="ml-1 text-[11px] text-white/35">@ {formatVes(pedido.tasa_usd_ves)}</span>
+                  )}
+                </p>
+              )}
             </div>
             <p className="pb-1 text-[12px] text-white/35">
               {pedido.tipo === "delivery" ? "Delivery" : "Pick-up"}
@@ -186,7 +197,16 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                     {line.qty}× {line.title || "ítem"}
                   </span>
                   {line.price != null && (
-                    <span className="tabular-nums text-white/50">{formatPrice(line.price * line.qty)}</span>
+                    <span className="text-right">
+                      <span className="block tabular-nums text-white/50">
+                        {formatPrice(line.price * line.qty)}
+                      </span>
+                      {pedido.tasa_usd_ves != null && line.price != null && (
+                        <span className="block text-[11px] tabular-nums text-white/30">
+                          ≈ {formatVes(toVes(line.price * line.qty, pedido.tasa_usd_ves))} Bs
+                        </span>
+                      )}
+                    </span>
                   )}
                 </li>
               );

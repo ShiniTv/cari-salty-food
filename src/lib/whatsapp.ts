@@ -1,6 +1,7 @@
 import { SITE } from "../data/site";
 import type { MenuItem } from "../data/menu";
 import { formatPrice } from "../data/menu";
+import { formatVes, toVes } from "./money";
 
 export interface CartLine {
   id: string;
@@ -20,6 +21,8 @@ export function buildWhatsAppMessage(
     tipo?: "delivery" | "pickup";
     codigo?: string;
     portalUrl?: string;
+    /** Official USD/VES rate to include the Bs equivalent of the total. */
+    usdVes?: number;
   },
 ): string {
   const header = opts?.codigo
@@ -32,6 +35,8 @@ export function buildWhatsAppMessage(
     })
     .join("\n");
   const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const totalBs = opts?.usdVes ? toVes(total, opts.usdVes) : null;
+  const totalLine = totalBs != null ? `${formatPrice(total)} (≈ ${formatVes(totalBs)} Bs)` : formatPrice(total);
   const meta: string[] = [];
   if (opts?.codigo) meta.push(`Código: ${opts.codigo}`);
   if (opts?.portalUrl) meta.push(`Seguimiento: ${opts.portalUrl}`);
@@ -39,8 +44,9 @@ export function buildWhatsAppMessage(
   if (opts?.nombre) meta.push(`Nombre: ${opts.nombre}`);
   if (opts?.telefono) meta.push(`Teléfono: ${opts.telefono}`);
   if (opts?.notas) meta.push(`Notas: ${opts.notas}`);
+  if (totalBs != null && opts?.usdVes) meta.push(`Tasa BCV: ${formatVes(opts.usdVes)} Bs/USD`);
 
-  return [header, "", items, "", `Total estimado: ${formatPrice(total)}`, ...meta, "", SITE.crunchy]
+  return [header, "", items, "", `Total estimado: ${totalLine}`, ...meta, "", SITE.crunchy]
     .filter(Boolean)
     .join("\n");
 }

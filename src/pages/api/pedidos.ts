@@ -8,6 +8,7 @@ import {
   recalculatePedido,
 } from "../../lib/orders";
 import { checkRateLimitDurable } from "../../lib/ratelimit";
+import { getUsdVesRate, toVes } from "../../lib/rates";
 
 export const POST: APIRoute = async ({ request }) => {
   const headers = { "Content-Type": "application/json" };
@@ -55,6 +56,9 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const rate = await getUsdVesRate();
+    const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
+
     const codigo = generatePedidoCodigo();
     const supabase = createServiceClient();
     if (!supabase) {
@@ -64,6 +68,8 @@ export const POST: APIRoute = async ({ request }) => {
           stored: false,
           codigo,
           total: priced.total,
+          total_bs: totalBs,
+          tasa_usd_ves: rate?.tasa ?? null,
           items: priced.items,
         }),
         { status: 200, headers },
@@ -81,6 +87,8 @@ export const POST: APIRoute = async ({ request }) => {
           codigo: code,
           items_json: priced.items,
           total_estimado: priced.total,
+          total_bs: totalBs,
+          tasa_usd_ves: rate?.tasa ?? null,
           nombre_cliente: body.nombre_cliente,
           telefono: body.telefono,
           notas: body.notas ?? null,
@@ -110,6 +118,8 @@ export const POST: APIRoute = async ({ request }) => {
           stored: false,
           codigo,
           total: priced.total,
+          total_bs: totalBs,
+          tasa_usd_ves: rate?.tasa ?? null,
           error: lastError,
         }),
         { status: 200, headers },
@@ -123,6 +133,8 @@ export const POST: APIRoute = async ({ request }) => {
         id: inserted.id,
         codigo: inserted.codigo,
         total: priced.total,
+        total_bs: totalBs,
+        tasa_usd_ves: rate?.tasa ?? null,
       }),
       { status: 200, headers },
     );
