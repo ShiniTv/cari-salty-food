@@ -90,8 +90,7 @@ Usos:
 ## 4. Seguridad aplicada
 
 - `zod` (`pedidoRequestSchema`, `cartLineSchema`) en el borde de la API.
-- Rate limiting in-memory (`Map`) por IP con poda (`src/lib/orders.ts`).
-  > Nota conocida: no es distribuido. Roadmap: KV/Upstash (ver `docs/GAP-PLAN-10.md`).
+- Rate limiting durable por IP (`src/lib/ratelimit.ts`): Upstash/Vercel KV vía REST (INCR+PEXPIRE) con fallback in-memory si no hay KV o si falla (nunca fail-closed). `comprobante`: 10/min; `POST /api/pedidos`: 15/60s.
 - `getClientIp()` prioriza `x-vercel-forwarded-for` (proxy confiable) antes que `x-forwarded-for`.
 - Comprobantes en bucket privado; nunca servidos al público sin auth GM.
 - Uploads validados por MIME y tamaño en servidor y cliente (`src/lib/mediaUpload.ts`).

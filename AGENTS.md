@@ -66,6 +66,7 @@ npx vercel --prod         # deploy manual alternativo
 - **GM no guarda** → verificar rol `gm` en `public.profiles` y que `SUPABASE_SERVICE_ROLE_KEY` exista en el entorno (server), no solo en `.env.local` local.
 - **Edge function `create-pedido`** es legacy; los pedidos entran por `/api/pedidos`. No desplegar/reutilizar.
 - **Rate limit** de pedidos es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
+- **CSP en `vercel.json`**: `script-src 'unsafe-inline'` es necesario por los scripts inline que emite Astro (island hydration + theme); los nonces requieren una integración custom que no existe. `'unsafe-eval'` no lo usa GSAP 3.15 (verificado en bundle) y solo aparece en libs de server (Supabase, node-side); quitarlo del cliente es viable pero hay que validar animaciones en prod antes.
 - **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
 
 ## 5. Conteo de archivos clave

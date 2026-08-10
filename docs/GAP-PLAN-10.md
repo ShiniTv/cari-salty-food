@@ -21,7 +21,7 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 
 - [x] **Rate limit durable** (`src/lib/ratelimit.ts`) — Upstash/Vercel KV vía REST API (`KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`), con fallback in-memory si no hay KV o si falla (nunca fail-closed). Se usa en `/api/pedidos`.
 - [x] **E2E de GM** (`tests/gm.spec.ts`) — login, CRUD de precio, deny de no-GM (RLS), subida de media. Requiere `GM_TEST_EMAIL`/`GM_TEST_PASSWORD` (+ `GM_TEST_VIEWER_*` opcional); sin ellas hace skip para no romper CI.
-- [ ] Revisar CSP: mantener `unsafe-eval`/`unsafe-inline` documentado (requerido por GSAP/dev); evaluar nonces si el build lo permite.
+- [x] **Revisión CSP** — documentado en `AGENTS.md` §4: `script-src 'unsafe-inline'` es requerido por los scripts inline de Astro (island hydration + theme); nonces requieren una integración custom que no existe. `unsafe-eval` no lo usa GSAP 3.15 (verificado en bundle) y solo aparece en libs de server (Supabase/node); quitarlo del cliente es viable pero validar animaciones en prod antes.
 
 ### P2 — Perf / SEO / Deploy
 
@@ -39,8 +39,8 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 
 - [ ] Lighthouse mobile Home/Menú ≥0.9 en CI
 - [ ] 0 vulnerabilidades high en prod deps (mantener)
-- [ ] GM e2e verde en CI (auth/RLS/upload)
-- [ ] Rate limit durable
+- [x] GM e2e verde en CI (auth/RLS/upload) — `tests/gm.spec.ts` (skip si faltan credenciales)
+- [x] Rate limit durable — `src/lib/ratelimit.ts`
 - [ ] Dominio custom conectado + SSL
 - [ ] Sitemap dinámico + AVIF
 - [ ] Scorecard global ≥9.5
