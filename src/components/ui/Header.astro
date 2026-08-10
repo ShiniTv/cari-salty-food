@@ -153,6 +153,10 @@ const pathname = Astro.url.pathname;
     document.addEventListener("click", (e) => {
       const target = e.target;
       if (!(target instanceof Element)) return;
+      if (target.closest("#cari-cart-open")) {
+        window.dispatchEvent(new CustomEvent("cari:cart-open"));
+        return;
+      }
       if (!target.closest("#nav-toggle")) return;
       e.preventDefault();
       const panel = document.getElementById("mobile-nav");
@@ -170,9 +174,6 @@ const pathname = Astro.url.pathname;
       setNavOpen(false);
     });
 
-    const cartBtn = document.getElementById("cari-cart-open");
-    const cartBadge = document.getElementById("cari-cart-count");
-
     function cartCount() {
       try {
         const raw = localStorage.getItem("cari-cart-v1");
@@ -185,7 +186,12 @@ const pathname = Astro.url.pathname;
       }
     }
 
+    // Query fresh every call: with view transitions Astro swaps the header DOM,
+    // so elements captured once would point to detached nodes (bag stuck hidden
+    // until a full reload).
     function updateCartButton() {
+      const cartBtn = document.getElementById("cari-cart-open");
+      const cartBadge = document.getElementById("cari-cart-count");
       const n = cartCount();
       if (cartBadge) {
         cartBadge.textContent = String(n);
@@ -199,9 +205,6 @@ const pathname = Astro.url.pathname;
 
     window.addEventListener("cari:cart-updated", updateCartButton);
     window.addEventListener("cari:cart-added", updateCartButton);
-    cartBtn?.addEventListener("click", () => {
-      window.dispatchEvent(new CustomEvent("cari:cart-open"));
-    });
 
     updateCartButton();
   }

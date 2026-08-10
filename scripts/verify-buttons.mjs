@@ -58,6 +58,20 @@ async function panelOpen(page) {
   (await panelOpen(d)) ? pass("desktop: botón superior abre el panel") : fail("desktop: botón superior abre panel");
   await d.keyboard.press("Escape");
   await d.waitForTimeout(400);
+
+  // Regression: via SPA view-transition the header DOM is swapped; the bag must
+  // show right after adding on the freshly navigated page (not only after reload).
+  await d.locator('a[href="/"]:visible').first().click();
+  await d.waitForTimeout(900);
+  await d.locator('nav[aria-label="Principal"] a[href="/menu"]').click();
+  await d.waitForTimeout(900);
+  await d.locator('button:text-is("+")').first().click();
+  await d.waitForTimeout(700);
+  const s2 = await state(d);
+  s2.header && s2.header.visible
+    ? pass("desktop tras transición: bolsa visible al agregar")
+    : fail("tras transición bolsa", JSON.stringify(s2));
+
   await dctx.close();
 
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
