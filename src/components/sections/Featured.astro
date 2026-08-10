@@ -30,7 +30,7 @@ const { items } = Astro.props;
         const isEven = index % 2 === 0;
         return (
           <article
-            class={`flex flex-col gap-6 md:gap-10 items-center rounded-[var(--radius-xl)] bg-[var(--color-tile)] p-6 md:p-8 shadow-[var(--shadow-raised)] transition-shadow duration-300 hover:shadow-[var(--shadow-raised)] md:flex-row ${
+            class={`flex flex-col gap-6 md:gap-10 items-center rounded-[var(--radius-xl)] bg-[var(--color-tile)] border border-[var(--color-border)] p-6 md:p-8 shadow-[var(--shadow-raised)] transition-shadow duration-300 hover:shadow-[var(--shadow-raised)] hover:border-white/20 md:flex-row ${
               isEven ? "" : "md:flex-row-reverse"
             }`}
           >
