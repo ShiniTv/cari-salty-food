@@ -2,19 +2,19 @@ import type { APIRoute } from "astro";
 import { createServiceClient } from "../../lib/supabase/client";
 import { getAllItemsForPricing } from "../../lib/catalog";
 import {
-  checkRateLimit,
   generatePedidoCodigo,
   getClientIp,
   pedidoRequestSchema,
   recalculatePedido,
 } from "../../lib/orders";
+import { checkRateLimitDurable } from "../../lib/ratelimit";
 
 export const POST: APIRoute = async ({ request }) => {
   const headers = { "Content-Type": "application/json" };
 
   try {
     const ip = getClientIp(request);
-    if (!checkRateLimit(`pedido:${ip}`, 15, 60_000)) {
+    if (!(await checkRateLimitDurable(`pedido:${ip}`, 15, 60_000))) {
       return new Response(JSON.stringify({ ok: false, error: "Demasiados intentos. Probá en un minuto." }), {
         status: 429,
         headers,

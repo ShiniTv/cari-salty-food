@@ -62,7 +62,7 @@ npx vercel --prod         # deploy manual alternativo
 - **Menú sin cambios del panel** → `/menu` debe responder `cache=MISS` (excluida de ISR). Si vuelve `HIT`, revisar `astro.config.mjs`.
 - **GM no guarda** → verificar rol `gm` en `public.profiles` y que `SUPABASE_SERVICE_ROLE_KEY` exista en el entorno (server), no solo en `.env.local` local.
 - **Edge function `create-pedido`** es legacy; los pedidos entran por `/api/pedidos`. No desplegar/reutilizar.
-- **Rate limit** de pedidos es in-memory (por instancia), suficiente para este tráfico; roadmap: Upstash/KV.
+- **Rate limit** de pedidos es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
 - **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
 
 ## 5. Conteo de archivos clave

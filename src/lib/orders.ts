@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkRateLimitMemory } from "./ratelimit";
 
 export const PEDIDO_ESTADOS = [
   "nuevo",
@@ -101,31 +102,12 @@ export function generatePedidoCodigo(): string {
   return `CARI-${code}`;
 }
 
-const rateMap = new Map<string, { count: number; reset: number }>();
-const MAX_RATE_KEYS = 5000;
-
-function pruneRateMap(now: number) {
-  if (rateMap.size < MAX_RATE_KEYS) return;
-  for (const [k, v] of rateMap) {
-    if (v.reset < now) rateMap.delete(k);
-  }
-  if (rateMap.size >= MAX_RATE_KEYS) {
-    const first = rateMap.keys().next().value;
-    if (first) rateMap.delete(first);
-  }
-}
-
+/**
+ * Rate limit — durable (Upstash/Vercel KV) with per-instance in-memory fallback.
+ * @deprecated use checkRateLimitDurable from ./ratelimit
+ */
 export function checkRateLimit(key: string, limit = 20, windowMs = 60_000): boolean {
-  const now = Date.now();
-  pruneRateMap(now);
-  const entry = rateMap.get(key);
-  if (!entry || entry.reset < now) {
-    rateMap.set(key, { count: 1, reset: now + windowMs });
-    return true;
-  }
-  if (entry.count >= limit) return false;
-  entry.count += 1;
-  return true;
+  return checkRateLimitMemory(key, limit, windowMs);
 }
 
 export function getClientIp(request: Request): string {

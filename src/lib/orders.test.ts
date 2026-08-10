@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatPrice } from "../data/menu";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "./whatsapp";
+import { checkRateLimitDurable, checkRateLimitMemory, isKvConfigured } from "./ratelimit";
 import {
   checkRateLimit,
   generatePedidoCodigo,
@@ -138,6 +139,35 @@ describe("rate limit", () => {
     const key = `test-${Math.random()}`;
     for (let i = 0; i < 5; i++) expect(checkRateLimit(key, 5, 60_000)).toBe(true);
     expect(checkRateLimit(key, 5, 60_000)).toBe(false);
+  });
+
+  it("legacy sync checkRateLimit keeps in-memory semantics", () => {
+    const key = `legacy-${Math.random()}`;
+    expect(checkRateLimit(key, 2, 60_000)).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000)).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000)).toBe(false);
+  });
+});
+
+describe("rate limit durable", () => {
+  it("uses in-memory fallback when KV is not configured", async () => {
+    expect(isKvConfigured()).toBe(false);
+    const key = `durable-${Math.random()}`;
+    for (let i = 0; i < 3; i++) expect(await checkRateLimitDurable(key, 3, 60_000)).toBe(true);
+    expect(await checkRateLimitDurable(key, 3, 60_000)).toBe(false);
+  });
+
+  it("memory helper mirrors checkRateLimit", () => {
+    const key = `mem-${Math.random()}`;
+    expect(checkRateLimitMemory(key, 2, 60_000)).toBe(true);
+    expect(checkRateLimitMemory(key, 2, 60_000)).toBe(true);
+    expect(checkRateLimitMemory(key, 2, 60_000)).toBe(false);
+  });
+
+  it("windows expire", async () => {
+    const key = `window-${Math.random()}`;
+    expect(await checkRateLimitDurable(key, 1, -1)).toBe(true);
+    expect(await checkRateLimitDurable(key, 1, -1)).toBe(true);
   });
 });
 

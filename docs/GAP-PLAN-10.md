@@ -19,7 +19,7 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 
 ### P1 — Seguridad y ops
 
-- [ ] **Rate limit durable** (`src/lib/orders.ts`) — Upstash/Vercel KV en vez del `Map` in-memory (spooleable con múltiples IPs / multi-instancia).
+- [x] **Rate limit durable** (`src/lib/ratelimit.ts`) — Upstash/Vercel KV vía REST API (`KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`), con fallback in-memory si no hay KV o si falla (nunca fail-closed). Se usa en `/api/pedidos`.
 - [ ] **E2E de GM** — login con credenciales de test, CRUD de precio, deny de no-GM (RLS), subida de media.
 - [ ] Revisar CSP: mantener `unsafe-eval`/`unsafe-inline` documentado (requerido por GSAP/dev); evaluar nonces si el build lo permite.
 
