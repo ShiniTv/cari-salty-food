@@ -8,6 +8,7 @@ export interface CartLine {
   price: number;
   qty: number;
   notes?: string;
+  image?: string;
 }
 
 export function buildWhatsAppMessage(
@@ -66,6 +67,7 @@ export function itemToCartLine(item: MenuItem, qty = 1, notes?: string): CartLin
     price: item.price,
     qty,
     notes,
+    image: item.image,
   };
 }
 

@@ -3,6 +3,7 @@ import { formatPrice } from "../../data/menu";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
+import { LOCAL_MEDIA } from "../../lib/img";
 
 type PortalPedido = {
   codigo: string;
@@ -14,7 +15,7 @@ type PortalPedido = {
   tipo: string | null;
   direccion: string | null;
   notas: string | null;
-  items_json: { title?: string; qty: number; price?: number }[];
+  items_json: { title?: string; qty: number; price?: number; image?: string | null }[];
   comprobante_url: boolean;
   created_at: string;
   motivo: string | null;
@@ -162,16 +163,34 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             </p>
           </div>
           <ul className="mt-3 divide-y divide-white/[0.06]">
-            {(Array.isArray(pedido.items_json) ? pedido.items_json : []).map((line, idx) => (
-              <li key={idx} className="flex justify-between gap-3 py-2.5 text-[14px]">
-                <span className="text-white/75">
-                  {line.qty}× {line.title || "ítem"}
-                </span>
-                {line.price != null && (
-                  <span className="tabular-nums text-white/50">{formatPrice(line.price * line.qty)}</span>
-                )}
-              </li>
-            ))}
+            {(Array.isArray(pedido.items_json) ? pedido.items_json : []).map((line, idx) => {
+              const rawImg = line.image || undefined;
+              const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
+              return (
+                <li key={idx} className="flex items-center gap-3 py-2.5 text-[14px]">
+                  {img ? (
+                    <img
+                      src={img}
+                      alt=""
+                      loading="lazy"
+                      className="h-11 w-11 shrink-0 rounded-lg object-cover bg-white/5 ring-1 ring-white/10"
+                    />
+                  ) : (
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/5 text-white/30 ring-1 ring-white/10">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
+                      </svg>
+                    </span>
+                  )}
+                  <span className="flex-1 text-white/75">
+                    {line.qty}× {line.title || "ítem"}
+                  </span>
+                  {line.price != null && (
+                    <span className="tabular-nums text-white/50">{formatPrice(line.price * line.qty)}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           {pedido.direccion && (
             <p className="mt-3 text-[13px] text-white/45">Dir: {pedido.direccion}</p>

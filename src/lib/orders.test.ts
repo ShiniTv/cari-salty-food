@@ -76,6 +76,25 @@ describe("recalculatePedido", () => {
     const result = recalculatePedido([{ id: "hack", qty: 1 }], catalog);
     expect(result.ok).toBe(false);
   });
+
+  it("carries item image from server catalog", () => {
+    const cat = [
+      { id: "cari", titulo: "Cari", precio: 10, disponible: true, imagen_url: "https://cdn.example/a.jpg" },
+    ];
+    const result = recalculatePedido([{ id: "cari", qty: 1, image: "https://evil.example/x.jpg" }], cat);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.items[0].image).toBe("https://cdn.example/a.jpg");
+    }
+  });
+
+  it("falls back to client image when catalog has none", () => {
+    const result = recalculatePedido([{ id: "cari", qty: 1, image: "https://cdn.example/x.jpg" }], catalog);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.items[0].image).toBe("https://cdn.example/x.jpg");
+    }
+  });
 });
 
 describe("pedidoRequestSchema security", () => {

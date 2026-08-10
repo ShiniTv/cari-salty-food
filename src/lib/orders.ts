@@ -34,6 +34,7 @@ export const cartLineSchema = z.object({
   price: z.number().nonnegative().optional(),
   qty: z.number().int().min(1).max(50),
   notes: z.string().max(200).optional(),
+  image: z.string().max(500).optional(),
 });
 
 export const pedidoRequestSchema = z.object({
@@ -54,16 +55,21 @@ export type CatalogPriceRow = {
   titulo: string;
   precio: number;
   disponible: boolean;
+  imagen_url?: string | null;
 };
 
 export function recalculatePedido(
   lines: CartLineInput[],
   catalog: CatalogPriceRow[],
 ):
-  | { ok: true; items: { id: string; title: string; price: number; qty: number; notes?: string }[]; total: number }
+  | {
+      ok: true;
+      items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[];
+      total: number;
+    }
   | { ok: false; error: string } {
   const byId = new Map(catalog.map((c) => [c.id, c]));
-  const items: { id: string; title: string; price: number; qty: number; notes?: string }[] = [];
+  const items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[] = [];
   let total = 0;
 
   for (const line of lines) {
@@ -78,6 +84,7 @@ export function recalculatePedido(
       price,
       qty: line.qty,
       notes: line.notes,
+      image: row.imagen_url || line.image || null,
     });
     total += price * line.qty;
   }

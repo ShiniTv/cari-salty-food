@@ -556,7 +556,7 @@ export function CartTicket() {
                   <ul className="divide-y divide-[var(--color-border)]">
                     {lines.map((line) => {
                       const key = `${line.id}|${line.notes || ""}`;
-                      const rawImg = getItemById(line.id)?.image;
+                      const rawImg = line.image || getItemById(line.id)?.image;
                       const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
                       return (
                         <li key={key} className={`cari-row ${leaving === key ? "cari-row-leave" : ""} flex items-center gap-3 py-3.5 first:pt-1`}>
