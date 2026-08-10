@@ -22,6 +22,9 @@ npm run dev -- --background    # levanta y vuelve el prompt
 | `npm run test:unit` | Vitest (20 tests unit/security) | Sin dev server |
 | `npm run build` | Build de producción SSR | Sin dev server |
 | `npm run test:e2e` | Playwright smoke (8) | Levanta su propio server |
+| `npm run test:e2e -- --project=chromium tests/gm.spec.ts` | E2E GM (login, CRUD precio, RLS deny, media) | Requiere credenciales de test; sin ellas hace skip |
+
+> **E2E de GM**: definí `GM_TEST_EMAIL`/`GM_TEST_PASSWORD` (cuenta GM real en Supabase) en el entorno; hace skip si faltan. Opcional: `GM_TEST_VIEWER_EMAIL`/`GM_TEST_VIEWER_PASSWORD` para el test de deny (cuenta sin rol GM). Los tests crean un ítem/archivo de prueba con id `e2e-…` y lo eliminan al final.
 | `npm run test:smoke` | `scripts/smoke-perf.mjs` (16) | Requiere dev server |
 | `npm run test:verify` | botones (10) + cart-flow (9) + menu-add (3) | Requiere dev server |
 | `npm run test:verify:prod` | `scripts/verify-prod.mjs` (6) | Contra producción |

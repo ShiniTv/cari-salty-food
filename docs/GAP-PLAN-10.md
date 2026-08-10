@@ -20,7 +20,7 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 ### P1 — Seguridad y ops
 
 - [x] **Rate limit durable** (`src/lib/ratelimit.ts`) — Upstash/Vercel KV vía REST API (`KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`), con fallback in-memory si no hay KV o si falla (nunca fail-closed). Se usa en `/api/pedidos`.
-- [ ] **E2E de GM** — login con credenciales de test, CRUD de precio, deny de no-GM (RLS), subida de media.
+- [x] **E2E de GM** (`tests/gm.spec.ts`) — login, CRUD de precio, deny de no-GM (RLS), subida de media. Requiere `GM_TEST_EMAIL`/`GM_TEST_PASSWORD` (+ `GM_TEST_VIEWER_*` opcional); sin ellas hace skip para no romper CI.
 - [ ] Revisar CSP: mantener `unsafe-eval`/`unsafe-inline` documentado (requerido por GSAP/dev); evaluar nonces si el build lo permite.
 
 ### P2 — Perf / SEO / Deploy
