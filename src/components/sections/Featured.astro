@@ -36,7 +36,7 @@ const { items } = Astro.props;
           >
             {/* Image Container */}
             <div
-              class="w-full md:w-1/2 aspect-[16/10] overflow-hidden rounded-[var(--radius-lg)] bg-black relative group shrink-0 will-change-transform"
+              class="w-full md:w-1/2 aspect-[16/10] overflow-hidden rounded-[var(--radius-lg)] bg-black relative group shrink-0"
               data-animate={isEven ? "reveal-left" : "reveal-right"}
             >
               {item.image && (
@@ -55,7 +55,7 @@ const { items } = Astro.props;
 
             {/* Content Container */}
             <div
-              class="w-full md:w-1/2 flex flex-col justify-center items-start text-left will-change-transform"
+              class="w-full md:w-1/2 flex flex-col justify-center items-start text-left"
               data-animate={isEven ? "reveal-right" : "reveal-left"}
               data-delay="0.08"
             >

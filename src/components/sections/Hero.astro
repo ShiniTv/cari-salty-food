@@ -21,7 +21,7 @@ const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
       id="hero-img"
       src={image}
       alt=""
-      class="absolute inset-0 h-full w-full scale-[1.18] object-cover object-center will-change-transform"
+      class="absolute inset-0 h-full w-full scale-[1.18] object-cover object-center"
       data-animate="hero-zoom"
       width={1920}
       height={1080}
@@ -57,7 +57,7 @@ const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
     </p>
 
     <h1
-      class="font-display mt-5 max-w-[15ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6"
+      class="font-display mt-4 max-w-[15ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6"
       data-animate="fade-up"
     >
       <span class="bg-gradient-to-b from-white via-white to-white/55 bg-clip-text text-transparent">
@@ -73,12 +73,12 @@ const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
       {tagline}. Delivery & pick-up en {SITE.city}.
     </p>
 
-    <div class="mt-8 flex flex-wrap items-center justify-center gap-4 md:mt-10" data-animate="fade-up">
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-4 md:mt-10" data-animate="fade-up">
       <Button href="/menu" size="lg">Ver menú</Button>
       <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
     </div>
 
-    <div class="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2" data-animate="fade-up" data-delay="0.12">
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2" data-animate="fade-up" data-delay="0.12">
       <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
         <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
         Delivery en {SITE.city}
@@ -96,7 +96,7 @@ const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
     {chip && (
       <a
         href="/menu"
-        class="group mt-8 inline-flex items-center gap-3 rounded-full border border-white/15 bg-white/[0.07] py-2 pl-3 pr-4 backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.12]"
+        class="group mt-6 inline-flex items-center gap-3 rounded-full border border-white/15 bg-white/[0.07] py-2 pl-3 pr-4 backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.12]"
         data-animate="fade-up"
         data-delay="0.16"
       >

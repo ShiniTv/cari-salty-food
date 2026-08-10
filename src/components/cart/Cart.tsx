@@ -363,7 +363,7 @@ export function CartTicket() {
             type="button"
             onClick={() => setOpen(true)}
             aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
-            className="group fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 rounded-[var(--radius-bar)] bg-[var(--color-surface)]/85 py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-border)] backdrop-blur-xl transition-all duration-300 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
+            className="group fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 rounded-[var(--radius-bar)] bg-[var(--color-surface)]/90 py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-border)] pointer-fine:backdrop-blur-xl transition-all duration-300 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
           >
             <span className="relative flex items-center justify-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black text-white">

@@ -10,6 +10,10 @@ let scrollTriggerRef: typeof ScrollTriggerNS.ScrollTrigger | null = null;
 
 const mouseCleanups = new Map<Element, () => void>();
 
+// Touch/coarse devices scroll natively: no Lenis hijack and no scrub/parallax
+// (they recompute transforms every scroll frame → jank on mobile GPUs).
+const IS_TOUCH = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+
 function cleanupMouse() {
   mouseCleanups.forEach((fn) => fn());
   mouseCleanups.clear();
@@ -51,6 +55,7 @@ function setupParallax(
   gsap: typeof import("gsap").default,
   ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
 ) {
+  if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='parallax']").forEach((el) => {
     if (el.dataset.animated === "true") return;
     el.dataset.animated = "true";
@@ -73,6 +78,7 @@ function setupHeroExit(
   gsap: typeof import("gsap").default,
   ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
 ) {
+  if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='hero-exit']").forEach((el) => {
     if (el.dataset.animated === "true") return;
     el.dataset.animated = "true";
@@ -95,6 +101,7 @@ function setupHeroZoom(
   gsap: typeof import("gsap").default,
   ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
 ) {
+  if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='hero-zoom']").forEach((el) => {
     if (el.dataset.animated === "true") return;
     el.dataset.animated = "true";
@@ -242,7 +249,7 @@ export async function initMotion() {
   gsap.registerPlugin(ScrollTrigger);
   scrollTriggerRef = ScrollTrigger;
 
-  if (!initialized) {
+  if (!IS_TOUCH && !initialized) {
     try {
       const { default: Lenis } = await import("lenis");
       lenisInstance?.destroy();

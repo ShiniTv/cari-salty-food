@@ -38,7 +38,7 @@ const galleryPhotos = [
     <div class="mt-12 flex w-full flex-wrap items-center justify-center gap-4 md:gap-6">
       {
         galleryPhotos.map((photo) => (
-          <div class="will-change-transform" data-depth={photo.depth}>
+          <div class="" data-depth={photo.depth}>
             <div class={`group aspect-square w-24 h-24 md:w-36 md:h-36 overflow-hidden rounded-[var(--radius-md)] border border-white/10 shadow-xl transition-transform duration-500 ${photo.rotate} ${photo.offset}`}>
               <OptImg
                 src={photo.img}
@@ -57,7 +57,7 @@ const galleryPhotos = [
         href={SITE.instagramUrl}
         target="_blank"
         rel="noopener"
-        class="relative grid h-28 w-28 md:h-40 md:w-40 place-items-center rounded-full will-change-transform"
+        class="relative grid h-28 w-28 md:h-40 md:w-40 place-items-center rounded-full"
         data-depth="2.4"
         aria-label={`Seguinos en Instagram ${SITE.instagramHandle}`}
       >
@@ -83,10 +83,10 @@ const galleryPhotos = [
   @keyframes pulse-glow {
     0%,
     100% {
-      box-shadow: 0 0 40px -8px rgba(242, 101, 34, 0.7);
+      opacity: 0.45;
     }
     50% {
-      box-shadow: 0 0 90px -6px rgba(242, 101, 34, 1);
+      opacity: 1;
     }
   }
 

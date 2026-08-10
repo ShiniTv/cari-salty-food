@@ -30,7 +30,7 @@ const { promotions } = Astro.props;
                   decoding="async"
                 />
               )}
-              <div class={`relative ${promo.imagen_url ? "bg-black/20 backdrop-blur-[2px]" : ""} flex flex-col items-center justify-center px-4 py-6`}>
+              <div class={`relative ${promo.imagen_url ? "bg-black/25" : ""} flex flex-col items-center justify-center px-4 py-6`}>
                 <Label tone="ink">Promo</Label>
                 <h2 class="font-display mt-2 text-[length:var(--text-2xl)] uppercase leading-none md:text-[length:var(--text-3xl)]">
                   {promo.titulo}

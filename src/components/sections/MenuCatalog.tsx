@@ -222,7 +222,7 @@ export function MobileMenuNav({ categories }: { categories: MenuCategory[] }) {
         <a
           key={c.id}
           href={`#${c.id}`}
-          className="shrink-0 whitespace-nowrap rounded-full border border-white/12 bg-black/60 px-4 py-2 text-[12px] font-semibold uppercase tracking-wide text-white/75 backdrop-blur transition hover:border-[var(--color-orange)]/50 hover:text-white"
+          className="shrink-0 whitespace-nowrap rounded-full border border-white/12 bg-black/85 px-4 py-2 text-[12px] font-semibold uppercase tracking-wide text-white/75 transition hover:border-[var(--color-orange)]/50 hover:text-white"
         >
           {c.nombre}
         </a>

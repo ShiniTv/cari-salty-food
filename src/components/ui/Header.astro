@@ -9,7 +9,7 @@ const pathname = Astro.url.pathname;
 <header class="fixed inset-x-0 top-0 z-50">
     <div
       id="globalnav"
-      class="globalnav border-b border-white/10 backdrop-blur-md transition-[background-color,box-shadow] duration-300"
+      class="globalnav border-b border-white/10 pointer-fine:backdrop-blur-md transition-[background-color,box-shadow] duration-300"
     >
       <div class="mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-4 transition-[height] duration-300 ease-[var(--ease-out)]">
       <a href="/" class="group flex items-center gap-2" aria-label={SITE.name}>
@@ -79,7 +79,7 @@ const pathname = Astro.url.pathname;
 {/* Apple iOS-style full-screen menu */}
 <div
   id="mobile-nav"
-  class="fixed inset-0 z-[60] hidden bg-black/95 backdrop-blur-md md:hidden"
+  class="fixed inset-0 z-[60] hidden bg-black/95 md:hidden"
   role="dialog"
   aria-modal="true"
   aria-label="Navegación"
@@ -109,6 +109,12 @@ const pathname = Astro.url.pathname;
   #globalnav {
     background-color: var(--color-header);
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02);
+  }
+  /* Touch devices: no backdrop-filter (expensive on scroll) → near-solid bg */
+  @media (hover: none), (pointer: coarse) {
+    #globalnav {
+      background-color: var(--color-header-solid);
+    }
   }
   #globalnav.is-solid {
     background-color: var(--color-header-solid);
