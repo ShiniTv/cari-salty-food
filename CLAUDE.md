@@ -22,6 +22,9 @@ npm run dev -- --background    # levanta y vuelve el prompt
 | `npm run test:unit` | Vitest (20 tests unit/security) | Sin dev server |
 | `npm run build` | Build de producción SSR | Sin dev server |
 | `npm run test:e2e` | Playwright smoke (8) | Levanta su propio server |
+| `npm run test:e2e -- --project=chromium tests/gm.spec.ts` | E2E GM (login, CRUD precio, RLS deny, media) | Requiere credenciales de test; sin ellas hace skip |
+
+> **E2E de GM**: definí `GM_TEST_EMAIL`/`GM_TEST_PASSWORD` (cuenta GM real en Supabase) en el entorno; hace skip si faltan. Opcional: `GM_TEST_VIEWER_EMAIL`/`GM_TEST_VIEWER_PASSWORD` para el test de deny (cuenta sin rol GM). Los tests crean un ítem/archivo de prueba con id `e2e-…` y lo eliminan al final.
 | `npm run test:smoke` | `scripts/smoke-perf.mjs` (16) | Requiere dev server |
 | `npm run test:verify` | botones (10) + cart-flow (9) + menu-add (3) | Requiere dev server |
 | `npm run test:verify:prod` | `scripts/verify-prod.mjs` (6) | Contra producción |
@@ -62,7 +65,8 @@ npx vercel --prod         # deploy manual alternativo
 - **Menú sin cambios del panel** → `/menu` debe responder `cache=MISS` (excluida de ISR). Si vuelve `HIT`, revisar `astro.config.mjs`.
 - **GM no guarda** → verificar rol `gm` en `public.profiles` y que `SUPABASE_SERVICE_ROLE_KEY` exista en el entorno (server), no solo en `.env.local` local.
 - **Edge function `create-pedido`** es legacy; los pedidos entran por `/api/pedidos`. No desplegar/reutilizar.
-- **Rate limit** de pedidos es in-memory (por instancia), suficiente para este tráfico; roadmap: Upstash/KV.
+- **Rate limit** de pedidos es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
+- **CSP en `vercel.json`**: `script-src 'unsafe-inline'` es necesario por los scripts inline que emite Astro (island hydration + theme); los nonces requieren una integración custom que no existe. `'unsafe-eval'` no lo usa GSAP 3.15 (verificado en bundle) y solo aparece en libs de server (Supabase, node-side); quitarlo del cliente es viable pero hay que validar animaciones en prod antes.
 - **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
 
 ## 5. Conteo de archivos clave
