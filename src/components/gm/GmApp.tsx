@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient, getSupabaseEnv, isGmUser } from "../../lib/supabase/client";
-import { CATEGORIES, MENU_ITEMS, type MenuItem } from "../../data/menu";
+import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
 import { validateMediaFile } from "../../lib/mediaUpload";
 import {
   Badge,
@@ -100,6 +100,26 @@ const SITE_PHOTOS: { key: string; label: string; apartado: string; fallback: str
   { key: "social_4", label: "Galería 4", apartado: "Inicio · Comunidad", fallback: "/media/burger-bacon.jpg" },
 ];
 
+const CAT_PHOTO_FALLBACK: Record<string, string> = {
+  burgers: "/media/burger-bacon.jpg",
+  salchipapas: "/media/food-1.jpg",
+  hotdogs: "/media/food-4.jpg",
+  especial: "/media/food-2.jpg",
+  raciones: "/media/food-3.jpg",
+  extras: "/media/food-5.jpg",
+  bebidas: "/media/food-6.jpg",
+};
+
+const CAT_TAGLINES: Record<string, string> = {
+  burgers: "Las reinas del menú",
+  salchipapas: "Para compartir",
+  hotdogs: "Estilo callejero",
+  especial: "Sabor inigualable",
+  raciones: "Para la mesa",
+  extras: "Sumá un plus",
+  bebidas: "Bien frías",
+};
+
 function promoStatus(p: PromoRow): { label: string; tone: "green" | "blue" | "red" | "neutral" } {
   if (!p.activo) return { label: "Inactiva", tone: "neutral" };
   const now = Date.now();
@@ -163,6 +183,13 @@ export function GmApp() {
   const [items, setItems] = useState<MenuItem[]>(MENU_ITEMS);
   const [media, setMedia] = useState<MediaRow[]>([]);
   const [promos, setPromos] = useState<PromoRow[]>([]);
+  const [categories, setCategories] = useState<MenuCategory[]>(CATEGORIES);
+  const [pendingCatPhotos, setPendingCatPhotos] = useState<
+    Record<string, { file: File; previewUrl: string } | null>
+  >({});
+  const [catSaving, setCatSaving] = useState(false);
+  const catInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const catPreviewUrlsRef = useRef<Set<string>>(new Set());
   const [content, setContent] = useState<ContentRow[]>([
     { section_key: "contacto", field_key: "horarios", value_text: "Consulta horarios por WhatsApp o Instagram" },
     { section_key: "contacto", field_key: "zonas_delivery", value_text: "Consultar por WhatsApp al pedir" },
@@ -229,13 +256,19 @@ export function GmApp() {
     if (!supabase) return;
     setRefreshing(true);
     try {
-      const [{ data: remoteItems }, { data: remoteContent }, { data: remoteMedia }, { data: remotePromos }] =
-        await Promise.all([
-          supabase.from("items").select("*").order("orden"),
-          supabase.from("site_content").select("section_key, field_key, value_text"),
-          supabase.from("media_assets").select("*").order("created_at", { ascending: false }).limit(100),
-          supabase.from("promotions").select("*").order("orden"),
-        ]);
+      const [
+        { data: remoteItems },
+        { data: remoteContent },
+        { data: remoteMedia },
+        { data: remotePromos },
+        { data: remoteCats },
+      ] = await Promise.all([
+        supabase.from("items").select("*").order("orden"),
+        supabase.from("site_content").select("section_key, field_key, value_text"),
+        supabase.from("media_assets").select("*").order("created_at", { ascending: false }).limit(100),
+        supabase.from("promotions").select("*").order("orden"),
+        supabase.from("categorias").select("id, nombre, orden").order("orden"),
+      ]);
 
       if (remoteItems?.length) setItems(toLocalItems(remoteItems));
       if (remoteContent?.length) {
@@ -260,6 +293,9 @@ export function GmApp() {
       }
       if (remoteMedia) setMedia(remoteMedia as MediaRow[]);
       if (remotePromos) setPromos(remotePromos as PromoRow[]);
+      if (remoteCats?.length) {
+        setCategories(remoteCats.map((c) => ({ id: c.id as MenuCategory["id"], nombre: c.nombre, orden: c.orden })));
+      }
       setLoadError("");
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Error cargando datos.");
@@ -324,6 +360,13 @@ export function GmApp() {
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keydown", onCmdK);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      catPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      catPreviewUrlsRef.current.clear();
     };
   }, []);
 
@@ -719,6 +762,95 @@ export function GmApp() {
 
   function sitePhotoValue(key: string, fallback: string) {
     return content.find((r) => r.section_key === "media" && r.field_key === key)?.value_text || fallback;
+  }
+
+  /* ---- Categorías: fotos del inicio (preview local + guardar explícito) ---- */
+  function stageCatPhoto(catId: string, file: File) {
+    const check = validateMediaFile(file);
+    if (!check.ok) {
+      error(check.error);
+      return;
+    }
+    setPendingCatPhotos((prev) => {
+      const old = prev[catId];
+      if (old?.previewUrl) {
+        URL.revokeObjectURL(old.previewUrl);
+        catPreviewUrlsRef.current.delete(old.previewUrl);
+      }
+      const previewUrl = URL.createObjectURL(file);
+      catPreviewUrlsRef.current.add(previewUrl);
+      return { ...prev, [catId]: { file, previewUrl } };
+    });
+  }
+
+  function discardCatPhotoChanges() {
+    catPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    catPreviewUrlsRef.current.clear();
+    setPendingCatPhotos({});
+  }
+
+  async function saveCategoryPhotos() {
+    if (!supabase || !user) return;
+    const pending = Object.entries(pendingCatPhotos).filter(([, p]) => p);
+    if (!pending.length) return;
+    setCatSaving(true);
+    const errors: string[] = [];
+    for (const [catId, p] of pending) {
+      if (!p) continue;
+      const check = validateMediaFile(p.file);
+      if (!check.ok) {
+        errors.push(`${catId}: ${check.error}`);
+        continue;
+      }
+      const ext = p.file.name.split(".").pop() || "bin";
+      const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+      const { error: upErr } = await supabase.storage.from("menu-media").upload(path, p.file, {
+        cacheControl: "3600",
+        upsert: false,
+        contentType: p.file.type,
+      });
+      if (upErr) {
+        errors.push(`${catId}: ${upErr.message}`);
+        continue;
+      }
+      const { data: pub } = supabase.storage.from("menu-media").getPublicUrl(path);
+      const { error: assetErr } = await supabase.from("media_assets").insert({
+        path,
+        public_url: pub.publicUrl,
+        kind: "image",
+        alt: p.file.name,
+        bytes: p.file.size,
+        created_by: user.id,
+      });
+      if (assetErr) {
+        errors.push(`${catId}: ${assetErr.message}`);
+        continue;
+      }
+      const { error: err } = await supabase.from("site_content").upsert(
+        {
+          section_key: "media",
+          field_key: `cat_${catId}`,
+          value_text: pub.publicUrl,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "section_key,field_key" },
+      );
+      if (err) {
+        errors.push(`${catId}: ${err.message}`);
+        continue;
+      }
+      setContent((prev) => {
+        const others = prev.filter((r) => !(r.section_key === "media" && r.field_key === `cat_${catId}`));
+        return [...others, { section_key: "media", field_key: `cat_${catId}`, value_text: pub.publicUrl }];
+      });
+    }
+    catPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    catPreviewUrlsRef.current.clear();
+    setPendingCatPhotos({});
+    setCatSaving(false);
+    if (errors.length) error(`Errores guardando fotos: ${errors.join(" · ")}`);
+    else success("Fotos de categorías guardadas");
+    await loadAll();
   }
 
   /* ---- Promos ---- */
@@ -1596,6 +1728,103 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           {/* CONTENIDO */}
           {tab === "contenido" && (
             <div className="space-y-8">
+              <Card className="p-5 sm:p-6">
+                <div className="mb-5 border-b border-white/10 pb-4">
+                  <h2 className="font-display text-lg uppercase tracking-tight text-white">Fotos de las categorías · Inicio</h2>
+                  <p className="mt-1 text-xs text-white/40">
+                    Elegí una foto y mirá la vista previa tal como se ve en Inicio. Se publica recién al guardar.
+                  </p>
+                </div>
+                <div className="mx-auto grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[...categories]
+                    .sort((a, b) => a.orden - b.orden)
+                    .map((cat, i) => {
+                      const pending = pendingCatPhotos[cat.id];
+                      const big = i === 0;
+                      const display =
+                        pending?.previewUrl ||
+                        sitePhotoValue(`cat_${cat.id}`, CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg");
+                      return (
+                        <div
+                          key={cat.id}
+                          className={`relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] ${
+                            big ? "min-h-[220px] sm:col-span-2 sm:row-span-2 sm:min-h-[300px]" : "min-h-[130px] sm:min-h-[150px]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => catInputRefs.current[cat.id]?.click()}
+                            className="group absolute inset-0 block w-full text-left"
+                            aria-label={`Cambiar foto de ${cat.nombre}`}
+                          >
+                            <img src={display} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                            <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                            <span className="absolute inset-0 bg-[var(--color-orange)]/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                            <span className="absolute inset-x-0 bottom-0 p-3">
+                              <span className="block text-[9px] font-bold uppercase tracking-[0.2em] text-[var(--color-orange)]">
+                                {CAT_TAGLINES[cat.id] || "Imperdible"}
+                              </span>
+                              <span className="font-display mt-0.5 block text-sm uppercase leading-tight text-white">
+                                {cat.nombre}
+                              </span>
+                            </span>
+                            <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/40 text-white opacity-0 transition group-hover:opacity-100">
+                              <Icon name="camera" className="h-3.5 w-3.5" />
+                            </span>
+                            {pending && (
+                              <span className="absolute left-2 top-2">
+                                <Badge tone="orange">Cambios</Badge>
+                              </span>
+                            )}
+                          </button>
+                          <input
+                            ref={(el) => {
+                              catInputRefs.current[cat.id] = el;
+                            }}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) stageCatPhoto(cat.id, f);
+                              e.currentTarget.value = "";
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                </div>
+                {(() => {
+                  const pendingCount = Object.values(pendingCatPhotos).filter(Boolean).length;
+                  return (
+                    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
+                      <p className="mr-auto text-xs text-white/40">
+                        {pendingCount === 0
+                          ? "Sin cambios pendientes"
+                          : `${pendingCount} cambio${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"} de guardar`}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={discardCatPhotoChanges}
+                        disabled={pendingCount === 0 || catSaving}
+                        className="inline-flex h-11 items-center justify-center gap-2 border border-white/15 px-5 text-sm font-semibold text-white/70 transition hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Descartar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void saveCategoryPhotos()}
+                        disabled={pendingCount === 0 || catSaving}
+                        className="inline-flex h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {catSaving ? <Spinner /> : <Icon name="check" className="h-4 w-4" />}
+                        {catSaving ? "Guardando…" : "Guardar cambios"}
+                      </button>
+                    </div>
+                  );
+                })()}
+              </Card>
+
               <Card className="p-5 sm:p-6">
                 <div className="mb-5 border-b border-white/10 pb-4">
                   <h2 className="font-display text-lg uppercase tracking-tight text-white">Fotos del sitio</h2>

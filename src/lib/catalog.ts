@@ -83,7 +83,7 @@ export async function getCatalog(): Promise<{ categories: MenuCategory[]; items:
 }
 
 export async function getAllItemsForPricing(): Promise<
-  { id: string; titulo: string; precio: number; disponible: boolean }[]
+  { id: string; titulo: string; precio: number; disponible: boolean; imagen_url?: string | null }[]
 > {
   const { configured } = getSupabaseEnv();
   if (!configured) {
@@ -92,6 +92,7 @@ export async function getAllItemsForPricing(): Promise<
       titulo: i.title,
       precio: i.price,
       disponible: i.disponible !== false,
+      imagen_url: i.image || null,
     }));
   }
 
@@ -102,16 +103,18 @@ export async function getAllItemsForPricing(): Promise<
       titulo: i.title,
       precio: i.price,
       disponible: i.disponible !== false,
+      imagen_url: i.image || null,
     }));
   }
 
-  const { data } = await client.from("items").select("id, titulo, precio, disponible");
+  const { data } = await client.from("items").select("id, titulo, precio, disponible, imagen_url");
   if (!data?.length) {
     return MENU_ITEMS.map((i) => ({
       id: i.id,
       titulo: i.title,
       precio: i.price,
       disponible: i.disponible !== false,
+      imagen_url: i.image || null,
     }));
   }
   return data.map((r) => ({
@@ -119,6 +122,7 @@ export async function getAllItemsForPricing(): Promise<
     titulo: r.titulo,
     precio: Number(r.precio),
     disponible: r.disponible,
+    imagen_url: r.imagen_url || null,
   }));
 }
 
@@ -150,6 +154,13 @@ export async function getSiteContent(): Promise<SiteContentMap> {
     "media.social_2": "/media/burger-close.jpg",
     "media.social_3": "/media/food-3.jpg",
     "media.social_4": "/media/burger-bacon.jpg",
+    "media.cat_burgers": "/media/burger-bacon.jpg",
+    "media.cat_salchipapas": "/media/food-1.jpg",
+    "media.cat_hotdogs": "/media/food-4.jpg",
+    "media.cat_especial": "/media/food-2.jpg",
+    "media.cat_raciones": "/media/food-3.jpg",
+    "media.cat_extras": "/media/food-5.jpg",
+    "media.cat_bebidas": "/media/food-6.jpg",
   };
 
   const { configured } = getSupabaseEnv();

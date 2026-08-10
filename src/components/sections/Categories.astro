@@ -2,9 +2,10 @@
 import Label from "../ui/Label.astro";
 import OptImg from "../ui/OptImg.astro";
 import { CATEGORIES } from "../../data/menu";
-import { getCatalog } from "../../lib/catalog";
+import { getCatalog, getSiteContent } from "../../lib/catalog";
 
 const { categories } = await getCatalog();
+const content = await getSiteContent();
 const ordered = [...categories].sort((a, b) => a.orden - b.orden);
 
 const CAT_IMG: Record<string, string> = {
@@ -31,7 +32,7 @@ const cats = ordered.map((c, i) => ({
   id: c.id,
   label: c.nombre,
   tagline: TAGLINES[c.id] || "Imperdible",
-  img: CAT_IMG[c.id] || "/media/burger-bacon.jpg",
+  img: content[`media.cat_${c.id}`] || CAT_IMG[c.id] || "/media/burger-bacon.jpg",
   class:
     i === 0
       ? "md:col-span-2 md:row-span-2 min-h-[300px] md:min-h-[400px]"
@@ -56,7 +57,7 @@ const cats = ordered.map((c, i) => ({
       cats.map((c) => (
         <a
           href={`/menu#${c.id}`}
-          class={`group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] shadow-[var(--shadow-raised)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_2px_14px_rgba(0,0,0,0.2),0_28px_70px_-24px_rgba(242,101,34,0.4)] ${c.class}`}
+          class={`group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-raised)] transition-all duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_2px_14px_rgba(0,0,0,0.2),0_28px_70px_-24px_rgba(242,101,34,0.4)] ${c.class}`}
         >
           <OptImg
             src={c.img}
