@@ -190,6 +190,18 @@ const htmlTheme = forceTheme ?? undefined;
 
       document.addEventListener("astro:page-load", () => {
         initMotion();
+
+        // Scroll to anchor after any navigation (ClientRouter keeps previous scroll otherwise).
+        const hash = window.location.hash;
+        if (hash && hash.length > 1) {
+          const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+          if (target) {
+            // Wait a frame so post-swap layout is settled before honoring scroll-mt.
+            requestAnimationFrame(() => {
+              target.scrollIntoView({ behavior: "auto", block: "start" });
+            });
+          }
+        }
       });
 
       window.addEventListener("cari:analytics", ((e: CustomEvent) => {
