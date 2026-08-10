@@ -42,8 +42,8 @@ async function panelOpen(page) {
   await d.locator("button:text-is('+')").first().click();
   await d.waitForTimeout(700);
   const s1 = await state(d);
-  s1.header && s1.header.visible && s1.header.label.includes("1 ítem") && s1.header.w > 100
-    ? pass("desktop agregado: botón superior pill visible")
+  s1.header && s1.header.visible && s1.header.label.includes("1 ítem")
+    ? pass("desktop agregado: icono bolsa visible en header")
     : fail("desktop agregado: botón superior", JSON.stringify(s1));
   s1.floatingBars.length === 1 ? pass("desktop agregado: barra inferior visible") : fail("desktop agregado: barra", JSON.stringify(s1));
 

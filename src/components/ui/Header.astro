@@ -5,30 +5,44 @@ import { NAV, SITE } from "../../data/site";
 const pathname = Astro.url.pathname;
 ---
 
-{/* Apple-style global nav: translucent → solid on scroll, pill hover links */}
+{/* Apple-style global nav: frosted glass, logo left, centered links, search + bag right */}
 <header class="fixed inset-x-0 top-0 z-50">
-    <div
-      id="globalnav"
-      class="globalnav border-b border-white/10 pointer-fine:backdrop-blur-md transition-[background-color,box-shadow] duration-300"
-    >
-      <div class="mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-4 transition-[height] duration-300 ease-[var(--ease-out)]">
-      <a href="/" class="group flex items-center gap-2" aria-label={SITE.name}>
-        <Logo class="text-[1.6rem] leading-none transition-transform duration-300 group-hover:scale-105" />
-        <span class="hidden text-[0.6rem] uppercase tracking-[0.28em] text-white/65 sm:block">
-          bakery & salty
-        </span>
-      </a>
+  <div id="globalnav" class="globalnav border-b border-[var(--color-border)]">
+    <div class="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between">
+      {/* Left slot: hamburger (mobile) / logo (desktop) */}
+      <div class="flex items-center md:flex-1">
+        <button
+          id="nav-toggle"
+          type="button"
+          class="relative z-[70] inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:hidden"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Abrir menú"
+        >
+          <span class="sr-only">Menú</span>
+          <svg id="nav-icon-open" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+          <svg id="nav-icon-close" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+        <a href="/" class="hidden items-center md:inline-flex" aria-label={SITE.name}>
+          <Logo class="text-[1.4rem] leading-none transition-opacity duration-[var(--duration-base)] hover:opacity-70" />
+        </a>
+      </div>
 
-      <nav class="hidden items-center gap-1 md:flex" aria-label="Principal">
+      {/* Centered links — Apple true-centering regardless of side widths */}
+      <nav class="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 md:flex" aria-label="Principal">
         {
           NAV.map((item) => (
             <a
               href={item.href}
               class:list={[
-                "relative rounded-full px-3 py-1.5 text-[12px] font-medium tracking-tight transition-colors",
+                "rounded-full px-3 py-1.5 text-[12px] font-semibold tracking-[0.01em] transition-colors",
                 pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href))
-                  ? "bg-white/10 text-white"
-                  : "text-white/60 hover:bg-white/5 hover:text-white",
+                  ? "text-[var(--color-white)]"
+                  : "text-[var(--color-muted)] hover:text-[var(--color-white)]",
               ]}
             >
               {item.label}
@@ -37,39 +51,38 @@ const pathname = Astro.url.pathname;
         }
       </nav>
 
-      <div class="flex items-center gap-2">
+      {/* Mobile: truly centered logo */}
+      <a href="/" class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 md:hidden" aria-label={SITE.name}>
+        <Logo class="text-[1.4rem] leading-none" />
+      </a>
+
+      {/* Right slot: search (desktop) + bag */}
+      <div class="flex items-center gap-0.5 md:flex-1 md:justify-end">
+        <a
+          href="/menu"
+          class="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:inline-flex"
+          aria-label="Buscar en el menú"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </a>
         <button
           id="cari-cart-open"
           type="button"
           aria-label="Ver pedido"
-          class="min-h-8 items-center gap-1.5 rounded-full bg-[var(--color-orange)] px-3.5 py-1.5 text-[13px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          class="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="h-[19px] w-[19px]" aria-hidden="true">
             <path d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
           </svg>
-          <span>Ver pedido</span>
           <span
             id="cari-cart-count"
-            class="hidden min-w-5 rounded-full bg-black/15 px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums"
+            class="absolute right-0 top-0 hidden min-w-4 rounded-full bg-[var(--color-orange)] px-1 text-center text-[10px] font-bold leading-4 tabular-nums text-black ring-2 ring-[var(--color-bg)]"
           >
             0
           </span>
-        </button>
-        <button
-          id="nav-toggle"
-          type="button"
-          class="relative z-[70] inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white md:hidden"
-          aria-expanded="false"
-          aria-controls="mobile-nav"
-          aria-label="Abrir menú"
-        >
-          <span class="sr-only">Menú</span>
-          <svg id="nav-icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16"></path>
-          </svg>
-          <svg id="nav-icon-close" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18"></path>
-          </svg>
         </button>
       </div>
     </div>
@@ -108,49 +121,17 @@ const pathname = Astro.url.pathname;
 <style>
   #globalnav {
     background-color: var(--color-header);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02);
-  }
-  /* Touch devices: no backdrop-filter (expensive on scroll) → near-solid bg */
-  @media (hover: none), (pointer: coarse) {
-    #globalnav {
-      background-color: var(--color-header-solid);
-    }
-  }
-  #globalnav.is-solid {
-    background-color: var(--color-header-solid);
-    box-shadow: 0 8px 30px -12px rgba(0, 0, 0, 0.45);
-  }
-  /* Apple nav shrink: whole app adjusts via --header-h */
-  html.is-scrolled {
-    --header-h: var(--header-h-compact);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
   }
 
-  /* "Ver pedido" in the top bar: hidden until the cart has items.
-     Desktop: full pill with label. Mobile: compact icon + badge. */
+  /* "Ver pedido" (bag) in the top bar: hidden until the cart has items.
+     Apple-style icon with an orange count badge. */
   #cari-cart-open {
     display: none;
   }
   #cari-cart-open.cari-cart-active {
     display: inline-flex;
-  }
-  @media (max-width: 639.98px) {
-    #cari-cart-open.cari-cart-active {
-      position: relative;
-      align-items: center;
-      justify-content: center;
-      width: 2.5rem;
-      height: 2.5rem;
-      padding: 0;
-      border-radius: 9999px;
-    }
-    #cari-cart-open.cari-cart-active > span:not(#cari-cart-count) {
-      display: none;
-    }
-    #cari-cart-count {
-      position: absolute;
-      top: -0.2rem;
-      right: -0.2rem;
-    }
   }
 </style>
 
@@ -174,14 +155,6 @@ const pathname = Astro.url.pathname;
   if (!w.__cariNavBound) {
     w.__cariNavBound = true;
 
-    function updateGlobalNav() {
-      const bar = document.getElementById("globalnav");
-      if (bar) bar.classList.toggle("is-solid", window.scrollY > 12);
-      document.documentElement.classList.toggle("is-scrolled", window.scrollY > 12);
-    }
-
-    window.addEventListener("scroll", updateGlobalNav, { passive: true });
-
     document.addEventListener("click", (e) => {
       const target = e.target;
       if (!(target instanceof Element)) return;
@@ -198,7 +171,6 @@ const pathname = Astro.url.pathname;
     });
 
     document.addEventListener("astro:page-load", () => {
-      updateGlobalNav();
       updateCartButton();
       setNavOpen(false);
     });
@@ -236,7 +208,6 @@ const pathname = Astro.url.pathname;
       window.dispatchEvent(new CustomEvent("cari:cart-open"));
     });
 
-    updateGlobalNav();
     updateCartButton();
   }
 </script>
