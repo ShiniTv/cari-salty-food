@@ -187,14 +187,18 @@ export function CartTicket() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/tasa")
+    const ctrl = new AbortController();
+    const timeout = window.setTimeout(() => ctrl.abort(), 15_000);
+    fetch("/api/tasa", { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!cancelled && d?.ok && typeof d.tasa === "number" && d.tasa > 0) setUsdVes(d.tasa);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => window.clearTimeout(timeout));
     return () => {
       cancelled = true;
+      ctrl.abort();
     };
   }, []);
 

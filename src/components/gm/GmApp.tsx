@@ -22,8 +22,9 @@ import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
+import { PedidosDesk } from "./PedidosDesk";
 
-type Tab = "menu" | "promos" | "media" | "contenido" | "reseñas";
+type Tab = "menu" | "pedidos" | "promos" | "media" | "contenido" | "reseñas";
 
 type MediaRow = {
   id: string;
@@ -96,6 +97,7 @@ function toLocalItems(rows: {
 
 const TAB_ITEMS: { id: Tab; label: string; short: string }[] = [
   { id: "menu", label: "Menú", short: "M" },
+  { id: "pedidos", label: "Pedidos", short: "O" },
   { id: "promos", label: "Promos", short: "P" },
   { id: "media", label: "Imágenes", short: "I" },
   { id: "reseñas", label: "Reseñas", short: "R" },
@@ -371,6 +373,7 @@ export function GmApp() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "m") setTab("menu");
+      else if (k === "o") setTab("pedidos");
       else if (k === "p") setTab("promos");
       else if (k === "i") setTab("media");
       else if (k === "r") setTab("reseñas");
@@ -1644,6 +1647,11 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                 );
               })}
             </div>
+          )}
+
+          {/* PEDIDOS */}
+          {tab === "pedidos" && (
+            <PedidosDesk supabase={supabase} success={success} error={error} />
           )}
 
           {/* MEDIA */}
