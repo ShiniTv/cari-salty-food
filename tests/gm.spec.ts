@@ -20,7 +20,6 @@ const SKIP_REASON =
   "GM E2E skipped: set GM_TEST_EMAIL and GM_TEST_PASSWORD (Supabase GM test account) to run.";
 
 test.skip(!(GM_EMAIL && GM_PASSWORD), SKIP_REASON);
-test.skip(({ project }) => project.name !== "chromium", "GM suite only on desktop chromium");
 
 test.describe("GM panel", () => {
   test("GM login reaches the panel", async ({ page }) => {
