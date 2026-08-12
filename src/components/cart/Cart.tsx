@@ -5,41 +5,7 @@ import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } fro
 import type { MenuItem } from "../../data/menu";
 import { LOCAL_MEDIA } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
-
-function BagIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
-    </svg>
-  );
-}
-
-function CopyIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  );
-}
+import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 
 function setLenisLocked(locked: boolean) {
   const lenis = (window as any).__cariLenis as { stop?: () => void; start?: () => void } | undefined;
@@ -80,7 +46,7 @@ export function AddToCartButton({
       ? "inline-flex min-h-10 items-center justify-center rounded-[var(--radius-cta)] border border-black/20 bg-transparent px-4 text-[13px] font-medium text-black transition hover:bg-black hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
       : tone === "onOrange"
         ? "inline-flex min-h-10 items-center justify-center rounded-[var(--radius-cta)] border border-white/40 bg-transparent px-4 text-[13px] font-medium text-white transition hover:bg-black hover:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        : "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 py-2 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+        : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 py-2 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 
   const stepperBtn =
     tone === "onOrange"
@@ -114,7 +80,7 @@ export function AddToCartButton({
           className={stepperBtn}
           onClick={() => setQty(item.id, qty - 1)}
         >
-          −
+          <CariIcon name="minus" size={14} />
         </button>
         <span key={qty} className="cari-pop min-w-6 text-center text-[13px] font-bold tabular-nums text-black">
           {qty}
@@ -125,7 +91,7 @@ export function AddToCartButton({
           className={stepperBtn}
           onClick={() => handleAdd()}
         >
-          +
+          <CariIcon name="plus" size={14} />
         </button>
       </span>
     );
@@ -138,7 +104,14 @@ export function AddToCartButton({
       className={compact ? `${addClass} min-h-10 min-w-10 px-0` : addClass}
       onClick={handleAdd}
     >
-      {added ? "✓" : compact ? "+" : "Agregar"}
+      {compact ? (
+        <CariMorphIcon from="plus" to="check" active={added} size={16} />
+      ) : (
+        <>
+          <CariMorphIcon from="plus" to="check" active={added} size={15} />
+          <span>{added ? "Agregado" : "Agregar"}</span>
+        </>
+      )}
     </button>
   );
 }
@@ -413,7 +386,7 @@ export function CartTicket() {
           >
             <span className="relative flex items-center justify-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black text-white">
-                <BagIcon />
+                <CariIcon name="bag" size={20} />
               </span>
               <span
                 key={count}
@@ -526,7 +499,7 @@ export function CartTicket() {
                           </>
                         ) : (
                           <>
-                            <CopyIcon /> Copiar
+                            <CariIcon name="copy" size={14} /> Copiar
                           </>
                         )}
                       </button>
@@ -599,7 +572,7 @@ export function CartTicket() {
             ) : count === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
                 <span className="flex h-16 w-16 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] text-[var(--color-muted)] ring-1 ring-[var(--color-border)]">
-                  <BagIcon className="h-7 w-7" />
+                  <CariIcon name="bag" size={28} />
                 </span>
                 <p className="mt-4 text-[15px] font-medium text-[var(--color-white)]">Tu pedido está vacío</p>
                 <p className="mt-1 max-w-[16rem] text-[13px] leading-relaxed text-[var(--color-muted)]">
@@ -634,7 +607,7 @@ export function CartTicket() {
                             />
                           ) : (
                             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--color-bg-elevated)] text-[var(--color-muted)] ring-1 ring-[var(--color-border)]">
-                              <BagIcon className="h-5 w-5" />
+                              <CariIcon name="bag" size={20} />
                             </span>
                           )}
                           <div className="min-w-0 flex-1">
@@ -714,7 +687,7 @@ export function CartTicket() {
                                 />
                               ) : (
                                 <span className="flex aspect-square w-full items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-border)] text-[var(--color-muted)]">
-                                  <BagIcon className="h-5 w-5" />
+                                  <CariIcon name="bag" size={20} />
                                 </span>
                               )}
                               <p className="mt-2 line-clamp-2 min-h-8 text-[12px] font-medium leading-tight text-[var(--color-white)]">

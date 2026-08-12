@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { MorphIcon } from "morphicons/react";
-import { Menu, X } from "lucide";
 import { createBrowserClient, getSupabaseEnv, isGmUser } from "../../lib/supabase/client";
 import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
 import { validateMediaFile } from "../../lib/mediaUpload";
@@ -20,6 +18,7 @@ import {
   Spinner,
   Toggle,
 } from "./ui";
+import { CariMorphIcon } from "../ui/CariIcon";
 import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
@@ -1267,7 +1266,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
               title={navOpen ? "Cerrar menú" : "Abrir menú"}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center text-white/60 transition hover:text-white lg:hidden"
             >
-              <MorphIcon icon={navOpen ? X : Menu} size={20} strokeWidth={1.7} spring="snappy" aria-hidden />
+              <CariMorphIcon from="menu" to="x" active={navOpen} size={20} />
             </button>
             <button
               type="button"

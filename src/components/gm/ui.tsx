@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { CariIcon, type CariIconName } from "../ui/CariIcon";
 
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
 
@@ -80,8 +81,9 @@ export function Toggle({
   );
 }
 
-/* ---- Single-stroke icon set (Apple/Linear style) ---- */
-type IconName =
+/* ---- System icons via morphicons + Lucide ---- */
+export type IconName = Extract<
+  CariIconName,
   | "plus"
   | "trash"
   | "star"
@@ -99,102 +101,18 @@ type IconName =
   | "zoom"
   | "menu"
   | "calendar"
-  | "info";
+  | "info"
+>;
 
-const ICON_PATHS: Record<IconName, React.ReactNode> = {
-  plus: <path d="M12 5v14M5 12h14" />,
-  trash: (
-    <>
-      <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13M10 11v6M14 11v6" />
-    </>
-  ),
-  star: (
-    <>
-      <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5z" />
-    </>
-  ),
-  camera: (
-    <>
-      <path d="M4 8a2 2 0 0 1 2-2h1.2l1.1-1.7A1 1 0 0 1 9.1 4h5.8a1 1 0 0 1 .8.3L16.8 6H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z" />
-      <circle cx="12" cy="13" r="3" />
-    </>
-  ),
-  check: <path d="M5 12.5l4.5 4.5L19 7" />,
-  image: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
-      <circle cx="9" cy="10" r="1.5" />
-      <path d="M4 17l4.5-4.5L12 16l3-3 5 4.5" />
-    </>
-  ),
-  upload: (
-    <>
-      <path d="M12 15V4M7 9l5-5 5 5" />
-      <path d="M5 20h14" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="M20 20l-4-4" />
-    </>
-  ),
-  x: <path d="M6 6l12 12M18 6L6 18" />,
-  edit: (
-    <>
-      <path d="M4 20h16M14 4l6 6-9.5 9.5H5v-5.5L14 4z" />
-    </>
-  ),
-  copy: (
-    <>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </>
-  ),
-  up: <path d="M12 19V5M6 11l6-6 6 6" />,
-  down: <path d="M12 5v14M6 13l6 6 6-6" />,
-  refresh: (
-    <>
-      <path d="M20 12a8 8 0 1 1-2.5-5.8" />
-      <path d="M20 3v4h-4" />
-    </>
-  ),
-  zoom: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="M20 20l-4-4M11 8v6M8 11h6" />
-    </>
-  ),
-  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
-  calendar: (
-    <>
-      <rect x="3.5" y="5" width="17" height="16" rx="2" />
-      <path d="M8 3v4M16 3v4M3.5 11h17" />
-    </>
-  ),
-  info: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5M12 8v.01" />
-    </>
-  ),
-};
+function iconSizeFromClass(className: string): number {
+  if (className.includes("h-3.5")) return 14;
+  if (className.includes("h-4")) return 16;
+  if (className.includes("h-5")) return 20;
+  return 18;
+}
 
 export function Icon({ name, className = "" }: { name: IconName; className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`h-[18px] w-[18px] ${className}`}
-      aria-hidden="true"
-    >
-      {ICON_PATHS[name]}
-    </svg>
-  );
+  return <CariIcon name={name} size={iconSizeFromClass(className)} className={className} />;
 }
 
 export type IconButtonVariant = "ghost" | "primary" | "danger" | "subtle";

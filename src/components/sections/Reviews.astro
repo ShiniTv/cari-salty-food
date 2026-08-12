@@ -16,13 +16,17 @@ interface Props {
 }
 
 const { items = [] } = Astro.props;
-const stars = (n: number) => (n < 1 ? "" : "★".repeat(Math.min(5, n)));
-const visible = items.slice(0, 6);
+const starCount = (n: number) => Math.min(5, Math.max(1, Number(n) || 5));
+const stars = (n: number) => "★".repeat(starCount(n));
+const visible = items
+  .filter((r) => (r.texto || "").trim().length > 0 && (r.autor || "").trim().length > 0)
+  .slice(0, 6);
 const avg =
   visible.length > 0
-    ? (visible.reduce((acc, r) => acc + Math.min(5, Math.max(1, r.estrellas)), 0) / visible.length).toFixed(1)
+    ? (visible.reduce((acc, r) => acc + starCount(r.estrellas), 0) / visible.length).toFixed(1)
     : "5.0";
-const loop = (list: Resena[]) => [list, list, list];
+/** Triple the list for seamless marquee (translateX -33.333%). */
+const loop = (list: Resena[]) => [...list, ...list, ...list];
 ---
 
 <section class="py-[var(--space-unit)] overflow-hidden">
@@ -73,7 +77,7 @@ const loop = (list: Resena[]) => [list, list, list];
                 class="w-[min(82vw,22rem)] shrink-0 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-tile)] p-6 sm:p-7"
                 aria-hidden={i > 0 ? true : undefined}
               >
-                <p class="text-sm tracking-wider text-[var(--color-orange)]" aria-label={`${r.estrellas} de 5 estrellas`}>
+                <p class="text-sm tracking-wider text-[var(--color-orange)]" aria-label={`${starCount(r.estrellas)} de 5 estrellas`}>
                   {stars(r.estrellas)}
                 </p>
                 <blockquote class="mt-3.5 text-[15px] leading-relaxed text-white/80">“{r.texto}”</blockquote>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AddToCartButton } from "../cart/Cart";
 import { formatPrice, type MenuCategory, type MenuItem, type MenuCategoryId } from "../../data/menu";
 import { LOCAL_MEDIA } from "../../lib/img";
+import { CariIcon } from "../ui/CariIcon";
 
 type Surface = "dark" | "orange" | "white";
 
@@ -169,10 +170,7 @@ export function MenuCatalog({
 }) {
   const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<MenuCategoryId | "all">("all");
   const searchRef = useRef<HTMLInputElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const prevRects = useRef<Map<string, DOMRect>>(new Map());
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -196,89 +194,18 @@ export function MenuCatalog({
     );
   }, [q, items]);
 
-  const counts = useMemo(() => {
-    const map = new Map<MenuCategoryId | "all", number>();
-    let all = 0;
-    for (const c of sorted) {
-      const n = filtered.filter((i) => i.category === c.id).length;
-      map.set(c.id, n);
-      all += n;
-    }
-    map.set("all", all);
-    return map;
-  }, [filtered, sorted]);
-
-  const visibleCats = filter === "all" ? sorted : sorted.filter((c) => c.id === filter);
-
-  const reducedMotion = () =>
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  function applyFilter(next: MenuCategoryId | "all") {
-    if (next === filter) return;
-    const grid = gridRef.current;
-    if (grid && !reducedMotion()) {
-      prevRects.current.clear();
-      grid.querySelectorAll<HTMLElement>("[data-cat-block]").forEach((el) => {
-        prevRects.current.set(el.dataset.catBlock!, el.getBoundingClientRect());
-      });
-    }
-    setFilter(next);
-  }
-
-  // FLIP: animate surviving blocks from their old grid position to the new one.
-  // Newly mounted blocks get a staggered fade-up instead.
-  useEffect(() => {
-    const grid = gridRef.current;
-    if (!grid || reducedMotion()) {
-      prevRects.current.clear();
-      return;
-    }
-    grid.querySelectorAll<HTMLElement>("[data-cat-block]").forEach((el) => {
-      const prev = prevRects.current.get(el.dataset.catBlock!);
-      if (prev) {
-        const next = el.getBoundingClientRect();
-        const dx = prev.left - next.left;
-        const dy = prev.top - next.top;
-        if (dx !== 0 || dy !== 0) {
-          el.animate(
-            [
-              { transform: `translate(${dx}px, ${dy}px)` },
-              { transform: "translate(0,0)" },
-            ],
-            { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-          );
-        }
-      } else {
-        el.animate(
-          [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "translateY(0)" }],
-          { duration: 420, delay: 60, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
-      }
-    });
-    prevRects.current.clear();
-  }, [filter]);
-
-  const resultLabel =
-    counts.get(filter) === 1 ? "1 resultado" : `${counts.get(filter)} resultados`;
+  const visibleCats = useMemo(() => {
+    if (!q.trim()) return sorted;
+    return sorted.filter((c) => filtered.some((i) => i.category === c.id));
+  }, [sorted, filtered, q]);
 
   return (
     <div>
       {/* Search */}
-      <div className="relative mx-auto mb-6 w-full max-w-md">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-4-4" />
-        </svg>
+      <div className="relative mx-auto mb-8 w-full max-w-md">
+        <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35">
+          <CariIcon name="search" size={16} />
+        </span>
         <input
           ref={searchRef}
           type="search"
@@ -290,66 +217,12 @@ export function MenuCatalog({
         />
       </div>
 
-      {/* Category filter chips + result count */}
-      <div className="mb-8 flex items-center justify-between gap-3">
-        <div
-          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          role="group"
-          aria-label="Filtrar por categoría"
-        >
-          <button
-            type="button"
-            onClick={() => applyFilter("all")}
-            aria-pressed={filter === "all"}
-            className={`shrink-0 rounded-[var(--radius-chip)] border px-3 py-1.5 text-[12px] font-semibold transition ${
-              filter === "all"
-                ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
-                : "border-white/15 text-white/70 hover:border-white/35 hover:text-white"
-            }`}
-          >
-            Todos
-            <span className={`ml-1 text-[11px] tabular-nums ${filter === "all" ? "text-black/70" : "text-white/35"}`}>
-              {counts.get("all")}
-            </span>
-          </button>
-          {sorted.map((c) => {
-            const active = filter === c.id;
-            const count = counts.get(c.id) ?? 0;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => applyFilter(c.id)}
-                aria-pressed={active}
-                disabled={count === 0}
-                className={`shrink-0 rounded-[var(--radius-chip)] border px-3 py-1.5 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  active
-                    ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
-                    : "border-white/15 text-white/70 hover:border-white/35 hover:text-white"
-                }`}
-              >
-                {c.nombre}
-                <span className={`ml-1 text-[11px] tabular-nums ${active ? "text-black/70" : "text-white/35"}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="shrink-0 text-[12px] tabular-nums text-white/40" aria-live="polite">
-          {resultLabel}
-        </p>
-      </div>
-
       {q.trim() && filtered.length === 0 ? (
         <p className="py-12 text-center text-[15px] text-white/50" role="status">
           No encontramos nada para «{q.trim()}». Probá con otro ingrediente.
         </p>
       ) : (
-        <div
-          ref={gridRef}
-          className="cari-cv flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-12 lg:gap-y-10"
-        >
+        <div className="cari-cv flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-12 lg:gap-y-10">
           {visibleCats.map((cat) => (
             <CategoryBlock key={cat.id} cat={cat} items={filtered} />
           ))}

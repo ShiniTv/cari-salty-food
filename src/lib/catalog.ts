@@ -30,26 +30,53 @@ export type Resena = {
   destacado: boolean;
 };
 
+/** Seed placeholders from early migrations — not real Instagram comments. */
+const LEGACY_PLACEHOLDER_AUTHORS = new Set([
+  "@sofi.comeria",
+  "@alejandro.apure",
+  "@losmarquitosve",
+]);
+
 const FALLBACK_RESENAS: Resena[] = [
   {
-    id: "r1",
-    autor: "@sofi.comeria",
-    texto:
-      "La Cari es otra cosa: pan suave, crunch real y el cheddar en su punto. Las #1 de la ciudad, sin discusión.",
+    id: "ig-anareina44",
+    autor: "@anareina44",
+    texto: "Las mejores hamburguesas del mundo 🤤🔥",
     estrellas: 5,
     destacado: true,
   },
   {
-    id: "r2",
-    autor: "@alejandro.apure",
-    texto: "Pedí por WhatsApp y llegó caliente. La Royal me salvó el viernes y el sabor se quedó hasta el lunes.",
+    id: "ig-marionnyg",
+    autor: "@marionnyg",
+    texto: "Las mejores 😍🔥🤤",
     estrellas: 5,
     destacado: true,
   },
   {
-    id: "r3",
-    autor: "@losmarquitosve",
-    texto: "Vinimos por una burger y nos quedamos por los tequeños. Todo para compartir, todo delicioso.",
+    id: "ig-isaacphotooo",
+    autor: "@isaacphotooo",
+    texto: "Se puede pedir una burger así de grande?! 🔥😍",
+    estrellas: 5,
+    destacado: true,
+  },
+  {
+    id: "ig-maylisjazpe",
+    autor: "@maylis.jazpe",
+    texto: "Para una hamburguesa tan grande merece un mordisco más grande y no lo pienso discutir. 😂",
+    estrellas: 5,
+    destacado: false,
+  },
+  {
+    id: "ig-marionnyg-2",
+    autor: "@marionnyg",
+    texto: "No me importa nada 😂 yo voy derechito por mi Burguer 😌😍",
+    estrellas: 5,
+    destacado: false,
+  },
+  {
+    id: "ig-mariex2",
+    autor: "@mariex_2",
+    texto: "Dios mío por Dios, qué pecado 😢… Y uno comiendo arepa",
     estrellas: 5,
     destacado: false,
   },
@@ -261,14 +288,21 @@ export async function getReseñas(): Promise<Resena[]> {
       .order("destacado", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(9);
-    if (!data?.length) return FALLBACK_RESENAS;
-    return data.map((r) => ({
-      id: r.id,
-      autor: r.autor,
-      texto: r.texto,
-      estrellas: r.estrellas,
-      destacado: !!r.destacado,
-    }));
+    const mapped = (data ?? [])
+      .map((r) => ({
+        id: r.id,
+        autor: (r.autor || "").trim(),
+        texto: (r.texto || "").trim(),
+        estrellas: r.estrellas,
+        destacado: !!r.destacado,
+      }))
+      .filter(
+        (r) =>
+          r.texto.length > 0 &&
+          r.autor.length > 0 &&
+          !LEGACY_PLACEHOLDER_AUTHORS.has(r.autor),
+      );
+    return mapped.length ? mapped : FALLBACK_RESENAS;
   } catch {
     return FALLBACK_RESENAS;
   }

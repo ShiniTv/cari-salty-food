@@ -1,6 +1,7 @@
 ---
 import Logo from "./Logo.astro";
 import NavMorphIcon from "./NavMorphIcon";
+import CariIconIsland from "./CariIconIsland";
 import { NAV, SITE } from "../../data/site";
 
 const pathname = Astro.url.pathname;
@@ -43,10 +44,7 @@ const pathname = Astro.url.pathname;
           class="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:inline-flex"
           aria-label="Buscar en el menú"
         >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
+          <CariIconIsland client:load name="search" size={17} />
         </a>
         <button
           id="cari-cart-open"
@@ -54,9 +52,7 @@ const pathname = Astro.url.pathname;
           aria-label="Ver pedido"
           class="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="h-[19px] w-[19px]" aria-hidden="true">
-            <path d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
-          </svg>
+          <CariIconIsland client:load name="bag" size={19} />
           <span
             id="cari-cart-count"
             class="absolute right-0 top-0 hidden min-w-4 rounded-full bg-[var(--color-orange)] px-1 text-center text-[10px] font-bold leading-4 tabular-nums text-black ring-2 ring-[var(--color-bg)]"

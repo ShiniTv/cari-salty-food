@@ -1,10 +1,9 @@
 /**
- * Morphing menu ↔ close icon for the mobile nav toggle.
- * Syncs to #nav-toggle[aria-expanded] so existing Header.astro script stays in charge.
+ * Morphing menu ↔ close for the mobile nav toggle.
+ * Syncs to #nav-toggle[aria-expanded] so Header.astro script stays in charge.
  */
 import { useEffect, useState } from "react";
-import { MorphIcon } from "morphicons/react";
-import { Menu, X } from "lucide";
+import { CariMorphIcon } from "./CariIcon";
 
 export default function NavMorphIcon() {
   const [open, setOpen] = useState(false);
@@ -21,14 +20,5 @@ export default function NavMorphIcon() {
     return () => mo.disconnect();
   }, []);
 
-  return (
-    <MorphIcon
-      icon={open ? X : Menu}
-      size={17}
-      strokeWidth={1.7}
-      spring="snappy"
-      className="text-current"
-      aria-hidden
-    />
-  );
+  return <CariMorphIcon from="menu" to="x" active={open} size={17} />;
 }
