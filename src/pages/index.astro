@@ -1,7 +1,6 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import Hero from "../components/sections/Hero.astro";
-import MarqueeBanner from "../components/sections/MarqueeBanner.astro";
 import Categories from "../components/sections/Categories.astro";
 import Featured from "../components/sections/Featured.astro";
 import SocialProof from "../components/sections/SocialProof.astro";
@@ -25,9 +24,6 @@ const [{ items }, content, promotions, resenas] = await Promise.all([
 ]);
 
 const featured = getFeaturedFromItems(items, 3);
-const heroChip = featured[0]
-  ? { title: featured[0].title, price: featured[0].price }
-  : undefined;
 const tagline = content["home.tagline"] || SITE.tagline;
 const slogan = content["home.slogan"] || SITE.slogan;
 const heroImage = content["media.hero_bg"] || "/media/hero-bg.png";
@@ -41,10 +37,7 @@ const galleryImages = [
 
 <Layout title={`${SITE.name} — Burgers #1 en ${SITE.city}`} image={heroImage}>
   {/* Hero Section */}
-  <Hero tagline={tagline} image={heroImage} chip={heroChip} />
-
-  {/* Cinta de marca (marquee) */}
-  <MarqueeBanner />
+  <Hero tagline={tagline} image={heroImage} />
 
   {/* Promos activas del panel GM */}
   <PromoBanner promotions={promotions} />

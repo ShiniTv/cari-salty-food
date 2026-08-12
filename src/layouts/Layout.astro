@@ -6,6 +6,8 @@ import Footer from "../components/ui/Footer.astro";
 import { CartTicket } from "../components/cart/Cart";
 import { SITE } from "../data/site";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
+import pacificoUrl from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff2?url";
+import dmSans400Url from "@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2?url";
 
 interface Props {
   title?: string;
@@ -61,6 +63,12 @@ const htmlTheme = forceTheme ?? undefined;
     <ClientRouter />
     {archivoBlackUrl && (
       <link rel="preload" href={archivoBlackUrl} as="font" type="font/woff2" crossorigin />
+    )}
+    {pacificoUrl && (
+      <link rel="preload" href={pacificoUrl} as="font" type="font/woff2" crossorigin />
+    )}
+    {dmSans400Url && (
+      <link rel="preload" href={dmSans400Url} as="font" type="font/woff2" crossorigin />
     )}
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",

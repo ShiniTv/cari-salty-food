@@ -17,36 +17,68 @@ const { promotions } = Astro.props;
       <div class="mx-auto flex w-[var(--container-wide)] flex-col gap-5">
         {
           promotions.map((promo) => (
-            <div
-              class="relative flex min-h-[12rem] flex-col items-center justify-center overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-orange)] px-6 py-12 text-center text-black sm:px-10"
+            <article
+              class="promo-ticket group relative flex flex-col overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-orange)] text-black shadow-[var(--shadow-lift)] sm:flex-row"
               data-animate="fade-up"
             >
               {promo.imagen_url && (
                 <OptImg
                   src={promo.imagen_url}
                   alt=""
-                  class="absolute inset-0 h-full w-full object-cover"
+                  class="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-[var(--duration-slow)] group-hover:opacity-55"
                   loading="lazy"
                   decoding="async"
                 />
               )}
-              <div class={`relative ${promo.imagen_url ? "bg-black/25" : ""} flex flex-col items-center justify-center px-4 py-6`}>
+
+              <div class="relative flex flex-1 flex-col justify-center px-6 py-8 sm:px-10 sm:py-10">
                 <Label tone="ink">Promo</Label>
-                <h2 class="font-display mt-2 text-[length:var(--text-2xl)] uppercase leading-none md:text-[length:var(--text-3xl)]">
+                <h2 class="font-display mt-2 text-[length:var(--text-2xl)] uppercase leading-none tracking-tight md:text-[length:var(--text-3xl)]">
                   {promo.titulo}
                 </h2>
-                {promo.copy && <p class="mx-auto mt-3 max-w-xl text-black/70">{promo.copy}</p>}
-                {promo.descuento_pct != null && (
-                  <p class="mt-2 font-display text-2xl">{promo.descuento_pct}% off</p>
+                {promo.copy && (
+                  <p class="mt-3 max-w-xl text-[15px] leading-relaxed text-black/70">{promo.copy}</p>
                 )}
-                <div class="mt-7">
-                  <Button href="/menu" variant="ink" size="lg">Pedir ahora</Button>
-                </div>
               </div>
-            </div>
+
+              <div class="relative flex items-center justify-between gap-6 border-t-2 border-dashed border-black/25 px-6 py-7 sm:w-[15rem] sm:flex-col sm:justify-center sm:border-l-2 sm:border-t-0 sm:px-8">
+                {promo.descuento_pct != null && (
+                  <div class="text-center">
+                    <p class="font-display text-[2.75rem] uppercase leading-none tracking-tight">
+                      -{promo.descuento_pct}%
+                    </p>
+                    <p class="mt-1 text-[11px] font-bold uppercase tracking-[0.22em] text-black/55">
+                      off en tu pedido
+                    </p>
+                  </div>
+                )}
+                <Button href="/menu" variant="ink" size="lg">Pedir ahora</Button>
+              </div>
+            </article>
           ))
         }
       </div>
     </section>
   )
 }
+
+<style>
+  .promo-ticket::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+  .promo-ticket:hover::before {
+    animation: cari-shine 0.9s var(--ease-out);
+  }
+  @keyframes cari-shine {
+    to { transform: translateX(120%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .promo-ticket::before { display: none; }
+  }
+</style>

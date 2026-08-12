@@ -1,6 +1,6 @@
-﻿import { useEffect, useId, useRef, useState } from "react";
+﻿import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useCart } from "../../lib/cart";
-import { formatPrice, getItemById } from "../../data/menu";
+import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
 import { LOCAL_MEDIA } from "../../lib/img";
@@ -165,8 +165,7 @@ export function CartTicket() {
   const [lastRemoved, setLastRemoved] = useState<CartLine | null>(null);
   const [copied, setCopied] = useState(false);
   const [usdVes, setUsdVes] = useState<number | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const nombreRef = useRef<HTMLInputElement>(null);
   const telefonoRef = useRef<HTMLInputElement>(null);
@@ -178,6 +177,33 @@ export function CartTicket() {
   const telefonoErrId = useId();
   const direccionErrId = useId();
   const snapshotRef = useRef(lines);
+
+  /** Cross-sell: items fuera del carrito que complementan lo pedido (bebidas/raciones > resto) */
+  const suggestions = useMemo(() => {
+    const inCart = new Set(lines.map((l) => l.id));
+    const present = new Set(lines.map((l) => getItemById(l.id)?.category));
+    const pool = MENU_ITEMS.filter((i) => !inCart.has(i.id) && i.disponible !== false);
+    const rank = (i: (typeof MENU_ITEMS)[number]) => {
+      let s = 0;
+      if (present.has("burgers") || present.has("salchipapas") || present.has("hotdogs")) {
+        if (i.category === "bebidas") s += 4;
+        if (i.category === "raciones") s += 3;
+        if (i.category === "extras") s += 2;
+      }
+      if (i.category === "bebidas") s += 1;
+      if (i.destacado) s += 1;
+      return s;
+    };
+    return [...pool].sort((a, b) => rank(b) - rank(a)).slice(0, 3);
+  }, [lines]);
+
+  const dataStarted = Boolean(nombre.trim()) || Boolean(telefono.trim());
+  const dataReady =
+    Boolean(nombre.trim()) &&
+    telefono.trim().replace(/\D/g, "").length >= 7 &&
+    (tipo === "pickup" || Boolean(direccion.trim()));
+  const step = dataReady ? 3 : dataStarted ? 2 : count > 0 ? 1 : 0;
+
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -433,32 +459,46 @@ export function CartTicket() {
               className="mx-auto mt-2.5 block h-1 w-10 shrink-0 rounded-full bg-[var(--color-border)] sm:hidden"
               aria-hidden="true"
             />
-            <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-2 pt-4">
+            <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-4 pt-5">
               <div>
-                <p className="font-script text-lg leading-none text-[var(--color-orange)]">cari</p>
-                <h2 id={titleId} className="mt-1 font-display text-[1.6rem] uppercase leading-none tracking-tight text-[var(--color-white)]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--color-orange)]">
+                  {success ? "Listo" : "Carrito"}
+                </p>
+                <h2 id={titleId} className="mt-1.5 font-display text-[1.5rem] uppercase leading-none tracking-tight text-[var(--color-white)]">
                   {success ? "Pedido listo" : "Tu pedido"}
                 </h2>
-                <p className="mt-1.5 text-[12px] text-[var(--color-muted)]">
-                  {success
-                    ? "Seguimiento y pago en tu enlace"
-                    : `${count} ${count === 1 ? "ítem" : "ítems"} · confirmá y seguí el pedido`}
-                </p>
               </div>
               <button
                 ref={closeBtnRef}
                 type="button"
                 aria-label="Cerrar"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-border)] text-lg leading-none text-[var(--color-muted)] transition hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:bg-[var(--color-border)] hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                 onClick={closeSheet}
               >
                 ×
               </button>
             </div>
 
+            {!success && count > 0 && (
+              <div className="shrink-0 px-6 pb-4" aria-hidden="true">
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3].map((s) => (
+                    <span
+                      key={s}
+                      className={`flex-1 rounded-full transition-colors duration-500 ${
+                        step >= s ? "h-1 bg-[var(--color-orange)]" : "h-0.5 bg-[var(--color-border)]"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-muted)]">
+                  {step === 1 ? "1 · Tu pedido" : step === 2 ? "2 · Tus datos" : "3 · Confirmar"}
+                </p>
+              </div>
+            )}
+
             {success ? (
-              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1" data-lenis-prevent>
-                <div className="flex flex-col items-center text-center">
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1" data-lenis-prevent>                <div className="flex flex-col items-center text-center">
                   <span className="cari-check">
                     <svg viewBox="0 0 24 24">
                       <circle cx="12" cy="12" r="10" />
@@ -652,6 +692,57 @@ export function CartTicket() {
                     })}
                   </ul>
 
+                  {suggestions.length > 0 && (
+                    <section className="mt-2 border-t border-[var(--color-border)] py-4">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--color-muted)]">
+                        Te puede gustar
+                      </h3>
+                      <ul className="mt-2.5 grid grid-cols-3 gap-2">
+                        {suggestions.map((s) => {
+                          const rawImg = s.image;
+                          const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
+                          return (
+                            <li key={s.id} className="group flex flex-col rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] p-2.5 ring-1 ring-[var(--color-border)] transition hover:ring-[var(--color-orange)]/40">
+                              {img ? (
+                                <img
+                                  src={img}
+                                  alt=""
+                                  loading="lazy"
+                                  className="aspect-square w-full rounded-[var(--radius-sm)] object-cover"
+                                />
+                              ) : (
+                                <span className="flex aspect-square w-full items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-border)] text-[var(--color-muted)]">
+                                  <BagIcon className="h-5 w-5" />
+                                </span>
+                              )}
+                              <p className="mt-2 line-clamp-2 min-h-8 text-[12px] font-medium leading-tight text-[var(--color-white)]">
+                                {s.title}
+                              </p>
+                              <div className="mt-auto flex items-center justify-between pt-1.5">
+                                <span className="text-[12px] font-semibold tabular-nums text-[var(--color-orange)]">
+                                  {formatPrice(s.price)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    add(itemToCartLine(s));
+                                    window.dispatchEvent(
+                                      new CustomEvent("cari:cart-added", { detail: { title: s.title } }),
+                                    );
+                                  }}
+                                  aria-label={`Agregar ${s.title}`}
+                                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-orange)] text-sm font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  )}
+
                   <div className="mt-1 space-y-4 border-t border-[var(--color-border)] pb-6 pt-4">
                     <section>
                       <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--color-muted)]">
@@ -802,23 +893,10 @@ export function CartTicket() {
 
                 <div className="shrink-0 bg-[var(--color-surface)] px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
                   <div className="mb-3 h-px bg-gradient-to-r from-transparent via-[var(--color-border)] to-transparent" />
-                  <div className="mb-2 flex items-center justify-between text-[13px]">
-                    <span className="text-[var(--color-muted)]">
-                      {count} {count === 1 ? "ítem" : "ítems"}
-                    </span>
-                    <span className="font-medium tabular-nums text-[var(--color-white)]">
-                      {formatPrice(total)}
-                      {usdVes != null && (
-                        <span className="ml-2 text-[12px] font-normal text-[var(--color-muted)]">
-                          ≈ {formatVes(toVes(total, usdVes))} Bs
-                        </span>
-                      )}
-                    </span>
-                  </div>
                   <div className="mb-4 flex items-end justify-between gap-3">
                     <div>
-                      <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-[var(--color-muted)]">
-                        Total estimado
+                      <p className="text-[12px] text-[var(--color-muted)]">
+                        {count} {count === 1 ? "ítem" : "ítems"}
                       </p>
                       {usdVes != null && (
                         <p className="mt-1 text-[12px] tabular-nums text-[var(--color-muted)]">
@@ -826,7 +904,7 @@ export function CartTicket() {
                         </p>
                       )}
                     </div>
-                    <p className="font-display text-[1.75rem] leading-none tabular-nums text-[var(--color-white)]">
+                    <p key={total} className="cari-pop font-display text-[1.75rem] leading-none tabular-nums text-[var(--color-white)]">
                       {formatPrice(total)}
                     </p>
                   </div>

@@ -3,6 +3,7 @@ import Layout from "../layouts/Layout.astro";
 import Button from "../components/ui/Button.astro";
 import InfoBar from "../components/ui/InfoBar.astro";
 import Label from "../components/ui/Label.astro";
+import Icon from "../components/ui/Icon.astro";
 import { SITE } from "../data/site";
 import { getSiteContent } from "../lib/catalog";
 
@@ -28,22 +29,22 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
       </p>
     </header>
 
-    <div class="mx-auto mt-10 grid w-[var(--container-wide)] flex-1 gap-4 lg:mt-12 lg:grid-cols-2 lg:gap-5 lg:items-stretch">
+    <div class="mx-auto mt-10 grid w-[var(--container-wide)] flex-1 gap-4 lg:mt-12 lg:grid-cols-[1fr_1.1fr] lg:gap-5 lg:items-stretch">
       <div class="flex min-w-0 flex-col justify-center gap-3" data-animate="fade-up">
-        <InfoBar href={SITE.whatsappUrl} badge="WA" label="WhatsApp" target="_blank" rel="noopener">
+        <InfoBar href={SITE.whatsappUrl} icon="whatsapp" label="WhatsApp" target="_blank" rel="noopener">
           {SITE.whatsappDisplay}
         </InfoBar>
-        <InfoBar href={SITE.instagramUrl} badge="IG" label="Instagram" target="_blank" rel="noopener">
+        <InfoBar href={SITE.instagramUrl} icon="instagram" label="Instagram" target="_blank" rel="noopener">
           {SITE.instagramHandle}
         </InfoBar>
-        <InfoBar badge="LOC" label="Ubicación">
+        <InfoBar icon="pin" label="Ubicación">
           {SITE.address}<br />{SITE.city}, {SITE.state}
         </InfoBar>
-        <InfoBar badge="HR" label="Horarios">
+        <InfoBar icon="clock" label="Horarios">
           {horarios}
         </InfoBar>
         {zonas.length > 0 && (
-          <InfoBar badge="ZNS" label="Zonas de delivery">
+          <InfoBar icon="truck" label="Zonas de delivery">
             <ul class="flex flex-wrap gap-x-2 gap-y-1">
               {zonas.map((z) => (
                 <li key={z} class="inline-flex items-center rounded-full bg-white/5 px-2.5 py-0.5 text-[13px] text-white/80">
@@ -55,22 +56,29 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
         )}
 
         <div class="flex flex-wrap items-center gap-x-5 gap-y-3 pt-3">
-          <Button href="/menu" size="lg">Ver el menú</Button>
-          <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">Escribir ahora</Button>
+          <Button href={SITE.whatsappUrl} size="lg" target="_blank" rel="noopener">Pedir por WhatsApp</Button>
+          <Button href="/menu" variant="link">Ver el menú</Button>
         </div>
       </div>
 
-      <div
-        class="min-h-[16rem] overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] sm:min-h-[20rem] lg:min-h-[28rem]"
-        data-animate="fade-up"
-      >
-        <iframe
-          title={`Mapa ${SITE.name}`}
-          class="h-full min-h-[16rem] w-full grayscale contrast-125 sm:min-h-[20rem] lg:min-h-full"
-          loading="lazy"
-          referrerpolicy="no-referrer-when-downgrade"
-          src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
-        ></iframe>
+      <div data-animate="fade-up" class="flex min-w-0 flex-col">
+        <div
+          class="relative min-h-[16rem] flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-white/10 bg-[var(--color-tile)] sm:min-h-[20rem] lg:min-h-[28rem]"
+        >
+          <span class="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white backdrop-blur-md">
+            <Icon name="pin" size={12} strokeWidth={2} /> {SITE.city}
+          </span>
+          <iframe
+            title={`Mapa ${SITE.name}`}
+            class="h-full min-h-[16rem] w-full grayscale contrast-125 sm:min-h-[20rem] lg:min-h-full"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
+          ></iframe>
+        </div>
+        <p class="mt-3 text-center text-[11px] text-[var(--color-muted)]">
+          Calle Muñoz, dos cuadras antes del Cementerio Viejo · San Fernando de Apure
+        </p>
       </div>
     </div>
 

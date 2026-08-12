@@ -1,6 +1,7 @@
 ---
 import Label from "../ui/Label.astro";
 import OptImg from "../ui/OptImg.astro";
+import Icon from "../ui/Icon.astro";
 import { CATEGORIES } from "../../data/menu";
 import { getCatalog, getSiteContent } from "../../lib/catalog";
 
@@ -33,6 +34,7 @@ const cats = ordered.map((c, i) => ({
   label: c.nombre,
   tagline: TAGLINES[c.id] || "Imperdible",
   img: content[`media.cat_${c.id}`] || CAT_IMG[c.id] || "/media/burger-bacon.jpg",
+  num: String(i + 1).padStart(2, "0"),
   class:
     i === 0
       ? "md:col-span-2 md:row-span-2 min-h-[300px] md:min-h-[400px]"
@@ -42,48 +44,52 @@ const cats = ordered.map((c, i) => ({
 
 <section class="py-[var(--space-unit)]" id="categorias">
   <div class="mx-auto w-[var(--container)] text-center">
-    <Label>Explora por antojo</Label>
-    <h2 class="font-display mt-2.5 text-[length:var(--text-3xl)] uppercase leading-none tracking-tight text-white">
-      Nuestras Categorías
+    <div data-animate="fade-up">
+      <Label>Explora por antojo</Label>
+    </div>
+    <h2 class="font-display mt-2.5 text-[length:var(--text-3xl)] uppercase leading-none tracking-tight text-white" data-animate="lines">
+      <span class="lm"><span>Nuestras categorías</span></span>
     </h2>
-    <p class="mx-auto mt-3.5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/65">
+    <p class="mx-auto mt-3.5 max-w-md text-[length:var(--text-base)] leading-relaxed text-[var(--color-muted)]" data-animate="fade-up">
       Encontrá la combinación perfecta de sabor, crunch y felicidad.
     </p>
   </div>
 
-  {/* Bento Grid */}
   <div class="mx-auto mt-10 grid w-[var(--container-wide)] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5" data-animate="stagger">
     {
       cats.map((c) => (
         <a
           href={`/menu#${c.id}`}
-          class={`group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-raised)] transition-all duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_2px_14px_rgba(0,0,0,0.2),0_28px_70px_-24px_rgba(242,101,34,0.4)] ${c.class}`}
+          class={`cat-tile group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-raised)] transition-all duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[var(--shadow-lift)] ${c.class}`}
         >
+          <span class="cat-sweep" aria-hidden="true"></span>
+
           <OptImg
             src={c.img}
             alt={c.label}
-            class="absolute inset-0 h-full w-full object-cover transition duration-700 ease-[var(--ease-out)] group-hover:scale-110"
+            class="cat-img absolute inset-0 h-full w-full object-cover transition-[filter,transform] duration-700 ease-[var(--ease-out)] group-hover:scale-110"
             loading="lazy"
             width={800}
             height={600}
             sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
           />
-          <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent transition-opacity duration-300 group-hover:via-black/50"></div>
-          <div class="absolute inset-0 bg-[var(--color-orange)]/25 opacity-0 transition-opacity duration-300 group-hover:opacity-100"></div>
+          <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent transition-opacity duration-300 group-hover:via-black/45"></div>
+
+          <span class="absolute left-5 top-5 font-display text-sm uppercase tracking-[0.2em] text-white/45 transition-colors duration-300 group-hover:text-[var(--color-orange)]" aria-hidden="true">
+            {c.num}
+          </span>
 
           <div class="absolute inset-x-0 bottom-0 p-5 md:p-6 flex flex-col justify-end">
             <span class="text-[11px] font-bold uppercase tracking-[0.25em] text-[var(--color-orange)]">
               {c.tagline}
             </span>
-            <h3 class="font-display mt-1 text-[clamp(1.375rem,2.2vw,1.5rem)] uppercase leading-tight text-white group-hover:translate-x-1 transition-transform duration-300">
+            <h3 class="font-display mt-1 text-[clamp(1.375rem,2.2vw,1.5rem)] uppercase leading-tight text-white transition-transform duration-300 group-hover:translate-x-1.5">
               {c.label}
             </h3>
           </div>
 
-          <span class="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-black/40 text-white opacity-0 translate-y-1 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0" aria-hidden="true">
-            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
+          <span class="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white opacity-0 translate-y-1 backdrop-blur-md transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0" aria-hidden="true">
+            <Icon name="arrowLong" size={16} strokeWidth={2} />
           </span>
         </a>
       ))
@@ -92,3 +98,31 @@ const cats = ordered.map((c, i) => ({
 
   <p class="sr-only">{CATEGORIES.map((c) => c.nombre).join(", ")}</p>
 </section>
+
+<style>
+  .cat-img {
+    filter: grayscale(0.45) brightness(0.85);
+  }
+  .cat-tile:hover .cat-img {
+    filter: grayscale(0) brightness(1);
+  }
+
+  .cat-sweep {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(120deg, transparent 20%, rgba(242, 101, 34, 0.28) 50%, transparent 80%);
+    opacity: 0;
+    transform: translateX(-60%);
+    transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-slow) var(--ease-out);
+  }
+  .cat-tile:hover .cat-sweep {
+    opacity: 1;
+    transform: translateX(60%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cat-sweep { display: none; }
+  }
+</style>

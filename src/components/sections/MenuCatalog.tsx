@@ -1,11 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AddToCartButton } from "../cart/Cart";
 import { formatPrice, type MenuCategory, type MenuItem, type MenuCategoryId } from "../../data/menu";
+import { LOCAL_MEDIA } from "../../lib/img";
 
 type Surface = "dark" | "orange" | "white";
 
 /** Flyer columns on desktop — mobile keeps CATEGORIES.orden in a single DOM */
 const LEFT_IDS: MenuCategoryId[] = ["burgers", "salchipapas", "hotdogs"];
+
+const CAT_IMG: Record<string, string> = {
+  burgers: "/media/burger-bacon.jpg",
+  salchipapas: "/media/food-1.jpg",
+  hotdogs: "/media/food-4.jpg",
+  especial: "/media/food-2.jpg",
+  raciones: "/media/food-3.jpg",
+  extras: "/media/food-5.jpg",
+  bebidas: "/media/food-6.jpg",
+};
+
+function resolveImg(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const fallback = LOCAL_MEDIA[raw]?.src ?? raw;
+  const base = raw.replace(/\.[^.]+$/, "");
+  return LOCAL_MEDIA[`${base}.avif`]?.src ?? LOCAL_MEDIA[`${base}.webp`]?.src ?? fallback;
+}
 
 function surfaceFor(cat: MenuCategory): Surface {
   if (cat.highlight) return "orange";
@@ -19,9 +37,10 @@ function colClass(id: MenuCategoryId): string {
 
 /**
  * Flyer-style row: orange title + white price pill + desc.
- * No row borders / boxes — density like the printed menu.
+ * The price/+ control sits in a relative cell so a floating image peek can
+ * reveal itself on hover (desktop only) without breaking flyer density.
  */
-function MenuRow({ item, surface }: { item: MenuItem; surface: Surface }) {
+function MenuRow({ item, catId, surface }: { item: MenuItem; catId: string; surface: Surface }) {
   const title =
     surface === "orange"
       ? "text-white"
@@ -36,10 +55,11 @@ function MenuRow({ item, surface }: { item: MenuItem; surface: Surface }) {
         : "text-[var(--color-orange-soft)]";
   const btnTone = surface === "dark" ? "orange" : surface === "orange" ? "onOrange" : "ink";
   const soldOut = item.disponible === false;
+  const peekSrc = resolveImg(item.image || CAT_IMG[catId]);
 
   return (
     <article
-      className={`grid grid-cols-[1fr_auto] items-start gap-x-2 py-1.5 sm:py-[0.4rem] rounded-[var(--radius-sm)] transition-colors duration-200 ${
+      className={`menu-row group relative grid grid-cols-[1fr_auto] items-start gap-x-2 py-1.5 sm:py-[0.4rem] rounded-[var(--radius-sm)] transition-colors duration-200 ${
         soldOut ? "opacity-55" : ""
       } ${surface === "dark" ? "px-1.5 hover:bg-white/[0.03]" : ""}`}
     >
@@ -64,7 +84,12 @@ function MenuRow({ item, surface }: { item: MenuItem; surface: Surface }) {
           {item.description}
         </p>
       </div>
-      <div className="self-center pt-0.5">
+      <div className="relative self-center pt-0.5">
+        {peekSrc && (
+          <span className="menu-peek" aria-hidden="true">
+            <img src={peekSrc} alt="" loading="lazy" decoding="async" />
+          </span>
+        )}
         {soldOut ? (
           <span
             className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[var(--radius-cta)] border border-white/15 text-white/40"
@@ -91,7 +116,7 @@ function CategoryBlock({ cat, items }: { cat: MenuCategory; items: MenuItem[] })
   const titleParts = cat.nombre.split(" ");
 
   return (
-    <section id={cat.id} className={`scroll-mt-[calc(var(--header-h)+0.75rem)] ${colClass(cat.id)}`}>
+    <section id={cat.id} data-cat-block={cat.id} className={`scroll-mt-[calc(var(--header-h)+0.75rem)] ${colClass(cat.id)}`}>
       <div className="mb-1.5 flex flex-wrap items-end gap-2 sm:mb-2">
         <h2 className="font-display text-[1.85rem] uppercase leading-none text-white sm:text-[2.35rem] md:text-[2.6rem]">
           {titleParts.map((part, idx) => (
@@ -115,19 +140,19 @@ function CategoryBlock({ cat, items }: { cat: MenuCategory; items: MenuItem[] })
       {surface === "orange" ? (
         <div className="rounded-[var(--radius-lg)] bg-[var(--color-orange)] px-3 py-2 sm:px-5 sm:py-2.5">
           {list.map((item) => (
-            <MenuRow key={item.id} item={item} surface="orange" />
+            <MenuRow key={item.id} item={item} catId={cat.id} surface="orange" />
           ))}
         </div>
       ) : surface === "white" ? (
         <div className="rounded-[var(--radius-lg)] bg-white px-3 py-2 sm:px-5 sm:py-2.5">
           {list.map((item) => (
-            <MenuRow key={item.id} item={item} surface="white" />
+            <MenuRow key={item.id} item={item} catId={cat.id} surface="white" />
           ))}
         </div>
       ) : (
         <div className="divide-y divide-white/[0.06]">
           {list.map((item) => (
-            <MenuRow key={item.id} item={item} surface="dark" />
+            <MenuRow key={item.id} item={item} catId={cat.id} surface="dark" />
           ))}
         </div>
       )}
@@ -142,9 +167,12 @@ export function MenuCatalog({
   categories: MenuCategory[];
   items: MenuItem[];
 }) {
-  const sorted = [...categories].sort((a, b) => a.orden - b.orden);
+  const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<MenuCategoryId | "all">("all");
   const searchRef = useRef<HTMLInputElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const prevRects = useRef<Map<string, DOMRect>>(new Map());
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -168,10 +196,76 @@ export function MenuCatalog({
     );
   }, [q, items]);
 
+  const counts = useMemo(() => {
+    const map = new Map<MenuCategoryId | "all", number>();
+    let all = 0;
+    for (const c of sorted) {
+      const n = filtered.filter((i) => i.category === c.id).length;
+      map.set(c.id, n);
+      all += n;
+    }
+    map.set("all", all);
+    return map;
+  }, [filtered, sorted]);
+
+  const visibleCats = filter === "all" ? sorted : sorted.filter((c) => c.id === filter);
+
+  const reducedMotion = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function applyFilter(next: MenuCategoryId | "all") {
+    if (next === filter) return;
+    const grid = gridRef.current;
+    if (grid && !reducedMotion()) {
+      prevRects.current.clear();
+      grid.querySelectorAll<HTMLElement>("[data-cat-block]").forEach((el) => {
+        prevRects.current.set(el.dataset.catBlock!, el.getBoundingClientRect());
+      });
+    }
+    setFilter(next);
+  }
+
+  // FLIP: animate surviving blocks from their old grid position to the new one.
+  // Newly mounted blocks get a staggered fade-up instead.
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || reducedMotion()) {
+      prevRects.current.clear();
+      return;
+    }
+    grid.querySelectorAll<HTMLElement>("[data-cat-block]").forEach((el) => {
+      const prev = prevRects.current.get(el.dataset.catBlock!);
+      if (prev) {
+        const next = el.getBoundingClientRect();
+        const dx = prev.left - next.left;
+        const dy = prev.top - next.top;
+        if (dx !== 0 || dy !== 0) {
+          el.animate(
+            [
+              { transform: `translate(${dx}px, ${dy}px)` },
+              { transform: "translate(0,0)" },
+            ],
+            { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+          );
+        }
+      } else {
+        el.animate(
+          [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "translateY(0)" }],
+          { duration: 420, delay: 60, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+      }
+    });
+    prevRects.current.clear();
+  }, [filter]);
+
+  const resultLabel =
+    counts.get(filter) === 1 ? "1 resultado" : `${counts.get(filter)} resultados`;
+
   return (
     <div>
       {/* Search */}
-      <div className="relative mx-auto mb-8 w-full max-w-md">
+      <div className="relative mx-auto mb-6 w-full max-w-md">
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -195,13 +289,67 @@ export function MenuCatalog({
         />
       </div>
 
+      {/* Category filter pills + result count */}
+      <div className="mb-8 flex items-center justify-between gap-3">
+        <div
+          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          role="group"
+          aria-label="Filtrar por categoría"
+        >
+          <button
+            type="button"
+            onClick={() => applyFilter("all")}
+            aria-pressed={filter === "all"}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition ${
+              filter === "all"
+                ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
+                : "border-white/15 text-white/70 hover:border-white/35 hover:text-white"
+            }`}
+          >
+            Todos
+            <span className={`ml-1 text-[11px] tabular-nums ${filter === "all" ? "text-black/70" : "text-white/35"}`}>
+              {counts.get("all")}
+            </span>
+          </button>
+          {sorted.map((c) => {
+            const active = filter === c.id;
+            const count = counts.get(c.id) ?? 0;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => applyFilter(c.id)}
+                aria-pressed={active}
+                disabled={count === 0}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  active
+                    ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
+                    : "border-white/15 text-white/70 hover:border-white/35 hover:text-white"
+                }`}
+              >
+                {c.nombre}
+                <span className={`ml-1 text-[11px] tabular-nums ${active ? "text-black/70" : "text-white/35"}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="shrink-0 text-[12px] tabular-nums text-white/40" aria-live="polite">
+          {resultLabel}
+        </p>
+      </div>
+
       {q.trim() && filtered.length === 0 ? (
         <p className="py-12 text-center text-[15px] text-white/50">
           No encontramos nada para «{q.trim()}». Probá con otro ingrediente.
         </p>
       ) : (
-        <div className="cari-cv flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-12 lg:gap-y-10">
-          {sorted.map((cat) => (
+        <div
+          ref={gridRef}
+          className="cari-cv flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-12 lg:gap-y-10"
+        >
+          {visibleCats.map((cat) => (
             <CategoryBlock key={cat.id} cat={cat} items={filtered} />
           ))}
         </div>
@@ -231,9 +379,42 @@ export function MobileMenuNav({ categories }: { categories: MenuCategory[] }) {
   );
 }
 
-/** Desktop-only typographic index — no sticky chrome (mobile relies on section titles) */
+/** Desktop typographic index with scroll-spy active state */
 export function MenuIndex({ categories }: { categories: MenuCategory[] }) {
-  const sorted = [...categories].sort((a, b) => a.orden - b.orden);
+  const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
+  const [active, setActive] = useState<MenuCategoryId | null>(sorted[0]?.id ?? null);
+
+  useEffect(() => {
+    const ids = sorted.map((c) => c.id);
+    let raf = 0;
+
+    const update = () => {
+      if (window.scrollY <= 1) {
+        setActive(ids[0]);
+        return;
+      }
+      const header = document.querySelector<HTMLElement>("header.fixed")?.offsetHeight ?? 48;
+      const threshold = header + 24;
+      let current: MenuCategoryId | null = null;
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= threshold) current = id;
+      }
+      if (current) setActive(current);
+    };
+
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [sorted]);
 
   return (
     <nav className="mt-5 hidden lg:block" aria-label="Índice del menú">
@@ -247,9 +428,17 @@ export function MenuIndex({ categories }: { categories: MenuCategory[] }) {
             )}
             <a
               href={`#${cat.id}`}
-              className="transition hover:text-[var(--color-orange)] focus-visible:text-[var(--color-orange)] focus-visible:outline-none"
+              data-menu-index={cat.id}
+              data-active={String(active === cat.id)}
+              className="relative transition hover:text-[var(--color-orange)] focus-visible:text-[var(--color-orange)] focus-visible:outline-none"
             >
               {cat.nombre}
+              <span
+                className={`pointer-events-none absolute -bottom-1 left-1/2 h-px -translate-x-1/2 bg-[var(--color-orange)] transition-all duration-300 ${
+                  active === cat.id ? "w-full opacity-100" : "w-0 opacity-0"
+                }`}
+                aria-hidden="true"
+              />
             </a>
           </li>
         ))}

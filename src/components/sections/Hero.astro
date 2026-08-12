@@ -6,22 +6,21 @@ import { SITE } from "../../data/site";
 interface Props {
   tagline?: string;
   image?: string;
-  chip?: { title: string; price: number };
 }
 
-const { tagline = SITE.tagline, image = "/media/hero-bg.png", chip } = Astro.props;
-const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
+const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
 ---
 
-{/* Full-viewport Hero section with refined proportions */}
-<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden pt-[var(--header-h)] pb-12">
-  {/* Background image layer with parallax + scroll-linked zoom-out */}
-  <div class="hero-bg absolute inset-0 -z-10 overflow-hidden">
+<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden pt-[var(--header-h)] pb-10 sm:pb-12">
+  <div class="cari-progress" data-progress-bar aria-hidden="true"></div>
+
+  {/* Background layer: foto + aura + grano + fade a negro (hero siempre dark) */}
+  <div class="hero-bg absolute inset-0 -z-10 overflow-hidden cari-grain">
     <OptImg
       id="hero-img"
       src={image}
       alt=""
-      class="absolute inset-0 h-full w-full scale-[1.18] object-cover object-center"
+      class="absolute inset-0 h-full w-full scale-[1.18] object-cover object-center opacity-90"
       data-animate="hero-zoom"
       width={1920}
       height={1080}
@@ -30,17 +29,13 @@ const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
       fetchpriority="high"
       sizes="100vw"
     />
-    <div class="absolute inset-0 bg-gradient-to-b from-black/65 via-black/40 to-[var(--color-bg)]"></div>
-    <div
-      class="pointer-events-none absolute -top-1/3 left-1/2 h-[80vh] w-[80vw] -translate-x-1/2 rounded-full opacity-40 blur-3xl"
-      style="background: radial-gradient(circle, rgba(242,101,34,0.55), transparent 65%);"
-      aria-hidden="true"
-    ></div>
+    <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-black/40 to-black"></div>
+    <div class="cari-aura-hero absolute inset-0" aria-hidden="true"></div>
   </div>
 
-  {/* Content Container with Perfect Centering & Proportions */}
+  {/* Contenido central */}
   <div
-    class="mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center text-center px-4 py-8"
+    class="mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center text-center px-4 pt-6"
     data-animate="hero-exit"
   >
     <p
@@ -53,65 +48,84 @@ const formatPriceChip = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
       class="mt-2.5 text-[11px] font-bold uppercase tracking-[0.35em] text-white/70 md:text-xs"
       data-animate="fade-up"
     >
-      bakery & salty
+      bakery &amp; salty
     </p>
 
     <h1
-      class="font-display mt-4 max-w-[15ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6"
-      data-animate="fade-up"
+      class="font-display mt-5 max-w-[16ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6"
+      data-animate="lines"
     >
-      <span class="bg-gradient-to-b from-white via-white to-white/55 bg-clip-text text-transparent">
-        Las burgers
-      </span>{" "}
-      <span class="text-[var(--color-orange)]">#1</span> de la ciudad
+      <span class="lm"><span class="text-shine">Las burgers</span></span>
+      <span class="lm"><span><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span></span>
     </h1>
 
     <p
       class="mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/80 md:mt-6 md:max-w-lg md:text-[length:var(--text-lg)]"
       data-animate="fade-up"
     >
-      {tagline}. Delivery & pick-up en {SITE.city}.
+      {tagline}. Delivery &amp; pick-up en {SITE.city}.
     </p>
 
-    <div class="mt-6 flex flex-wrap items-center justify-center gap-4 md:mt-10" data-animate="fade-up">
-      <Button href="/menu" size="lg">Ver menú</Button>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-4 md:mt-9" data-animate="fade-up">
+      <div data-magnetic="0.2">
+        <Button href="/menu" size="lg">Ver menú</Button>
+      </div>
       <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
     </div>
+  </div>
 
-    <div class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2" data-animate="fade-up" data-delay="0.12">
-      <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
-        <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
-        Delivery en {SITE.city}
-      </span>
-      <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
-        <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
-        Pedido por WhatsApp
-      </span>
-      <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
-        <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
-        Sin apps intermedias
-      </span>
-    </div>
-
-    {chip && (
-      <a
-        href="/menu"
-        class="group mt-6 inline-flex items-center gap-3 rounded-full border border-white/15 bg-white/[0.07] py-2 pl-3 pr-4 backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.12]"
+  {/* Escenario inferior: chips de confianza + scroll cue */}
+  <div class="mx-auto w-[var(--container-wide)] px-4">
+    <div class="relative flex flex-col items-center gap-8 md:gap-10">
+      {/* Chips de confianza */}
+      <div
+        class="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 md:mt-4"
         data-animate="fade-up"
-        data-delay="0.16"
+        data-delay="0.12"
       >
-        <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-orange)] text-black">
-          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 12h14M13 6l6 6-6 6" />
-          </svg>
+        <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
+          <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
+          Delivery en {SITE.city}
         </span>
-        <span class="text-left">
-          <span class="block text-[10px] font-bold uppercase tracking-[0.18em] text-white/50">El favorito</span>
-          <span class="block font-display text-sm uppercase leading-none text-white">
-            {chip.title} · {formatPriceChip(chip.price)}
-          </span>
+        <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
+          <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
+          Pedido por WhatsApp
+        </span>
+        <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
+          <span class="h-1.5 w-1.5 bg-[var(--color-orange)]" aria-hidden="true"></span>
+          Sin apps intermedias
+        </span>
+      </div>
+
+      {/* Scroll cue */}
+      <a
+        href="#categorias"
+        class="hero-scroll group hidden items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/40 transition hover:text-white/80 md:flex"
+        aria-label="Bajar a categorías"
+      >
+        Scroll
+        <span class="flex h-8 w-5 items-start justify-center rounded-full border border-white/25 p-1 transition group-hover:border-[var(--color-orange)]/60">
+          <span class="hero-scroll-dot h-1.5 w-1 rounded-full bg-[var(--color-orange)]"></span>
         </span>
       </a>
-    )}
+    </div>
   </div>
 </section>
+
+<style>
+  @keyframes cari-scroll-dot {
+    0% { transform: translateY(0); opacity: 1; }
+    70% { transform: translateY(10px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 0; }
+  }
+
+  .hero-scroll-dot {
+    animation: cari-scroll-dot 1.8s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-scroll-dot {
+      animation: none;
+    }
+  }
+</style>

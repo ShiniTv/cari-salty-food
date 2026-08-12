@@ -1,38 +1,53 @@
 ---
 import Button from "../ui/Button.astro";
 import Sunburst from "../ui/Sunburst.astro";
+import Icon from "../ui/Icon.astro";
 import { SITE } from "../../data/site";
 ---
 
 <section class="relative isolate flex min-h-[85vh] items-center justify-center overflow-hidden py-[var(--space-16)]">
   <Sunburst />
   <div
-    class="absolute inset-0 -z-10"
+    class="cari-grain absolute inset-0 -z-10 cari-aura-center"
     aria-hidden="true"
-    style="background: radial-gradient(ellipse 60% 45% at 50% 62%, rgba(242,101,34,0.32), transparent 70%);"
   ></div>
 
   <div class="relative z-10 mx-auto w-full px-4 text-center" data-animate="fade-up">
-    <span class="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--color-orange)]">
-      ¿Qué estás esperando?
-    </span>
+    <div class="mx-auto flex max-w-5xl flex-col items-center">
+      <div data-animate="fade-up">
+        <span class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--color-orange)]">
+          <Icon name="lightning" size={14} strokeWidth={2} />
+          ¿Qué estás esperando?
+        </span>
+      </div>
 
-    <h2 class="font-display mt-3 uppercase leading-[0.9] tracking-tight text-white">
-      <span class="block text-[clamp(2.75rem,9vw,8rem)]">¿Hambre?</span>
-      <span class="block bg-gradient-to-b from-[var(--color-orange-soft)] via-[var(--color-orange)] to-[#b33a0d] bg-clip-text text-transparent text-[clamp(2.75rem,13vw,12rem)]">
-        Pedí ya
-      </span>
-    </h2>
+      <h2 class="font-display mt-3 uppercase leading-[0.9] tracking-tight text-white" data-animate="lines">
+        <span class="lm"><span class="text-[clamp(2.75rem,9vw,8rem)]">¿Hambre?</span></span>
+        <span class="lm" data-animate="rotate" data-from="0" data-by="4">
+          <span class="inline-block bg-gradient-to-b from-[var(--color-orange-soft)] via-[var(--color-orange)] to-[#b33a0d] bg-clip-text text-transparent text-[clamp(2.75rem,13vw,12rem)]">
+            Pedí ya
+          </span>
+        </span>
+      </h2>
 
-    <p class="mx-auto mt-5 max-w-lg text-[length:var(--text-base)] leading-relaxed text-white/70 md:text-[length:var(--text-lg)]">
-      Armá tu pedido directamente en el menú interactivo o hacé tu consulta por WhatsApp. Te llevamos el verdadero crunch hasta tu casa.
-    </p>
+      <p class="mx-auto mt-5 max-w-lg text-[length:var(--text-base)] leading-relaxed text-white/70 md:text-[length:var(--text-lg)]" data-animate="fade-up">
+        Armá tu pedido directamente en el menú interactivo o hacé tu consulta por WhatsApp. Te llevamos el verdadero crunch hasta tu casa.
+      </p>
 
-    <div class="mt-9 flex flex-wrap items-center justify-center gap-4">
-      <Button href="/menu" size="lg">Explorar Menú & Pedir</Button>
-      <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">
-        Chat Directo por WhatsApp
-      </Button>
+      <div class="relative mt-10 flex flex-wrap items-center justify-center gap-4" data-animate="fade-up">
+        <div data-magnetic="0.18">
+          <Button href="/menu" size="lg">Explorar Menú &amp; Pedir</Button>
+        </div>
+        <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">
+          Chat Directo por WhatsApp
+        </Button>
+
+        <span class="absolute -left-4 -bottom-12 hidden -rotate-3 md:block" aria-hidden="true">
+          <span class="grid h-14 w-14 place-items-center rounded-full bg-[var(--color-tile)] text-[var(--color-orange)] shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-border)]">
+            <Icon name="sparkle" size={22} strokeWidth={1.6} />
+          </span>
+        </span>
+      </div>
     </div>
   </div>
 </section>

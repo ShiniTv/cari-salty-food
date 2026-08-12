@@ -63,6 +63,18 @@ h3 {
   color: #000;
 }
 
+/* Anchors jump under the fixed header; keep target headings visible. */
+[id] {
+  scroll-margin-top: calc(var(--header-h) + 24px);
+}
+
+/* Native focusable form fields follow the brand (no layout cost). */
+input,
+textarea,
+select {
+  accent-color: var(--color-orange);
+}
+
 :focus-visible {
   outline: 2px solid var(--color-orange);
   outline-offset: 3px;
@@ -79,6 +91,45 @@ h3 {
 .cari-cv {
   content-visibility: auto;
   contain-intrinsic-size: 900px;
+}
+
+/* Menu flyer: floating image peek revealed on hover (desktop only) */
+.menu-row .menu-peek {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.5rem);
+  width: 3rem;
+  height: 3rem;
+  transform: translateY(-50%) scale(0.85) rotate(-6deg);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-raised);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+  z-index: 20;
+}
+.menu-row .menu-peek img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.menu-row:hover .menu-peek {
+  opacity: 1;
+  transform: translateY(-50%) scale(1) rotate(0deg);
+}
+@media (hover: none), (pointer: coarse) {
+  .menu-row .menu-peek {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-row .menu-peek {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -101,4 +152,138 @@ h3 {
 ::view-transition-new(root) {
   animation-duration: 280ms;
   animation-timing-function: var(--ease-out);
+}
+
+/* ------------------------------------------------------------------ */
+/* Premium utilities                                                   */
+/* ------------------------------------------------------------------ */
+
+/* Film grain overlay — use as: <div class="cari-grain" aria-hidden="true" /> */
+.cari-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--grain);
+  background-size: 160px 160px;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+}
+.cari-grain {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Ambient auras — layered radial glows for hero / CTA */
+.cari-aura-hero {
+  background:
+    radial-gradient(ellipse 55% 42% at 50% 0%, var(--aura-orange), transparent 68%),
+    radial-gradient(ellipse 90% 60% at 50% 110%, var(--aura-soft), transparent 70%);
+}
+.cari-aura-center {
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 62%, var(--aura-orange-strong), transparent 70%);
+}
+.cari-aura-card {
+  background: radial-gradient(ellipse 120% 90% at 50% 0%, var(--aura-soft), transparent 70%);
+}
+
+/* Line-mask reveal (JS drives the inner span transform) */
+.lm {
+  display: block;
+  overflow: hidden;
+}
+.lm > span {
+  display: block;
+  will-change: transform;
+}
+
+/* Rotating circular badge */
+.cari-spin {
+  animation: cari-rotate 18s linear infinite;
+}
+@keyframes cari-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cari-spin-reverse {
+  animation: cari-rotate 26s linear infinite reverse;
+}
+
+/* Gradient headline text (follows theme) */
+.text-shine {
+  background: var(--grad-text-shine);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Image reveal (JS clips the frame; inner img scales out) */
+[data-animate="img-reveal"] {
+  clip-path: inset(0 0 100% 0);
+  will-change: clip-path;
+}
+[data-animate="img-reveal"] img,
+[data-animate="img-reveal"] picture {
+  will-change: transform;
+}
+
+/* Thin, brand-neutral scrollbars for drawers / lists */
+.cari-scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+}
+.cari-scroll-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.cari-scroll-thin::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.35);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+/* 3D tilt cards — el padre debe dar perspectiva */
+.cari-tilt-scene {
+  perspective: 1000px;
+}
+[data-tilt] {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+[data-tilt] .cari-tilt-inner {
+  transform-style: preserve-3d;
+}
+[data-tilt] [data-gloss] {
+  transform: translateZ(30px);
+}
+
+/* Reading progress bar (home) — 2px, no layout shift */
+.cari-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  height: 2px;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: var(--grad-brand);
+}
+
+/* Marquee rows (solid / ghost) */
+.cari-marquee {
+  overflow: hidden;
+}
+.cari-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+.cari-marquee-track[data-paused="true"] {
+  animation-play-state: paused;
 }

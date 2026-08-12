@@ -24,6 +24,16 @@ function revealBase() {
     el.style.opacity = "1";
     el.style.transform = "none";
   });
+  document.querySelectorAll<HTMLElement>("[data-animate='img-reveal']").forEach((el) => {
+    el.style.clipPath = "inset(0 0 0% 0)";
+  });
+  document.querySelectorAll<HTMLElement>("[data-animate='lines'] .lm > span").forEach((el) => {
+    el.style.transform = "none";
+  });
+  document.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+    const target = el.dataset.count ?? "";
+    el.textContent = `${el.dataset.prefix ?? ""}${target}${el.dataset.suffix ?? ""}`;
+  });
 }
 
 function setupFadeUp(
@@ -117,6 +127,184 @@ function setupHeroZoom(
           start: "top top",
           end: "bottom top",
           scrub: true,
+        },
+      },
+    );
+  });
+}
+
+function setupLines(
+  gsap: typeof import("gsap").default,
+  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+) {
+  document.querySelectorAll<HTMLElement>("[data-animate='lines']").forEach((el) => {
+    if (el.dataset.animated === "true") return;
+    el.dataset.animated = "true";
+    const spans = Array.from(el.querySelectorAll<HTMLElement>(".lm > span"));
+    if (!spans.length) return;
+    gsap.fromTo(
+      spans,
+      { yPercent: 110 },
+      {
+        yPercent: 0,
+        duration: 0.9,
+        ease: "power4.out",
+        stagger: 0.09,
+        scrollTrigger: {
+          trigger: el,
+          start: "top 88%",
+          toggleActions: "play none none none",
+        },
+      },
+    );
+  });
+}
+
+function setupImgReveal(
+  gsap: typeof import("gsap").default,
+  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+) {
+  document.querySelectorAll<HTMLElement>("[data-animate='img-reveal']").forEach((el) => {
+    if (el.dataset.animated === "true") return;
+    el.dataset.animated = "true";
+    const img = el.querySelector<HTMLElement>("img, picture");
+    const tl = gsap.timeline({
+      scrollTrigger: {
+        trigger: el,
+        start: "top 85%",
+        toggleActions: "play none none none",
+      },
+    });
+    tl.fromTo(
+      el,
+      { clipPath: "inset(0 0 100% 0)" },
+      { clipPath: "inset(0 0 0% 0)", duration: 1.05, ease: "power4.inOut" },
+    );
+    if (img) {
+      tl.fromTo(img, { scale: 1.25 }, { scale: 1, duration: 1.4, ease: "power3.out" }, 0.05);
+    }
+  });
+}
+
+function setupCount(
+  gsap: typeof import("gsap").default,
+  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+) {
+  document.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+    if (el.dataset.animated === "true") return;
+    el.dataset.animated = "true";
+    const raw = el.dataset.count ?? "";
+    const target = parseFloat(raw);
+    if (Number.isNaN(target)) return;
+    const decimals = (raw.split(".")[1] || "").length;
+    const prefix = el.dataset.prefix ?? "";
+    const suffix = el.dataset.suffix ?? "";
+    const state = { v: 0 };
+    gsap.to(state, {
+      v: target,
+      duration: 1.6,
+      ease: "power3.out",
+      scrollTrigger: {
+        trigger: el,
+        start: "top 88%",
+        toggleActions: "play none none none",
+      },
+      onUpdate: () => {
+        el.textContent = `${prefix}${state.v.toFixed(decimals)}${suffix}`;
+      },
+      onComplete: () => {
+        el.textContent = `${prefix}${raw}${suffix}`;
+      },
+    });
+  });
+}
+
+function setupMagnetic(gsap: typeof import("gsap").default) {
+  if (!window.matchMedia("(hover: hover)").matches) return;
+  document.querySelectorAll<HTMLElement>("[data-magnetic]").forEach((el) => {
+    if (el.dataset.animated === "true") return;
+    el.dataset.animated = "true";
+    const strength = parseFloat(el.dataset.magnetic || "0.25");
+    const xTo = gsap.quickTo(el, "x", { duration: 0.35, ease: "power3.out" });
+    const yTo = gsap.quickTo(el, "y", { duration: 0.35, ease: "power3.out" });
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      xTo((e.clientX - (r.left + r.width / 2)) * strength);
+      yTo((e.clientY - (r.top + r.height / 2)) * strength);
+    };
+    const onLeave = () => {
+      xTo(0);
+      yTo(0);
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
+    mouseCleanups.set(el, () => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+    });
+  });
+}
+
+function setupTilt(gsap: typeof import("gsap").default) {
+  if (!window.matchMedia("(hover: hover)").matches) return;
+  document.querySelectorAll<HTMLElement>("[data-tilt]").forEach((el) => {
+    if (el.dataset.animated === "true") return;
+    el.dataset.animated = "true";
+    const max = parseFloat(el.dataset.tilt || "8");
+    const rx = gsap.quickTo(el, "rotationX", { duration: 0.5, ease: "power3.out" });
+    const ry = gsap.quickTo(el, "rotationY", { duration: 0.5, ease: "power3.out" });
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const dx = (e.clientX - (r.left + r.width / 2)) / r.width;
+      const dy = (e.clientY - (r.top + r.height / 2)) / r.height;
+      ry(dx * max);
+      rx(-dy * max);
+    };
+    const onLeave = () => {
+      rx(0);
+      ry(0);
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
+    mouseCleanups.set(el, () => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+    });
+  });
+}
+
+function setupProgress(gsap: typeof import("gsap").default, ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger) {
+  if (IS_TOUCH) return;
+  const el = document.querySelector<HTMLElement>("[data-progress-bar]");
+  if (!el) return;
+  gsap.to(el, {
+    scaleX: 1,
+    ease: "none",
+    scrollTrigger: { start: 0, end: "max", scrub: 0.3 },
+  });
+}
+
+function setupScrollRotate(
+  gsap: typeof import("gsap").default,
+  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+) {
+  if (IS_TOUCH) return;
+  document.querySelectorAll<HTMLElement>("[data-animate='rotate']").forEach((el) => {
+    if (el.dataset.animated === "true") return;
+    el.dataset.animated = "true";
+    const from = parseFloat(el.dataset.from || "0");
+    const by = parseFloat(el.dataset.by || "6");
+    gsap.fromTo(
+      el,
+      { rotation: from },
+      {
+        rotation: from + by,
+        ease: "none",
+        scrollTrigger: {
+          trigger: el.closest("section") || el,
+          start: "top bottom",
+          end: "bottom top",
+          scrub: 1.2,
         },
       },
     );
@@ -279,7 +467,14 @@ export async function initMotion() {
   setupHeroExit(gsap, ScrollTrigger);
   setupReveals(gsap, ScrollTrigger);
   setupStagger(gsap, ScrollTrigger);
+  setupLines(gsap, ScrollTrigger);
+  setupImgReveal(gsap, ScrollTrigger);
+  setupCount(gsap, ScrollTrigger);
+  setupProgress(gsap, ScrollTrigger);
+  setupScrollRotate(gsap, ScrollTrigger);
   setupMouseParallax(gsap);
+  setupMagnetic(gsap);
+  setupTilt(gsap);
 }
 
 export function destroyMotion() {
