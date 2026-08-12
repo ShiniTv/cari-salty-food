@@ -2,8 +2,8 @@
   "ci": {
     "collect": {
       "url": ["http://127.0.0.1:4321/", "http://127.0.0.1:4321/menu"],
-      "startServerCommand": "npm run preview",
-      "startServerReadyPattern": "Local",
+      "startServerCommand": "npm run dev -- --port 4321 --host 127.0.0.1",
+      "startServerReadyPattern": "Local|ready in",
       "numberOfRuns": 1
     },
     "assert": {
