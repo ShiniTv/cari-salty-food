@@ -31,7 +31,7 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 ### P2 — Perf / SEO / Deploy
 
 - [x] **LHCI en CI** — gatea el build con `lighthouserc.json` (a11y ≥0.9, CLS ≤0.05). Corre en el job `verify` tras el build.
-- [ ] **Conectar dominio `carisaltyfood.com`** en Vercel + DNS. Los canónicos/OG ya apuntan ahí (`astro.config.mjs` `site`). Requiere acceso al panel de Vercel/DNS.
+- [ ] **Conectar dominio `carisaltyfood.com`** en Vercel + DNS. Los canónicos/OG ya apuntan ahí (`astro.config.mjs` `site`). **Estado**: el dominio NO está registrado (verificado whois 2026-08-12); disponible a $11.25/año vía registrar o Vercel. Ya está agregado al proyecto Vercel (`vercel domain add`); al comprarlo solo faltan los registros DNS (A @ → `216.198.79.1`/`64.29.17.1`, o nameservers `ns1/ns2.vercel-dns.com`) o `vercel domains verify`. Mientras tanto el sitio corre en `https://cari-five.vercel.app`.
 - [x] **Sitemap dinámico** desde las rutas Astro — `@astrojs/sitemap` genera `sitemap-index.xml` + `sitemap-0.xml` en build, con `filter` que excluye `/gm`, `/admin`, `/pedido/*` y `/design-system`.
 - [x] **Hero en AVIF/WebP** con anchos responsive — variantes `hero-bg.avif` (46KB) / `hero-bg.webp` (60KB) junto al source; `OptImg` emite `<picture>` con `type="image/avif"`/`image/webp` + fallback, aplicable a cualquier asset con variantes por basename.
 
