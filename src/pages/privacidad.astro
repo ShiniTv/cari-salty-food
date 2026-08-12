@@ -1,0 +1,61 @@
+---
+import LegalPage from "../components/ui/LegalPage.astro";
+import { SITE } from "../data/site";
+---
+
+<LegalPage
+  title={`Privacidad — ${SITE.name}`}
+  description={`Cómo ${SITE.name} trata los datos al pedir por WhatsApp o este sitio.`}
+  heading="Privacidad"
+>
+  <section>
+    <h2>Quiénes somos</h2>
+    <p>
+      {SITE.name} opera delivery y pick-up en {SITE.city}, {SITE.state}. Esta nota explica qué datos
+      tocamos cuando pedís por este sitio o por WhatsApp.
+    </p>
+  </section>
+
+  <section>
+    <h2>Qué datos tratamos</h2>
+    <ul>
+      <li>Datos de contacto que vos nos das al pedir (nombre, teléfono, dirección de entrega).</li>
+      <li>Detalle del pedido, método de entrega (delivery / pick-up) y notas que agregues.</li>
+      <li>Comprobantes de pago que subas al portal de pedido, solo para validar el cobro.</li>
+      <li>Datos técnicos mínimos del navegador necesarios para que el sitio funcione (p. ej. carrito local).</li>
+    </ul>
+    <p>
+      No vendemos bases de datos ni usamos redes de publicidad de terceros en este sitio. El canal
+      principal de conversación es WhatsApp ({SITE.whatsappDisplay}).
+    </p>
+  </section>
+
+  <section>
+    <h2>Para qué los usamos</h2>
+    <ul>
+      <li>Preparar, confirmar y entregar tu pedido.</li>
+      <li>Coordinar horarios, zonas de delivery y pagos.</li>
+      <li>Resolver incidencias y mejorar el servicio.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Conservación y terceros</h2>
+    <p>
+      Guardamos la información del pedido el tiempo necesario para operarlo y cumplir obligaciones
+      básicas. WhatsApp, Instagram y el hosting del sitio son proveedores externos con sus propias
+      políticas; al escribirnos por esas apps también aplican las de Meta / el proveedor.
+    </p>
+  </section>
+
+  <section>
+    <h2>Tus opciones</h2>
+    <p>
+      Podés pedirnos corrección o borrado de datos de contacto no indispensables escribiéndonos a
+      <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
+      o
+      <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>.
+      Algunos datos de pedidos recientes pueden conservarse por razones operativas o legales.
+    </p>
+  </section>
+</LegalPage>

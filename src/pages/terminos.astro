@@ -1,0 +1,64 @@
+---
+import LegalPage from "../components/ui/LegalPage.astro";
+import { SITE } from "../data/site";
+---
+
+<LegalPage
+  title={`Términos — ${SITE.name}`}
+  description={`Condiciones de pedido, delivery y pick-up de ${SITE.name}.`}
+  heading="Términos"
+>
+  <section>
+    <h2>Pedidos</h2>
+    <p>
+      Al armar un pedido en este sitio o por WhatsApp aceptás que {SITE.name} prepare y entregue
+      (o deje listo para pick-up) los ítems confirmados. Los precios mostrados están en USD; el total
+      final se confirma al validar el pedido.
+    </p>
+  </section>
+
+  <section>
+    <h2>Disponibilidad</h2>
+    <p>
+      El menú y la disponibilidad pueden cambiar durante el día. Si un ítem se agota, te avisamos por
+      el mismo canal del pedido para sustituirlo o ajustarlo.
+    </p>
+  </section>
+
+  <section>
+    <h2>Delivery y pick-up</h2>
+    <p>
+      {SITE.deliveryNote}. Las zonas, tiempos y costos de envío se confirman al pedir. Pick-up en
+      {SITE.address}, {SITE.city}. Horarios: {SITE.hoursPlaceholder}.
+    </p>
+  </section>
+
+  <section>
+    <h2>Pagos</h2>
+    <p>
+      Los medios de pago se indican al confirmar. Si subís un comprobante al portal del pedido, se
+      usa solo para validar el cobro. Un pedido no se considera cerrado hasta la confirmación de
+      {SITE.name}.
+    </p>
+  </section>
+
+  <section>
+    <h2>Responsabilidad</h2>
+    <p>
+      Hacemos lo posible por entregar a tiempo y en buen estado. Demoras por clima, tráfico o fuerza
+      mayor pueden ocurrir; te mantenemos informado por WhatsApp. Reclamos sobre el pedido: avisanos
+      apenas lo recibas.
+    </p>
+  </section>
+
+  <section>
+    <h2>Contacto</h2>
+    <p>
+      <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
+      ·
+      <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>
+      ·
+      <a href="/contacto">Contacto</a>.
+    </p>
+  </section>
+</LegalPage>

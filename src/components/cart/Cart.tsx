@@ -3,7 +3,7 @@ import { useCart } from "../../lib/cart";
 import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
-import { LOCAL_MEDIA } from "../../lib/img";
+import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 
@@ -151,7 +151,7 @@ export function CartTicket() {
   const direccionErrId = useId();
   const snapshotRef = useRef(lines);
 
-  /** Cross-sell: items fuera del carrito que complementan lo pedido (bebidas/raciones > resto) */
+  /** Cross-sell: complementos fuera del carrito; preferimos ítems con foto para no mostrar placeholders. */
   const suggestions = useMemo(() => {
     const inCart = new Set(lines.map((l) => l.id));
     const present = new Set(lines.map((l) => getItemById(l.id)?.category));
@@ -165,9 +165,13 @@ export function CartTicket() {
       }
       if (i.category === "bebidas") s += 1;
       if (i.destacado) s += 1;
+      if (i.image) s += 6;
       return s;
     };
-    return [...pool].sort((a, b) => rank(b) - rank(a)).slice(0, 3);
+    const ranked = [...pool].sort((a, b) => rank(b) - rank(a) || a.orden - b.orden);
+    const withImg = ranked.filter((i) => Boolean(i.image));
+    const without = ranked.filter((i) => !i.image);
+    return [...withImg, ...without].slice(0, 3);
   }, [lines]);
 
   const dataStarted = Boolean(nombre.trim()) || Boolean(telefono.trim());
@@ -405,7 +409,7 @@ export function CartTicket() {
 
             <span
               key={total}
-              className="cari-pop flex items-center gap-1 rounded-full bg-[var(--color-orange)] px-3.5 py-2 text-[14px] font-bold tabular-nums text-black transition-colors group-hover:bg-[var(--color-orange-soft)]"
+              className="cari-pop flex items-center gap-1 rounded-[var(--radius-md)] bg-[var(--color-orange)] px-3.5 py-2 text-[14px] font-bold tabular-nums text-black transition-colors group-hover:bg-[var(--color-orange-soft)]"
             >
               {formatPrice(total)}
             </span>
@@ -595,7 +599,7 @@ export function CartTicket() {
                     {lines.map((line) => {
                       const key = `${line.id}|${line.notes || ""}`;
                       const rawImg = line.image || getItemById(line.id)?.image;
-                      const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
+                      const img = resolveMediaSrc(rawImg);
                       return (
                         <li key={key} className={`cari-row ${leaving === key ? "cari-row-leave" : ""} flex items-center gap-3 py-3.5 first:pt-1`}>
                           {img ? (
@@ -674,8 +678,8 @@ export function CartTicket() {
                       </h3>
                       <ul className="mt-2.5 grid grid-cols-3 gap-2">
                         {suggestions.map((s) => {
-                          const rawImg = s.image;
-                          const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
+                          const rawImg = s.image || getItemById(s.id)?.image;
+                          const img = resolveMediaSrc(rawImg);
                           return (
                             <li key={s.id} className="group flex flex-col rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] p-2.5 ring-1 ring-[var(--color-border)] transition hover:ring-[var(--color-orange)]/40">
                               {img ? (

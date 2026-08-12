@@ -25,8 +25,8 @@ const avg =
   visible.length > 0
     ? (visible.reduce((acc, r) => acc + starCount(r.estrellas), 0) / visible.length).toFixed(1)
     : "5.0";
-/** Triple the list for seamless marquee (translateX -33.333%). */
-const loop = (list: Resena[]) => [...list, ...list, ...list];
+/** Double the list for seamless marquee (translateX -50%). */
+const loop = (list: Resena[]) => [...list, ...list];
 ---
 
 <section class="py-[var(--space-unit)] overflow-hidden">
@@ -122,10 +122,10 @@ const loop = (list: Resena[]) => [...list, ...list, ...list];
   }
   @keyframes rev-a {
     from { transform: translateX(0); }
-    to { transform: translateX(-33.3333%); }
+    to { transform: translateX(-50%); }
   }
   @keyframes rev-b {
-    from { transform: translateX(-33.3333%); }
+    from { transform: translateX(-50%); }
     to { transform: translateX(0); }
   }
   .cari-marquee:hover .rev-track {

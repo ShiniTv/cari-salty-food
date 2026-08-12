@@ -1,0 +1,58 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Label from "./Label.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  heading: string;
+  updated?: string;
+}
+
+const { title, description, heading, updated = "Agosto 2026" } = Astro.props;
+---
+
+<Layout title={title} description={description} forceTheme="dark">
+  <article class="mx-auto w-[var(--container)] flex-1 pt-[calc(var(--header-h)+2rem)] pb-[var(--space-unit)]">
+    <header class="max-w-2xl" data-animate="fade-up">
+      <Label>Legal</Label>
+      <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white md:text-[clamp(2.5rem,4vw,3.75rem)]">
+        {heading}
+      </h1>
+      <p class="mt-3 text-sm text-[var(--color-muted)]">Última actualización: {updated}</p>
+    </header>
+    <div
+      class="legal-prose mt-10 max-w-2xl space-y-8 text-[15px] leading-relaxed text-white/75"
+      data-animate="fade-up"
+    >
+      <slot />
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .legal-prose :global(h2) {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    color: #fff;
+    margin-bottom: 0.75rem;
+  }
+  .legal-prose :global(p + p) {
+    margin-top: 0.75rem;
+  }
+  .legal-prose :global(ul) {
+    margin-top: 0.75rem;
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .legal-prose :global(li + li) {
+    margin-top: 0.35rem;
+  }
+  .legal-prose :global(a) {
+    color: var(--color-orange);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+</style>

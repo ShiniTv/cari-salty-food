@@ -3,7 +3,6 @@ import Layout from "../layouts/Layout.astro";
 import Button from "../components/ui/Button.astro";
 import InfoBar from "../components/ui/InfoBar.astro";
 import Label from "../components/ui/Label.astro";
-import Icon from "../components/ui/Icon.astro";
 import { SITE } from "../data/site";
 import { getSiteContent } from "../lib/catalog";
 
@@ -65,9 +64,6 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
         <div
           class="relative min-h-[16rem] flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-white/10 bg-[var(--color-tile)] sm:min-h-[20rem] lg:min-h-[28rem]"
         >
-          <span class="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] bg-black/60 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white backdrop-blur-md">
-            <Icon name="pin" size={12} strokeWidth={2} /> {SITE.city}
-          </span>
           <iframe
             title={`Mapa ${SITE.name}`}
             class="h-full min-h-[16rem] w-full grayscale contrast-125 sm:min-h-[20rem] lg:min-h-full"
@@ -77,7 +73,7 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
           ></iframe>
         </div>
         <p class="mt-3 text-center text-[11px] text-[var(--color-muted)]">
-          Calle Muñoz, dos cuadras antes del Cementerio Viejo · San Fernando de Apure
+          {SITE.address} · {SITE.city}
         </p>
       </div>
     </div>

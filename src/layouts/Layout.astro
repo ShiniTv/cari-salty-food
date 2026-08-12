@@ -18,6 +18,8 @@ interface Props {
   noHeader?: boolean;
   noFooter?: boolean;
   forceTheme?: "light" | "dark";
+  /** Preload Pacifico only on pages that show script type above the fold (Home). */
+  preloadPacifico?: boolean;
 }
 
 const {
@@ -29,6 +31,7 @@ const {
   noHeader = false,
   noFooter = false,
   forceTheme,
+  preloadPacifico = false,
 } = Astro.props;
 
 const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
@@ -64,7 +67,7 @@ const htmlTheme = forceTheme ?? undefined;
     {archivoBlackUrl && (
       <link rel="preload" href={archivoBlackUrl} as="font" type="font/woff2" crossorigin />
     )}
-    {pacificoUrl && (
+    {preloadPacifico && pacificoUrl && (
       <link rel="preload" href={pacificoUrl} as="font" type="font/woff2" crossorigin />
     )}
     {dmSans400Url && (

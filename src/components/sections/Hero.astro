@@ -11,16 +11,16 @@ interface Props {
 const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
 ---
 
-<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden pt-[var(--header-h)] pb-10 sm:pb-12">
+<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden pt-[var(--header-h)] pb-8 sm:pb-10">
   <div class="cari-progress" data-progress-bar aria-hidden="true"></div>
 
-  {/* Background layer: foto + aura + grano + fade a negro (hero siempre dark) */}
+  {/* Background: foto full-bleed + fade a --color-bg */}
   <div class="hero-bg absolute inset-0 -z-10 overflow-hidden cari-grain">
     <OptImg
       id="hero-img"
       src={image}
       alt=""
-      class="absolute inset-0 h-full w-full scale-[1.18] object-cover object-center opacity-90"
+      class="absolute inset-0 h-full w-full scale-[1.08] object-cover object-center opacity-[0.88]"
       data-animate="hero-zoom"
       width={1920}
       height={1080}
@@ -29,13 +29,16 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
       fetchpriority="high"
       sizes="100vw"
     />
-    <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-black/40 to-black"></div>
+    <div
+      class="absolute inset-0 bg-gradient-to-b from-[var(--color-bg)]/75 via-[var(--color-bg)]/35 to-[var(--color-bg)]"
+      aria-hidden="true"
+    ></div>
     <div class="cari-aura-hero absolute inset-0" aria-hidden="true"></div>
   </div>
 
-  {/* Contenido central */}
+  {/* Contenido central — brand first */}
   <div
-    class="mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center text-center px-4 pt-6"
+    class="mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center px-4 pt-4 text-center"
     data-animate="hero-exit"
   >
     <p
@@ -45,7 +48,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
       cari
     </p>
     <p
-      class="mt-2.5 text-[11px] font-bold uppercase tracking-[0.35em] text-white/70 md:text-xs"
+      class="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-white/65 md:text-xs"
       data-animate="fade-up"
     >
       bakery &amp; salty
@@ -56,51 +59,50 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
       data-animate="lines"
     >
       <span class="lm"><span class="text-shine">Las burgers</span></span>
-      <span class="lm"><span><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span></span>
+      <span class="lm"
+        ><span
+          ><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span
+        ></span
+      >
     </h1>
 
     <p
-      class="mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/80 md:mt-6 md:max-w-lg md:text-[length:var(--text-lg)]"
+      class="mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/75 md:mt-6 md:max-w-lg md:text-[length:var(--text-lg)]"
       data-animate="fade-up"
     >
       {tagline}. Delivery &amp; pick-up en {SITE.city}.
     </p>
 
-    <div class="mt-6 flex flex-wrap items-center justify-center gap-4 md:mt-9" data-animate="fade-up">
-      <div data-magnetic="0.2">
+    <div class="mt-7 flex flex-wrap items-center justify-center gap-4 md:mt-8" data-animate="fade-up">
+      <div data-magnetic="0.18">
         <Button href="/menu" size="lg">Ver menú</Button>
       </div>
       <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
     </div>
   </div>
 
-  {/* Escenario inferior: chips de confianza + scroll cue */}
-  <div class="mx-auto w-[var(--container-wide)] px-4">
-    <div class="relative flex flex-col items-center gap-8 md:gap-10">
-      {/* Chips de confianza */}
-      <div
-        class="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 md:mt-4"
-        data-animate="fade-up"
-        data-delay="0.12"
-      >
-        <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
+  {/* Pie liviano: una línea de confianza + scroll */}
+  <div class="mx-auto w-[var(--container-wide)] px-4 pb-1">
+    <div class="flex flex-col items-center gap-6" data-animate="fade-up" data-delay="0.1">
+      <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">
+        <span class="inline-flex items-center gap-1.5">
           <span class="h-1.5 w-1.5 rounded-[1px] bg-[var(--color-orange)]" aria-hidden="true"></span>
           Delivery en {SITE.city}
         </span>
-        <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
+        <span class="hidden text-white/25 sm:inline" aria-hidden="true">·</span>
+        <span class="inline-flex items-center gap-1.5">
           <span class="h-1.5 w-1.5 rounded-[1px] bg-[var(--color-orange)]" aria-hidden="true"></span>
           Pedido por WhatsApp
         </span>
-      </div>
+      </p>
 
-      {/* Scroll cue */}
       <a
         href="#categorias"
-        class="hero-scroll group hidden items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/40 transition hover:text-white/80 md:flex"
+        class="hero-scroll group flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/35 transition hover:text-white/70"
         aria-label="Bajar a categorías"
       >
         Scroll
-        <span class="flex h-8 w-5 items-start justify-center rounded-full border border-white/25 p-1 transition group-hover:border-[var(--color-orange)]/60">
+        <span class="flex h-8 w-5 items-start justify-center rounded-full border border-white/20 p-1 transition group-hover:border-[var(--color-orange)]/50">
           <span class="hero-scroll-dot h-1.5 w-1 rounded-full bg-[var(--color-orange)]"></span>
         </span>
       </a>
@@ -110,9 +112,18 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
 
 <style>
   @keyframes cari-scroll-dot {
-    0% { transform: translateY(0); opacity: 1; }
-    70% { transform: translateY(10px); opacity: 0; }
-    100% { transform: translateY(0); opacity: 0; }
+    0% {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    70% {
+      transform: translateY(10px);
+      opacity: 0;
+    }
+    100% {
+      transform: translateY(0);
+      opacity: 0;
+    }
   }
 
   .hero-scroll-dot {

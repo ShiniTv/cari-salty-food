@@ -234,7 +234,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Clásicas",
     description: "Papas fritas con salsa de tomate.",
     price: 2.2,
-    image: "/media/food-6.jpg",
+    image: "/media/food-6.webp",
     orden: 2,
   },
   {
@@ -293,7 +293,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Clásico",
     description: "Pan, salchicha, salsas de la casa.",
     price: 3.2,
-    image: "/media/food-6.jpg",
+    image: "/media/food-6.webp",
     orden: 1,
   },
   {
@@ -361,6 +361,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Refresco 350ml",
     description: "Gaseosa personal.",
     price: 1.5,
+    image: "/media/bebida-refresco.png",
     orden: 1,
   },
   {
@@ -369,6 +370,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Refresco 1lt",
     description: "Gaseosa familiar mediana.",
     price: 2.5,
+    image: "/media/bebida-refresco.png",
     orden: 2,
   },
   {
@@ -377,6 +379,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Refresco 2lt",
     description: "Gaseosa familiar.",
     price: 3.5,
+    image: "/media/bebida-refresco.png",
     orden: 3,
   },
   {
@@ -385,6 +388,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Malta",
     description: "Malta fría.",
     price: 1.8,
+    image: "/media/bebida-malta-te.png",
     orden: 4,
   },
   {
@@ -393,6 +397,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Nestea",
     description: "Té frío Nestea.",
     price: 1.8,
+    image: "/media/bebida-malta-te.png",
     orden: 5,
   },
   {
@@ -401,6 +406,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Cerveza",
     description: "Botella o lata.",
     price: 2.5,
+    image: "/media/bebida-cerveza.png",
     orden: 6,
   },
   {
@@ -409,6 +415,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Caroreña",
     description: "Cerveza Caroreña.",
     price: 2.5,
+    image: "/media/bebida-cerveza.png",
     orden: 7,
   },
 ];

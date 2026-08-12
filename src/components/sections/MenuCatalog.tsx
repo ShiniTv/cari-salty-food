@@ -69,12 +69,16 @@ function MenuRow({ item, catId, surface }: { item: MenuItem; catId: string; surf
           <h3 className={`font-display text-[15px] uppercase leading-[1.05] sm:text-[17px] ${title} ${soldOut ? "line-through decoration-white/40" : ""}`}>
             {item.title}
           </h3>
-          <span className={`inline-flex shrink-0 items-center rounded-[var(--radius-cta)] bg-white px-2.5 py-0.5 text-[11px] font-semibold tabular-nums leading-tight text-black sm:text-xs ${soldOut ? "opacity-70" : ""}`}>
+          <span className={`inline-flex shrink-0 items-center rounded-[var(--radius-md)] bg-white px-2.5 py-0.5 text-[11px] font-semibold tabular-nums leading-tight text-black sm:text-xs ${soldOut ? "opacity-70" : ""}`}>
             {formatPrice(item.price)}
           </span>
-          {item.nuevo && !soldOut && <span className={`font-script text-[13px] leading-none ${meta}`}>new</span>}
+          {item.nuevo && !soldOut && (
+            <span className={`inline-flex items-center rounded-[var(--radius-chip)] bg-[var(--color-orange)]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-orange)] ${meta}`}>
+              Nuevo
+            </span>
+          )}
           {soldOut && (
-            <span className={`inline-flex items-center rounded-[var(--radius-cta)] bg-black/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${meta}`}>
+            <span className={`inline-flex items-center rounded-[var(--radius-chip)] bg-black/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${meta}`}>
               Agotado
             </span>
           )}
@@ -201,8 +205,10 @@ export function MenuCatalog({
 
   return (
     <div>
+      <MenuIndex categories={categories} />
+
       {/* Search */}
-      <div className="relative mx-auto mb-8 w-full max-w-md">
+      <div className="relative mx-auto mb-8 mt-6 w-full max-w-md lg:mt-8">
         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35">
           <CariIcon name="search" size={16} />
         </span>

@@ -4,7 +4,7 @@ import { CariIcon, type CariIconName } from "../ui/CariIcon";
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
 
 export const inputClass =
-  "w-full border border-white/10 bg-black/40 px-4 py-3.5 text-[15px] text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:bg-black/50 focus:outline-none";
+  "w-full border border-white/10 bg-[var(--color-bg)]/40 px-4 py-3.5 text-[15px] text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none";
 export const labelClass = "text-[12px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]";
 
 export function ScriptLogo({ size = "text-3xl" }: { size?: string }) {
@@ -178,7 +178,7 @@ export function PhotoPicker({
     <button
       type="button"
       onClick={() => inputRef.current?.click()}
-      className={`group relative block shrink-0 overflow-hidden border border-white/10 bg-black/40 transition hover:border-[var(--color-orange)]/50 ${className}`}
+      className={`group relative block shrink-0 overflow-hidden border border-white/10 bg-[var(--color-tile)] transition hover:border-[var(--color-orange)]/50 ${className}`}
       aria-label={`Cambiar foto de ${alt}`}
     >
       {image ? (
@@ -188,7 +188,7 @@ export function PhotoPicker({
           <Icon name="image" />
         </span>
       )}
-      <span className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 backdrop-blur-[2px] transition-opacity duration-[var(--duration-fast)] group-hover:opacity-100">
+      <span className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg)]/55 opacity-0 backdrop-blur-[2px] transition-opacity duration-[var(--duration-fast)] group-hover:opacity-100">
         <span className="flex h-9 w-9 items-center justify-center bg-white/15 text-white backdrop-blur-sm">
           <Icon name="camera" className="h-4 w-4" />
         </span>
@@ -255,7 +255,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed border-white/15 bg-white/[0.02] px-6 py-12 text-center">
+    <div className="flex flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed border-white/15 bg-[var(--color-tile)]/40 px-6 py-12 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] bg-white/[0.06] text-[var(--color-orange)]">
         <Icon name={icon} className="h-5 w-5" />
       </span>
@@ -279,13 +279,13 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-[var(--radius-cta)] bg-black/40 p-1">
+    <div role="group" aria-label={label} className="inline-flex rounded-[var(--radius-chip)] bg-[var(--color-bg)]/40 p-1">
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           onClick={() => onChange(o.id)}
-          className={`min-h-8 rounded-[var(--radius-cta)] px-4 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+          className={`min-h-8 rounded-[var(--radius-chip)] px-4 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
             value === o.id ? "bg-[var(--color-orange)] text-black" : "text-white/55 hover:text-white"
           }`}
         >

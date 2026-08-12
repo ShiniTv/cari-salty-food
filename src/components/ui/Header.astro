@@ -1,7 +1,7 @@
 ---
 import Logo from "./Logo.astro";
 import NavMorphIcon from "./NavMorphIcon";
-import CariIconIsland from "./CariIconIsland";
+import StaticIcon from "./StaticIcon.astro";
 import { NAV, SITE } from "../../data/site";
 
 const pathname = Astro.url.pathname;
@@ -44,7 +44,7 @@ const pathname = Astro.url.pathname;
           class="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:inline-flex"
           aria-label="Buscar en el menú"
         >
-          <CariIconIsland client:load name="search" size={17} />
+          <StaticIcon name="search" size={17} />
         </a>
         <button
           id="cari-cart-open"
@@ -52,7 +52,7 @@ const pathname = Astro.url.pathname;
           aria-label="Ver pedido"
           class="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
         >
-          <CariIconIsland client:load name="bag" size={19} />
+          <StaticIcon name="bag" size={19} />
           <span
             id="cari-cart-count"
             class="absolute right-0 top-0 hidden min-w-4 rounded-full bg-[var(--color-orange)] px-1 text-center text-[10px] font-bold leading-4 tabular-nums text-black ring-2 ring-[var(--color-bg)]"
@@ -79,7 +79,7 @@ const pathname = Astro.url.pathname;
 {/* Apple iOS-style full-screen menu */}
 <div
   id="mobile-nav"
-  class="fixed inset-0 z-[60] hidden bg-black/95 md:hidden"
+  class="fixed inset-0 z-[60] hidden bg-[var(--color-bg)]/95 md:hidden"
   role="dialog"
   aria-modal="true"
   aria-label="Navegación"

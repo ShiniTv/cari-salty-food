@@ -1,0 +1,52 @@
+---
+import LegalPage from "../components/ui/LegalPage.astro";
+import { SITE } from "../data/site";
+---
+
+<LegalPage
+  title={`Copyright — ${SITE.name}`}
+  description={`Política de copyright y derechos de ${SITE.name} en ${SITE.city}.`}
+  heading="Copyright"
+>
+  <section>
+    <h2>Titularidad</h2>
+    <p>
+      El nombre comercial <strong class="text-white">{SITE.name}</strong>, la marca “cari”, el eslogan
+      “{SITE.slogan}”, el menú, las descripciones de productos, las fotografías y el diseño de este sitio
+      son de uso exclusivo de {SITE.name}, con operación en {SITE.city}, {SITE.state}, {SITE.country}.
+    </p>
+  </section>
+
+  <section>
+    <h2>Qué protege esta política</h2>
+    <ul>
+      <li>Marca, logotipo tipográfico y elementos visuales del sitio.</li>
+      <li>Fotografías de productos, locales y material promocional publicados aquí o en {SITE.instagramHandle}.</li>
+      <li>Textos del menú, precios mostrados y contenidos editoriales.</li>
+      <li>Código, layout y experiencia de usuario de este sitio web.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Uso no autorizado</h2>
+    <p>
+      Queda prohibida la reproducción, copia, distribución, modificación o uso comercial de estos
+      contenidos sin autorización previa y por escrito de {SITE.name}. El uso de capturas con fines
+      personales (por ejemplo, compartir un pedido) está permitido si no se altera la marca ni se
+      sugiere afiliación falsa.
+    </p>
+  </section>
+
+  <section>
+    <h2>Contacto</h2>
+    <p>
+      Para solicitudes de uso o denuncias de infracción:
+      <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
+      ·
+      <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>.
+    </p>
+    <p>
+      Ubicación: {SITE.address}, {SITE.city}, {SITE.state}.
+    </p>
+  </section>
+</LegalPage>

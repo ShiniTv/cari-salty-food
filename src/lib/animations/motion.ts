@@ -118,9 +118,9 @@ function setupHeroZoom(
     const trigger = el.closest("section") || el.parentElement || el;
     gsap.fromTo(
       el,
-      { scale: 1.18 },
+      { scale: 1.08 },
       {
-        scale: 1.05,
+        scale: 1.02,
         ease: "none",
         scrollTrigger: {
           trigger,
@@ -409,16 +409,23 @@ function setupMouseParallax(gsap: typeof import("gsap").default) {
     });
 }
 
+function resetAnimatedFlags() {
+  document.querySelectorAll<HTMLElement>("[data-animate]").forEach((el) => {
+    delete el.dataset.animated;
+  });
+}
+
 export async function initMotion() {
   if (typeof window === "undefined") return;
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  // On view-transition navigation the DOM is replaced; reset prior triggers/listeners.
   const path = window.location.pathname;
+
+  // View Transitions replace DOM; kill prior triggers and allow re-bind.
   if (lastPath !== "" && lastPath !== path) {
     scrollTriggerRef?.getAll().forEach((t) => t.kill());
     cleanupMouse();
+    resetAnimatedFlags();
   }
   lastPath = path;
 
@@ -427,7 +434,7 @@ export async function initMotion() {
     return;
   }
 
-  // Skip entirely on pages with no animated elements, keeping gsap out of the bundle.
+  // Keep GSAP out of the critical path when the page has nothing to animate.
   if (!document.querySelector("[data-animate]")) return;
 
   const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
@@ -442,7 +449,7 @@ export async function initMotion() {
       const { default: Lenis } = await import("lenis");
       lenisInstance?.destroy();
       const lenis = new Lenis({
-        duration: 1.1,
+        duration: 1.05,
         easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         smoothWheel: true,
       });
@@ -475,6 +482,8 @@ export async function initMotion() {
   setupMouseParallax(gsap);
   setupMagnetic(gsap);
   setupTilt(gsap);
+
+  ScrollTrigger.refresh();
 }
 
 export function destroyMotion() {
