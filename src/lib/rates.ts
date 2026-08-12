@@ -1,5 +1,6 @@
 import { createServiceClient } from "./supabase/client";
 import { toVes } from "./money";
+import https from "node:https";
 
 export { formatVes, toVes } from "./money";
 
@@ -74,13 +75,53 @@ export function parseBcvRate(html: string): BcvRate | null {
   return { tasa, fecha };
 }
 
-export async function fetchBcvUsdRate(): Promise<BcvRate | null> {
-  const res = await fetch(BCV_URL, {
-    headers: { "User-Agent": BCV_UA, Accept: "text/html" },
-    signal: AbortSignal.timeout(20_000),
+/**
+ * BCV publica su sitio con un certificado TLS de cadena incompleta; Node lo
+ * rechaza con `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. Intentamos primero un fetch
+ * estándar (verificación estricta) y solo para este origen público de
+ * confianza reintentamos con verificación relajada vía `node:https`.
+ */
+function getBcvWithRelaxedTls(url: string, timeoutMs: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const req = https.get(
+      url,
+      {
+        headers: { "User-Agent": BCV_UA, Accept: "text/html" },
+        rejectUnauthorized: false,
+      },
+      (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          resolve(null);
+          return;
+        }
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => resolve(body));
+      },
+    );
+    req.on("error", () => resolve(null));
+    req.setTimeout(timeoutMs, () => req.destroy());
   });
-  if (!res.ok) return null;
-  const html = await res.text();
+}
+
+async function fetchBcvHtml(): Promise<string | null> {
+  try {
+    const res = await fetch(BCV_URL, {
+      headers: { "User-Agent": BCV_UA, Accept: "text/html" },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch {
+    return getBcvWithRelaxedTls(BCV_URL, 20_000);
+  }
+}
+
+export async function fetchBcvUsdRate(): Promise<BcvRate | null> {
+  const html = await fetchBcvHtml();
+  if (!html) return null;
   return parseBcvRate(html);
 }
 
