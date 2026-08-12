@@ -194,6 +194,27 @@ export type Database = {
         };
         Update: Partial<Database["public"]["Tables"]["promotions"]["Insert"]>;
       };
+      resenas: {
+        Row: {
+          id: string;
+          autor: string;
+          texto: string;
+          estrellas: number;
+          destacado: boolean;
+          activo: boolean;
+          creado_por: string | null;
+          created_at: string;
+        };
+        Insert: {
+          autor: string;
+          texto: string;
+          estrellas?: number;
+          destacado?: boolean;
+          activo?: boolean;
+          creado_por?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["resenas"]["Insert"]>;
+      };
     };
   };
 };

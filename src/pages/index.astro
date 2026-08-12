@@ -5,15 +5,23 @@ import MarqueeBanner from "../components/sections/MarqueeBanner.astro";
 import Categories from "../components/sections/Categories.astro";
 import Featured from "../components/sections/Featured.astro";
 import SocialProof from "../components/sections/SocialProof.astro";
+import Reviews from "../components/sections/Reviews.astro";
 import PromoBanner from "../components/sections/PromoBanner.astro";
 import CTA from "../components/sections/CTA.astro";
 import { SITE } from "../data/site";
-import { getActivePromotions, getCatalog, getFeaturedFromItems, getSiteContent } from "../lib/catalog";
+import {
+  getActivePromotions,
+  getCatalog,
+  getFeaturedFromItems,
+  getReseñas,
+  getSiteContent,
+} from "../lib/catalog";
 
-const [{ items }, content, promotions] = await Promise.all([
+const [{ items }, content, promotions, resenas] = await Promise.all([
   getCatalog(),
   getSiteContent(),
   getActivePromotions(),
+  getReseñas(),
 ]);
 
 const featured = getFeaturedFromItems(items, 3);
@@ -46,6 +54,9 @@ const galleryImages = [
 
   {/* Productos Destacados en Zig-Zag */}
   <Featured items={featured} />
+
+  {/* Reseñas reales (panel GM) */}
+  <Reviews items={resenas} />
 
   {/* Galería & Prueba Social estilo Instagram */}
   <SocialProof slogan={slogan} gallery={galleryImages} />

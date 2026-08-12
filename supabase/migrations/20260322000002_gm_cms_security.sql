@@ -30,10 +30,12 @@ $$;
 revoke all on function public.is_gm() from public;
 grant execute on function public.is_gm() to authenticated, anon;
 
+drop policy if exists "profiles_self_read" on public.profiles;
 create policy "profiles_self_read" on public.profiles
   for select to authenticated
   using (user_id = auth.uid() or public.is_gm());
 
+drop policy if exists "profiles_gm_write" on public.profiles;
 create policy "profiles_gm_write" on public.profiles
   for all to authenticated
   using (public.is_gm())
@@ -49,18 +51,23 @@ drop policy if exists "pedidos_admin_all" on public.pedidos;
 drop policy if exists "pedidos_anon_insert" on public.pedidos;
 
 -- GM-only writes
+drop policy if exists "categorias_gm_write" on public.categorias;
 create policy "categorias_gm_write" on public.categorias
   for all to authenticated using (public.is_gm()) with check (public.is_gm());
 
+drop policy if exists "items_gm_write" on public.items;
 create policy "items_gm_write" on public.items
   for all to authenticated using (public.is_gm()) with check (public.is_gm());
 
+drop policy if exists "site_content_gm_write" on public.site_content;
 create policy "site_content_gm_write" on public.site_content
   for all to authenticated using (public.is_gm()) with check (public.is_gm());
 
+drop policy if exists "pedidos_gm_read" on public.pedidos;
 create policy "pedidos_gm_read" on public.pedidos
   for select to authenticated using (public.is_gm());
 
+drop policy if exists "pedidos_gm_update" on public.pedidos;
 create policy "pedidos_gm_update" on public.pedidos
   for update to authenticated using (public.is_gm()) with check (public.is_gm());
 
@@ -92,7 +99,9 @@ create table if not exists public.media_assets (
 
 alter table public.media_assets enable row level security;
 
+drop policy if exists "media_public_read" on public.media_assets;
 create policy "media_public_read" on public.media_assets for select using (true);
+drop policy if exists "media_gm_write" on public.media_assets;
 create policy "media_gm_write" on public.media_assets
   for all to authenticated using (public.is_gm()) with check (public.is_gm());
 
@@ -127,6 +136,7 @@ create table if not exists public.promotions (
 
 alter table public.promotions enable row level security;
 
+drop policy if exists "promotions_public_read" on public.promotions;
 create policy "promotions_public_read" on public.promotions
   for select using (
     activo = true
@@ -134,9 +144,11 @@ create policy "promotions_public_read" on public.promotions
     and (ends_at is null or ends_at >= now())
   );
 
+drop policy if exists "promotions_gm_read_all" on public.promotions;
 create policy "promotions_gm_read_all" on public.promotions
   for select to authenticated using (public.is_gm());
 
+drop policy if exists "promotions_gm_write" on public.promotions;
 create policy "promotions_gm_write" on public.promotions
   for all to authenticated using (public.is_gm()) with check (public.is_gm());
 

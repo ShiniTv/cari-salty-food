@@ -16,6 +16,7 @@ create table if not exists public.exchange_rates (
 alter table public.exchange_rates enable row level security;
 
 -- Public read (site shows Bs totals without auth)
+drop policy if exists "exchange_rates_public_read" on public.exchange_rates;
 create policy "exchange_rates_public_read" on public.exchange_rates
   for select using (true);
 

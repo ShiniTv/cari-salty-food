@@ -23,7 +23,7 @@ import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
 
-type Tab = "menu" | "promos" | "media" | "contenido";
+type Tab = "menu" | "promos" | "media" | "contenido" | "reseñas";
 
 type MediaRow = {
   id: string;
@@ -52,12 +52,23 @@ type ContentRow = {
   value_text: string | null;
 };
 
+type ResenaRow = {
+  id: string;
+  autor: string;
+  texto: string;
+  estrellas: number;
+  destacado: boolean;
+  activo: boolean;
+  created_at: string;
+};
+
 function toLocalItems(rows: {
   id: string;
   categoria: string;
   titulo: string;
   descripcion: string | null;
   imagen_url: string | null;
+  media_id?: string | null;
   precio: number;
   disponible: boolean;
   orden: number;
@@ -71,6 +82,7 @@ function toLocalItems(rows: {
     description: r.descripcion || "",
     price: Number(r.precio),
     image: r.imagen_url || undefined,
+    mediaId: r.media_id || undefined,
     disponible: r.disponible,
     orden: r.orden,
     destacado: r.destacado,
@@ -86,6 +98,7 @@ const TAB_ITEMS: { id: Tab; label: string; short: string }[] = [
   { id: "menu", label: "Menú", short: "M" },
   { id: "promos", label: "Promos", short: "P" },
   { id: "media", label: "Imágenes", short: "I" },
+  { id: "reseñas", label: "Reseñas", short: "R" },
   { id: "contenido", label: "Contenido", short: "C" },
 ];
 
@@ -183,6 +196,7 @@ export function GmApp() {
   const [items, setItems] = useState<MenuItem[]>(MENU_ITEMS);
   const [media, setMedia] = useState<MediaRow[]>([]);
   const [promos, setPromos] = useState<PromoRow[]>([]);
+  const [resenas, setResenas] = useState<ResenaRow[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>(CATEGORIES);
   const [pendingCatPhotos, setPendingCatPhotos] = useState<
     Record<string, { file: File; previewUrl: string } | null>
@@ -220,12 +234,20 @@ export function GmApp() {
     starts_at: "",
     ends_at: "",
   });
+  const [newResena, setNewResena] = useState({
+    autor: "",
+    texto: "",
+    estrellas: 5,
+    destacado: false,
+    activo: true,
+  });
 
   // UX state
   const [search, setSearch] = useState("");
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [editItem, setEditItem] = useState<EditableItem | null>(null);
   const [editPromo, setEditPromo] = useState<PromoRow | null>(null);
+  const [editResena, setEditResena] = useState<ResenaRow | null>(null);
   const [zoomMedia, setZoomMedia] = useState<MediaRow | null>(null);
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -233,6 +255,7 @@ export function GmApp() {
   const [previewMode, setPreviewMode] = useState<"mobile" | "desktop">("desktop");
   const [itemErrors, setItemErrors] = useState<{ titulo?: string; precio?: string }>({});
   const [promoErrors, setPromoErrors] = useState<{ titulo?: string }>({});
+  const [resenaErrors, setResenaErrors] = useState<{ autor?: string; texto?: string }>({});
   const newTitleRef = useRef<HTMLInputElement>(null);
   const { toasts, dismiss, success, error } = useToasts();
 
@@ -262,12 +285,18 @@ export function GmApp() {
         { data: remoteMedia },
         { data: remotePromos },
         { data: remoteCats },
+        { data: remoteResenas },
       ] = await Promise.all([
         supabase.from("items").select("*").order("orden"),
         supabase.from("site_content").select("section_key, field_key, value_text"),
         supabase.from("media_assets").select("*").order("created_at", { ascending: false }).limit(100),
         supabase.from("promotions").select("*").order("orden"),
         supabase.from("categorias").select("id, nombre, orden").order("orden"),
+        supabase
+          .from("resenas")
+          .select("*")
+          .order("destacado", { ascending: false })
+          .order("created_at", { ascending: false }),
       ]);
 
       if (remoteItems?.length) setItems(toLocalItems(remoteItems));
@@ -293,6 +322,7 @@ export function GmApp() {
       }
       if (remoteMedia) setMedia(remoteMedia as MediaRow[]);
       if (remotePromos) setPromos(remotePromos as PromoRow[]);
+      if (remoteResenas) setResenas(remoteResenas as ResenaRow[]);
       if (remoteCats?.length) {
         setCategories(remoteCats.map((c) => ({ id: c.id as MenuCategory["id"], nombre: c.nombre, orden: c.orden })));
       }
@@ -343,6 +373,7 @@ export function GmApp() {
       if (k === "m") setTab("menu");
       else if (k === "p") setTab("promos");
       else if (k === "i") setTab("media");
+      else if (k === "r") setTab("reseñas");
       else if (k === "c") setTab("contenido");
       else if (k === "n") {
         setTab("menu");
@@ -409,6 +440,7 @@ export function GmApp() {
         destacado: !!next.destacado,
         nuevo: !!next.nuevo,
         imagen_url: next.image || null,
+        media_id: next.mediaId || null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", item.id);
@@ -484,6 +516,7 @@ export function GmApp() {
       descripcion: item.description,
       precio: item.price,
       imagen_url: item.image || null,
+      media_id: item.mediaId || null,
       orden: item.orden,
       disponible: item.disponible !== false,
       destacado: !!item.destacado,
@@ -529,6 +562,7 @@ export function GmApp() {
       descripcion: item.description,
       precio: item.price,
       imagen_url: item.image || null,
+      media_id: item.mediaId || null,
       orden: items.filter((i) => i.category === item.category).length + 1,
       disponible: item.disponible !== false,
       destacado: false,
@@ -660,20 +694,24 @@ export function GmApp() {
       return;
     }
     const { data: pub } = supabase.storage.from("menu-media").getPublicUrl(path);
-    const { error: assetErr } = await supabase.from("media_assets").insert({
-      path,
-      public_url: pub.publicUrl,
-      kind: "image",
-      alt: file.name,
-      bytes: file.size,
-      created_by: user.id,
-    });
-    if (assetErr) {
+    const { data: asset, error: assetErr } = await supabase
+      .from("media_assets")
+      .insert({
+        path,
+        public_url: pub.publicUrl,
+        kind: "image",
+        alt: file.name,
+        bytes: file.size,
+        created_by: user.id,
+      })
+      .select("id")
+      .single();
+    if (assetErr || !asset) {
       markSaving(item.id, false);
-      error(assetErr.message);
+      error(assetErr?.message || "No se pudo registrar el archivo");
       return;
     }
-    await saveItemPatch(item, { image: pub.publicUrl });
+    await saveItemPatch(item, { image: pub.publicUrl, mediaId: asset.id });
     markSaving(item.id, false);
     success(`Foto actualizada: ${item.title}`);
     await loadAll();
@@ -952,6 +990,114 @@ export function GmApp() {
         success(`«${p.titulo}» eliminada`, {
           label: "Deshacer",
           onAction: () => void restorePromo(p),
+        });
+        await loadAll();
+      },
+    });
+  }
+
+  /* ---- Reseñas ---- */
+  async function createResena(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    const errs: typeof resenaErrors = {};
+    if (!newResena.autor.trim()) errs.autor = "Ingresá el nombre o handle";
+    if (!newResena.texto.trim()) errs.texto = "Ingresá el texto de la reseña";
+    setResenaErrors(errs);
+    if (Object.keys(errs).length) return;
+    const { error: err } = await supabase.from("resenas").insert({
+      autor: newResena.autor.trim(),
+      texto: newResena.texto.trim(),
+      estrellas: Math.min(5, Math.max(1, newResena.estrellas)),
+      destacado: newResena.destacado,
+      activo: newResena.activo,
+    });
+    if (err) {
+      error(`No se creó la reseña: ${err.message}`);
+      return;
+    }
+    success("Reseña creada");
+    setNewResena({ autor: "", texto: "", estrellas: 5, destacado: false, activo: true });
+    await loadAll();
+  }
+
+  async function saveResenaEdit(r: ResenaRow, draft: { autor: string; texto: string; estrellas: number; destacado: boolean; activo: boolean }) {
+    if (!supabase) return;
+    const { error: err } = await supabase
+      .from("resenas")
+      .update({
+        autor: draft.autor.trim(),
+        texto: draft.texto.trim(),
+        estrellas: Math.min(5, Math.max(1, draft.estrellas)),
+        destacado: draft.destacado,
+        activo: draft.activo,
+      })
+      .eq("id", r.id);
+    if (err) {
+      error(`No se guardó la reseña: ${err.message}`);
+      return;
+    }
+    setEditResena(null);
+    success("Reseña actualizada");
+    await loadAll();
+  }
+
+  async function toggleResenaActivo(r: ResenaRow) {
+    if (!supabase) return;
+    const { error: err } = await supabase.from("resenas").update({ activo: !r.activo }).eq("id", r.id);
+    if (err) {
+      error(err.message);
+      return;
+    }
+    success(r.activo ? "Reseña oculta" : "Reseña visible");
+    await loadAll();
+  }
+
+  async function toggleResenaDestacado(r: ResenaRow) {
+    if (!supabase) return;
+    const { error: err } = await supabase.from("resenas").update({ destacado: !r.destacado }).eq("id", r.id);
+    if (err) {
+      error(err.message);
+      return;
+    }
+    success(r.destacado ? "Quitada de destacadas" : "Marcada como destacada");
+    await loadAll();
+  }
+
+  async function restoreResena(r: ResenaRow) {
+    if (!supabase) return;
+    const { error: err } = await supabase.from("resenas").insert({
+      id: r.id,
+      autor: r.autor,
+      texto: r.texto,
+      estrellas: r.estrellas,
+      destacado: r.destacado,
+      activo: r.activo,
+    });
+    if (err) {
+      error(`No se pudo deshacer: ${err.message}`);
+      return;
+    }
+    success("Reseña restaurada");
+    await loadAll();
+  }
+
+  function askDeleteResena(r: ResenaRow) {
+    setConfirmReq({
+      title: "Eliminar reseña",
+      message: `¿Eliminar la reseña de ${r.autor}? Podrás deshacerlo durante unos segundos.`,
+      confirmLabel: "Eliminar",
+      danger: true,
+      onConfirm: async () => {
+        if (!supabase) return;
+        const { error: err } = await supabase.from("resenas").delete().eq("id", r.id);
+        if (err) {
+          error(`No se pudo eliminar: ${err.message}`);
+          return;
+        }
+        success(`Reseña de ${r.autor} eliminada`, {
+          label: "Deshacer",
+          onAction: () => void restoreResena(r),
         });
         await loadAll();
       },
@@ -1725,6 +1871,154 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
             </div>
           )}
 
+          {/* RESEÑAS */}
+          {tab === "reseñas" && (
+            <div className="space-y-8">
+              <Card id="nueva-resena" className="p-5 sm:p-6 scroll-mt-[72px]">
+                <div className="mb-5 border-b border-white/10 pb-4">
+                  <h2 className="font-display text-lg uppercase tracking-tight text-[var(--color-orange)]">Nueva reseña</h2>
+                  <p className="mt-1 text-xs text-white/40">Se muestra en la home en la sección «Calificación»</p>
+                </div>
+                <form onSubmit={createResena} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <input
+                        required
+                        aria-invalid={!!resenaErrors.autor}
+                        placeholder="Autor (nombre o @handle)"
+                        value={newResena.autor}
+                        onChange={(e) => {
+                          setNewResena({ ...newResena, autor: e.target.value });
+                          if (resenaErrors.autor) setResenaErrors({});
+                        }}
+                        className={inputClass}
+                      />
+                      {resenaErrors.autor && <p className="mt-1 text-xs text-red-300">{resenaErrors.autor}</p>}
+                    </div>
+                    <label className="block">
+                      <span className={labelClass}>Estrellas</span>
+                      <select
+                        value={newResena.estrellas}
+                        onChange={(e) => setNewResena({ ...newResena, estrellas: Number(e.target.value) })}
+                        className={`${inputClass} mt-1.5`}
+                      >
+                        {[5, 4, 3, 2, 1].map((n) => (
+                          <option key={n} value={n}>
+                            {"★".repeat(n)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div>
+                    <textarea
+                      required
+                      aria-invalid={!!resenaErrors.texto}
+                      placeholder="Texto de la reseña"
+                      value={newResena.texto}
+                      onChange={(e) => {
+                        setNewResena({ ...newResena, texto: e.target.value });
+                        if (resenaErrors.texto) setResenaErrors({});
+                      }}
+                      className={inputClass}
+                      rows={3}
+                    />
+                    {resenaErrors.texto && <p className="mt-1 text-xs text-red-300">{resenaErrors.texto}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-5">
+                    <label className="flex items-center gap-2.5 text-sm text-white/70">
+                      <Toggle
+                        checked={newResena.destacado}
+                        label="Destacada"
+                        onChange={() => setNewResena({ ...newResena, destacado: !newResena.destacado })}
+                      />
+                      Destacada
+                    </label>
+                    <label className="flex items-center gap-2.5 text-sm text-white/70">
+                      <Toggle
+                        checked={newResena.activo}
+                        label="Visible"
+                        onChange={() => setNewResena({ ...newResena, activo: !newResena.activo })}
+                      />
+                      Visible
+                    </label>
+                    <button
+                      type="submit"
+                      aria-label="Crear reseña"
+                      title="Crear reseña"
+                      className="ml-auto inline-flex h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    >
+                      <Icon name="plus" className="h-4 w-4" />
+                      Crear
+                    </button>
+                  </div>
+                </form>
+              </Card>
+
+              {resenas.length === 0 ? (
+                <EmptyState
+                  icon="star"
+                  title="Sin reseñas todavía"
+                  description="Creá tu primera reseña para sumar prueba social en la home."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById("nueva-resena")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                      className="inline-flex h-10 items-center gap-2 bg-[var(--color-orange)] px-4 text-sm font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+                    >
+                      <Icon name="plus" className="h-4 w-4" />
+                      Crear reseña
+                    </button>
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {resenas.map((r) => (
+                    <Card key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+                      <div className="min-w-0 max-w-2xl">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm tracking-wider text-[var(--color-orange)]" aria-label={`${r.estrellas} de 5 estrellas`}>
+                            {"★".repeat(Math.min(5, Math.max(1, r.estrellas)))}
+                          </span>
+                          <p className="font-semibold text-white">{r.autor}</p>
+                          {r.destacado && <Badge tone="orange">Destacada</Badge>}
+                          {!r.activo && <Badge tone="neutral">Oculta</Badge>}
+                        </div>
+                        <p className="mt-1 text-sm leading-relaxed text-white/55">{r.texto}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label className="flex items-center gap-2">
+                          <Toggle
+                            checked={r.destacado}
+                            label={`Destacada: ${r.autor}`}
+                            onChange={() => toggleResenaDestacado(r)}
+                          />
+                          <span className="text-[11px] uppercase tracking-wider text-white/45">Destacada</span>
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <Toggle
+                            checked={r.activo}
+                            label={`Visible: ${r.autor}`}
+                            onChange={() => toggleResenaActivo(r)}
+                          />
+                          <span className="text-[11px] uppercase tracking-wider text-white/45">
+                            {r.activo ? "Visible" : "Oculta"}
+                          </span>
+                        </label>
+                        <IconButton label="Editar reseña" onClick={() => setEditResena(r)}>
+                          <Icon name="edit" className="h-4 w-4" />
+                        </IconButton>
+                        <IconButton label="Eliminar reseña" variant="danger" onClick={() => askDeleteResena(r)}>
+                          <Icon name="trash" />
+                        </IconButton>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* CONTENIDO */}
           {tab === "contenido" && (
             <div className="space-y-8">
@@ -1913,6 +2207,10 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
         <PromoEditModal promo={editPromo} onClose={() => setEditPromo(null)} onSave={savePromoEdit} />
       )}
 
+      {editResena && (
+        <ReviewEditModal resena={editResena} onClose={() => setEditResena(null)} onSave={saveResenaEdit} />
+      )}
+
       {zoomMedia && (
         <div
           className="fixed inset-0 z-[65] flex items-center justify-center bg-black/90 p-6"
@@ -2016,6 +2314,103 @@ function PromoEditModal({
             <label className="block">
               <span className={labelClass}>Hasta</span>
               <input type="datetime-local" className={`${inputClass} mt-1.5`} value={draft.ends_at} onChange={(e) => set("ends_at", e.target.value)} />
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className="inline-flex h-11 items-center justify-center border border-white/15 bg-white/[0.04] px-4 text-sm font-medium text-white/80 transition hover:bg-white/10">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex h-11 min-w-[8rem] items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
+            >
+              {busy && <Spinner />}
+              Guardar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Review edit modal                                                   */
+/* ------------------------------------------------------------------ */
+
+function ReviewEditModal({
+  resena,
+  onClose,
+  onSave,
+}: {
+  resena: ResenaRow;
+  onClose: () => void;
+  onSave: (r: ResenaRow, draft: { autor: string; texto: string; estrellas: number; destacado: boolean; activo: boolean }) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState({
+    autor: resena.autor,
+    texto: resena.texto,
+    estrellas: resena.estrellas,
+    destacado: resena.destacado,
+    activo: resena.activo,
+  });
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Editar reseña de ${resena.autor}`}>
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[#0c0c0c] p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="font-display text-lg uppercase tracking-tight text-white">Editar reseña</h3>
+            <p className="mt-1 text-xs text-white/40">{resena.id}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Cerrar edición" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
+            <Icon name="x" className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form
+          className="mt-5 space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              await onSave(resena, draft);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label className="block">
+            <span className={labelClass}>Autor</span>
+            <input required className={`${inputClass} mt-1.5`} value={draft.autor} onChange={(e) => set("autor", e.target.value)} />
+          </label>
+          <label className="block">
+            <span className={labelClass}>Texto</span>
+            <textarea required rows={4} className={`${inputClass} mt-1.5`} value={draft.texto} onChange={(e) => set("texto", e.target.value)} />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block">
+              <span className={labelClass}>Estrellas</span>
+              <select className={`${inputClass} mt-1.5`} value={draft.estrellas} onChange={(e) => set("estrellas", Number(e.target.value))}>
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {"★".repeat(n)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-3 border border-white/10 bg-black/30 px-3.5 py-3">
+              <span className="text-sm text-white/70">Destacada</span>
+              <Toggle checked={draft.destacado} label="Destacada" onChange={() => set("destacado", !draft.destacado)} />
+            </label>
+            <label className="flex items-center justify-between gap-3 border border-white/10 bg-black/30 px-3.5 py-3">
+              <span className="text-sm text-white/70">Visible</span>
+              <Toggle checked={draft.activo} label="Visible" onChange={() => set("activo", !draft.activo)} />
             </label>
           </div>
 

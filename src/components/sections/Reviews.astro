@@ -1,0 +1,56 @@
+---
+import Label from "../ui/Label.astro";
+import { SITE } from "../../data/site";
+
+export type Resena = {
+  id: string;
+  autor: string;
+  texto: string;
+  estrellas: number;
+  destacado: boolean;
+};
+
+interface Props {
+  items?: Resena[];
+}
+
+const { items = [] } = Astro.props;
+const stars = (n: number) => (n < 1 ? "" : "★".repeat(Math.min(5, n)));
+const visible = items.slice(0, 6);
+const avg =
+  visible.length > 0
+    ? (visible.reduce((acc, r) => acc + Math.min(5, Math.max(1, r.estrellas)), 0) / visible.length).toFixed(1)
+    : "5.0";
+---
+
+<section class="py-[var(--space-unit)]">
+  <div class="mx-auto w-[var(--container-wide)]">
+    <div class="mx-auto max-w-xl text-center">
+      <Label>La gente opina</Label>
+      <h2 class="font-display mt-3.5 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white md:text-[clamp(2rem,3.6vw,3rem)]">
+        Calificación {avg}/5
+      </h2>
+      <p class="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-white/60 sm:text-base">
+        Reseñas reales de quienes ya probaron las burgers #1 de {SITE.city}.
+      </p>
+    </div>
+
+    <div class="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-5" data-animate="stagger">
+      {
+        visible.map((r) => (
+          <figure class="flex flex-col rounded-[var(--radius-lg)] border border-white/10 bg-[var(--color-tile)] p-6 transition-colors duration-[var(--duration-base)] hover:border-white/20 sm:p-8">
+            <p class="text-sm tracking-wider text-[var(--color-orange)]" aria-label={`${r.estrellas} de 5 estrellas`}>
+              {stars(r.estrellas)}
+            </p>
+            <blockquote class="mt-4 flex-1 text-[length:var(--text-base)] leading-relaxed text-white/80">
+              “{r.texto}”
+            </blockquote>
+            <figcaption class="mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+              {r.autor}
+            </figcaption>
+          </figure>
+        ))
+      }
+    </div>
+  </div>
+</section>

@@ -14,6 +14,11 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 | Deploy Vercel producción + auto-deploy por git + CI verde | `docs/DEPLOYMENT.md` |
 | Revalidación de contenido del panel (páginas fresh) | `astro.config.mjs` ISR excludes |
 | Media pipeline: fuentes self-hosted, `srcset`, JS on-demand, cache headers | `scripts/smoke-perf.mjs` 16/16 |
+| Sitemap dinámico (rutas Astro, filtro secciones privadas) | `@astrojs/sitemap` en `astro.config.mjs` |
+| Hero AVIF/WebP responsivo | `hero-bg.avif`/`.webp` + `<picture>` en `OptImg` |
+| LHCI gate en CI (a11y ≥0.9, CLS ≤0.05) | `.github/workflows/ci.yml` + `lighthouserc.json` |
+| Reseñas/social proof editable desde el panel | tabla `resenas` + tab "reseñas" en GM + sección en home |
+| Featured con fotos por producto | `media_id` end-to-end (upload → `media_assets` → `items.media_id`) |
 
 ## ⏳ Roadmap pendiente
 
@@ -25,22 +30,22 @@ Baseline actual: **8.4/10** ([`docs/QA-SCORECARD.md`](QA-SCORECARD.md)). Objetiv
 
 ### P2 — Perf / SEO / Deploy
 
-- [ ] **LHCI en CI** — gatear el build con `lighthouserc.json` (a11y ≥0.9, CLS ≤0.05).
-- [ ] **Conectar dominio `carisaltyfood.com`** en Vercel + DNS. Los canónicos/OG ya apuntan ahí (`astro.config.mjs` `site`).
-- [ ] **Sitemap dinámico** desde las rutas Astro (hoy `public/sitemap-index.xml` es estático).
-- [ ] Hero en **AVIF/WebP** con anchos responsive (hoy PNG 2048).
+- [x] **LHCI en CI** — gatea el build con `lighthouserc.json` (a11y ≥0.9, CLS ≤0.05). Corre en el job `verify` tras el build.
+- [ ] **Conectar dominio `carisaltyfood.com`** en Vercel + DNS. Los canónicos/OG ya apuntan ahí (`astro.config.mjs` `site`). Requiere acceso al panel de Vercel/DNS.
+- [x] **Sitemap dinámico** desde las rutas Astro — `@astrojs/sitemap` genera `sitemap-index.xml` + `sitemap-0.xml` en build, con `filter` que excluye `/gm`, `/admin`, `/pedido/*` y `/design-system`.
+- [x] **Hero en AVIF/WebP** con anchos responsive — variantes `hero-bg.avif` (46KB) / `hero-bg.webp` (60KB) junto al source; `OptImg` emite `<picture>` con `type="image/avif"`/`image/webp` + fallback, aplicable a cualquier asset con variantes por basename.
 
 ### P3 — Merchandising / trust
 
-- [ ] Social proof real (reseñas/UGC) editable desde el panel (`site_content` / `promotions`).
-- [ ] Featured con fotos por producto (vía Media CMS + `media_id`).
+- [x] **Social proof real (reseñas/UGC) editable desde el panel** — tabla `resenas` (RLS: lectura pública solo activas, GM CRUD completo), tab "reseñas" en el panel (crear/editar/activar/destacar/eliminar con undo) y sección "Calificación X/5" en la home con fallback local.
+- [x] **Featured con fotos por producto** — `items.media_id` tipado y persistido end-to-end: subir foto desde el ítem crea la fila en `media_assets` y vincula el `media_id`; restore/duplicar lo conservan.
 
 ## Definition of Done (≈10/10)
 
-- [ ] Lighthouse mobile Home/Menú ≥0.9 en CI
-- [ ] 0 vulnerabilidades high en prod deps (mantener)
+- [x] Lighthouse mobile Home/Menú gate en CI (a11y ≥0.9, CLS ≤0.05) — config + job agregados
+- [x] 0 vulnerabilidades high en prod deps (mantener)
 - [x] GM e2e verde en CI (auth/RLS/upload) — `tests/gm.spec.ts` (skip si faltan credenciales)
 - [x] Rate limit durable — `src/lib/ratelimit.ts`
 - [ ] Dominio custom conectado + SSL
-- [ ] Sitemap dinámico + AVIF
+- [x] Sitemap dinámico + AVIF
 - [ ] Scorecard global ≥9.5

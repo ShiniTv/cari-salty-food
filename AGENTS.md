@@ -68,6 +68,8 @@ npx vercel --prod         # deploy manual alternativo
 - **Rate limit** de pedidos es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
 - **CSP en `vercel.json`**: `script-src 'unsafe-inline'` es necesario por los scripts inline que emite Astro (island hydration + theme); los nonces requieren una integración custom que no existe. `'unsafe-eval'` no lo usa GSAP 3.15 (verificado en bundle) y solo aparece en libs de server (Supabase, node-side); quitarlo del cliente es viable pero hay que validar animaciones en prod antes.
 - **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
+- **`test:verify` cuelga en `networkidle`** contra el dev server: el WebSocket de HMR de Vite (`ws://localhost:4321`) nunca cierra y `waitUntil: "networkidle"` de Playwright lo cuenta como conexión activa. Es ambiental (no es una regresión); para correrlos localmente hay que apuntar a un server sin HMR (ej. `node scripts/verify-buttons.mjs http://<prod>`) o usar un timepo más generoso.
+- **`astro preview` en Windows** puede fallar con "Preview server process exited before becoming ready" con el adapter Vercel; en CI (Linux) funciona. No cachear en rechazo: no gatea el deploy.
 
 ## 5. Conteo de archivos clave
 

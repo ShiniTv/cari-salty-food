@@ -49,17 +49,25 @@ alter table public.pedidos enable row level security;
 alter table public.site_content enable row level security;
 
 -- Public read for catalog & content
+drop policy if exists "categorias_public_read" on public.categorias;
 create policy "categorias_public_read" on public.categorias for select using (true);
+drop policy if exists "items_public_read" on public.items;
 create policy "items_public_read" on public.items for select using (true);
+drop policy if exists "site_content_public_read" on public.site_content;
 create policy "site_content_public_read" on public.site_content for select using (true);
 
--- Authenticated admin write
+-- Authenticated admin write (reemplazadas por políticas GM en 0002)
+drop policy if exists "categorias_admin_all" on public.categorias;
 create policy "categorias_admin_all" on public.categorias for all to authenticated using (true) with check (true);
+drop policy if exists "items_admin_all" on public.items;
 create policy "items_admin_all" on public.items for all to authenticated using (true) with check (true);
+drop policy if exists "site_content_admin_all" on public.site_content;
 create policy "site_content_admin_all" on public.site_content for all to authenticated using (true) with check (true);
+drop policy if exists "pedidos_admin_all" on public.pedidos;
 create policy "pedidos_admin_all" on public.pedidos for all to authenticated using (true) with check (true);
 
 -- Allow anon insert on pedidos (from website checkout)
+drop policy if exists "pedidos_anon_insert" on public.pedidos;
 create policy "pedidos_anon_insert" on public.pedidos for insert to anon with check (true);
 
 -- Seed categorías

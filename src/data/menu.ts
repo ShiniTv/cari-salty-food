@@ -14,6 +14,7 @@ export interface MenuItem {
   description: string;
   price: number;
   image?: string;
+  mediaId?: string;
   destacado?: boolean;
   nuevo?: boolean;
   disponible?: boolean;

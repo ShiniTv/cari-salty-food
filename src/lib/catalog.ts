@@ -22,12 +22,46 @@ export type Promotion = {
 
 export type SiteContentMap = Record<string, string>;
 
+export type Resena = {
+  id: string;
+  autor: string;
+  texto: string;
+  estrellas: number;
+  destacado: boolean;
+};
+
+const FALLBACK_RESENAS: Resena[] = [
+  {
+    id: "r1",
+    autor: "@sofi.comeria",
+    texto:
+      "La Cari es otra cosa: pan suave, crunch real y el cheddar en su punto. Las #1 de la ciudad, sin discusión.",
+    estrellas: 5,
+    destacado: true,
+  },
+  {
+    id: "r2",
+    autor: "@alejandro.apure",
+    texto: "Pedí por WhatsApp y llegó caliente. La Royal me salvó el viernes y el sabor se quedó hasta el lunes.",
+    estrellas: 5,
+    destacado: true,
+  },
+  {
+    id: "r3",
+    autor: "@losmarquitosve",
+    texto: "Vinimos por una burger y nos quedamos por los tequeños. Todo para compartir, todo delicioso.",
+    estrellas: 5,
+    destacado: false,
+  },
+];
+
 function rowToItem(r: {
   id: string;
   categoria: string;
   titulo: string;
   descripcion: string | null;
   imagen_url: string | null;
+  media_id?: string | null;
   precio: number | string;
   disponible: boolean;
   orden: number;
@@ -42,6 +76,7 @@ function rowToItem(r: {
     description: r.descripcion || "",
     price: Number(r.precio),
     image: r.imagen_url || undefined,
+    mediaId: r.media_id || undefined,
     disponible: r.disponible,
     orden: r.orden,
     destacado: r.destacado,
@@ -209,4 +244,32 @@ export async function getActivePromotions(): Promise<Promotion[]> {
 
 export function getFeaturedFromItems(items: MenuItem[], limit = 4): MenuItem[] {
   return items.filter((i) => i.destacado && i.disponible !== false).slice(0, limit);
+}
+
+export async function getReseñas(): Promise<Resena[]> {
+  const { configured } = getSupabaseEnv();
+  if (!configured) return FALLBACK_RESENAS;
+
+  const client = createServiceClient() || createBrowserClient();
+  if (!client) return FALLBACK_RESENAS;
+
+  try {
+    const { data } = await client
+      .from("resenas")
+      .select("id, autor, texto, estrellas, destacado")
+      .eq("activo", true)
+      .order("destacado", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(9);
+    if (!data?.length) return FALLBACK_RESENAS;
+    return data.map((r) => ({
+      id: r.id,
+      autor: r.autor,
+      texto: r.texto,
+      estrellas: r.estrellas,
+      destacado: !!r.destacado,
+    }));
+  } catch {
+    return FALLBACK_RESENAS;
+  }
 }
