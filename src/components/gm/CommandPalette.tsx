@@ -60,7 +60,7 @@ export function CommandPalette({
   return (
     <div className="fixed inset-0 z-[80] flex items-start justify-center pt-[12vh]" role="dialog" aria-modal="true" aria-label="Búsqueda rápida del panel">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[min(34rem,calc(100vw-2rem))] overflow-hidden border border-white/10 bg-[#0e0e0e] shadow-2xl">
+      <div className="relative w-[min(34rem,calc(100vw-2rem))] overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-2xl">
         <div className="flex items-center gap-3 border-b border-white/10 px-4">
           <Icon name="search" className="h-4 w-4 text-white/35" />
           <input

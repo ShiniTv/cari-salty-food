@@ -150,7 +150,7 @@ function promoStatus(p: PromoRow): { label: string; tone: "green" | "blue" | "re
 function PanelSkeleton() {
   return (
     <div className="flex min-h-svh flex-1 flex-col text-white">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0a0a0a]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--color-bg)]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-[52px] w-[var(--container)] items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ScriptLogo size="text-[1.35rem]" />
@@ -167,7 +167,7 @@ function PanelSkeleton() {
           <div className="h-8 w-44 animate-pulse bg-white/10" />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="border border-white/10 bg-[#0c0c0c] p-3">
+              <div key={i} className="border border-white/10 bg-[var(--color-panel)] p-3">
                 <div className="aspect-[4/3] w-full animate-pulse bg-white/5" />
                 <div className="mt-3 h-4 w-3/4 animate-pulse bg-white/10" />
                 <div className="mt-2 h-4 w-1/3 animate-pulse bg-white/10" />
@@ -1254,7 +1254,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
   return (
     <div className="flex min-h-svh flex-1 flex-col text-white">
       {/* Apple-style single nav bar */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0a0a0a]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--color-bg)]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-[52px] w-[var(--container)] items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -1332,7 +1332,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
       {navOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú del panel">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setNavOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-[280px] max-w-[80%] flex-col border-r border-white/10 bg-[#0a0a0a]/95 shadow-2xl">
+          <div className="absolute inset-y-0 left-0 flex w-[280px] max-w-[80%] flex-col border-r border-white/10 bg-[var(--color-bg)]/95 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
               <div className="flex items-center gap-2.5">
                 <ScriptLogo size="text-xl" />
@@ -1511,7 +1511,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                         ]}
                       />
                     </div>
-                    <div className={`mx-auto border border-white/10 bg-[#0a0a0a] transition-all duration-300 ${previewMode === "mobile" ? "max-w-[300px]" : ""}`}>
+                    <div className={`mx-auto border border-white/10 bg-[var(--color-bg)] transition-all duration-300 ${previewMode === "mobile" ? "max-w-[300px]" : ""}`}>
                       <PhotoPicker
                         image={newItem.imagen || undefined}
                         alt={newItem.titulo || "nuevo ítem"}
@@ -1556,7 +1556,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                     </div>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                       {list.map((item) => (
-                        <div key={item.id} className="group relative flex flex-col border border-white/10 bg-[#0a0a0a] p-3 sm:p-4">
+                        <div key={item.id} className="group relative flex flex-col border border-white/10 bg-[var(--color-bg)] p-3 sm:p-4">
                           <div className="relative">
                             <PhotoPicker
                               image={item.image}
@@ -2134,7 +2134,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   {SITE_PHOTOS.map((slot) => (
-                    <div key={slot.key} className="border border-white/10 bg-[#0a0a0a] p-3">
+                    <div key={slot.key} className="border border-white/10 bg-[var(--color-bg)] p-3">
                       <PhotoPicker
                         image={sitePhotoValue(slot.key, slot.fallback)}
                         alt={`${slot.apartado} · ${slot.label}`}
@@ -2273,7 +2273,7 @@ function PromoEditModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Editar promo ${promo.titulo}`}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[#0c0c0c] p-6 shadow-2xl">
+      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="font-display text-lg uppercase tracking-tight text-white">Editar promo</h3>
@@ -2370,7 +2370,7 @@ function ReviewEditModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Editar reseña de ${resena.autor}`}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[#0c0c0c] p-6 shadow-2xl">
+      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="font-display text-lg uppercase tracking-tight text-white">Editar reseña</h3>

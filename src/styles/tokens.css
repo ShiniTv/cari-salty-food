@@ -4,10 +4,12 @@
   --color-bg-elevated: #161616;
   --color-bg-sunburst: #1a1a1a;
   --color-surface: #1d1d1f;
+  --color-panel: #0c0c0c;
   --color-tile: #1d1d1f;
   --color-orange: #f26522;
   --color-orange-hot: #ff5500;
   --color-orange-soft: #ff7a3d;
+  --color-orange-deep: #b33a0d;
   --color-link: #f26522;
   --color-white: var(--theme-white);
   --color-ink: var(--theme-black);

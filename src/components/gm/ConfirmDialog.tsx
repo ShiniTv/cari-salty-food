@@ -21,7 +21,7 @@ export function ConfirmDialog({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={request.title}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-sm border border-white/10 bg-[#0c0c0c] p-6 shadow-2xl">
+      <div className="relative w-full max-w-sm border border-white/10 bg-[var(--color-panel)] p-6 shadow-2xl">
         <h3 className="font-display text-lg uppercase tracking-tight text-white">{request.title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-white/55">{request.message}</p>
         <div className="mt-6 flex justify-end gap-2">

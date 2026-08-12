@@ -26,7 +26,7 @@ export function Card({
   children: React.ReactNode;
   id?: string;
 }) {
-  return <div id={id} className={`border border-white/10 bg-[#0c0c0c] ${className}`}>{children}</div>;
+  return <div id={id} className={`border border-white/10 bg-[var(--color-panel)] ${className}`}>{children}</div>;
 }
 
 export function PillButton({

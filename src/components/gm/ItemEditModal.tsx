@@ -42,7 +42,7 @@ export function ItemEditModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-end" role="dialog" aria-modal="true" aria-label={`Editar ${item.title}`}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex h-svh w-full flex-col overflow-hidden border-t border-white/10 bg-[#0c0c0c] shadow-2xl sm:h-svh sm:max-w-lg sm:border-l sm:border-t-0">
+      <div className="relative flex h-svh w-full flex-col overflow-hidden border-t border-white/10 bg-[var(--color-panel)] shadow-2xl sm:h-svh sm:max-w-lg sm:border-l sm:border-t-0">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
           <div>
             <h3 className="font-display text-lg uppercase tracking-tight text-white">Editar ítem</h3>
@@ -118,7 +118,7 @@ export function ItemEditModal({
             </label>
           </div>
 
-          <div className="sticky bottom-0 -mt-2 flex justify-end gap-2 border-t border-white/10 bg-[#0c0c0c] px-6 py-4">
+          <div className="sticky bottom-0 -mt-2 flex justify-end gap-2 border-t border-white/10 bg-[var(--color-panel)] px-6 py-4">
             <button
               type="button"
               onClick={onClose}

@@ -12,6 +12,7 @@ const codigo = raw.toUpperCase().trim();
   description={`Seguimiento y pago del pedido ${codigo}.`}
   noCart
   noIndex
+  forceTheme="dark"
 >
   <section class="relative flex flex-1 flex-col pt-[calc(var(--header-h)+1.5rem)] pb-[var(--space-unit)]">
     <PedidoPortal client:load codigo={codigo} />

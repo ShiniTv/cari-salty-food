@@ -159,7 +159,7 @@ export function AdminApp() {
 
   if (!configured) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-white/10 bg-[#141414] p-8 text-white">
+      <div className="mx-auto max-w-lg rounded-2xl border border-white/10 bg-[var(--color-bg-elevated)] p-8 text-white">
         <h1 className="font-display text-3xl uppercase">Admin</h1>
         <p className="mt-4 text-white/70">
           Para activar el panel, creá un proyecto Supabase, corré las migraciones en{" "}
@@ -180,7 +180,7 @@ SUPABASE_SERVICE_ROLE_KEY=...`}
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-[#141414] p-8 text-white">
+      <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-[var(--color-bg-elevated)] p-8 text-white">
         <h1 className="font-display text-3xl uppercase">Admin login</h1>
         <form className="mt-6 space-y-3" onSubmit={login}>
           <input
@@ -249,7 +249,7 @@ SUPABASE_SERVICE_ROLE_KEY=...`}
         <div className="space-y-3">
           {!pedidos.length && <p className="text-white/50">Sin pedidos registrados aún.</p>}
           {pedidos.map((p) => (
-            <article key={p.id} className="rounded-2xl border border-white/10 bg-[#141414] p-4">
+            <article key={p.id} className="rounded-2xl border border-white/10 bg-[var(--color-bg-elevated)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold">{p.nombre_cliente || "Sin nombre"} · {formatPrice(Number(p.total_estimado))}</p>
                 <select
@@ -333,7 +333,7 @@ function DemoMenu({
               {list.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#141414] p-3"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[var(--color-bg-elevated)] p-3"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{item.title}</p>

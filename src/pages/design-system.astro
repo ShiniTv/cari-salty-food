@@ -5,7 +5,7 @@ import PriceTag from "../components/ui/PriceTag.astro";
 import Logo from "../components/ui/Logo.astro";
 ---
 
-<Layout title="Design System — Cari" noCart noIndex>
+<Layout title="Design System — Cari" noCart noIndex forceTheme="dark">
   <section class="mx-auto w-[var(--container)] space-y-16 py-28">
     <div>
       <p class="text-sm uppercase tracking-[0.3em] text-[var(--color-orange)]">Design system</p>
@@ -23,9 +23,9 @@ import Logo from "../components/ui/Logo.astro";
     <div>
       <h2 class="font-display mb-4 text-2xl uppercase text-white">Radios</h2>
       <div class="flex flex-wrap gap-4">
-        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-sm)] border border-white/20 bg-[#141414] text-xs">sm 8px</div>
-        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-md)] border border-white/20 bg-[#141414] text-xs">md 14px</div>
-        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-lg)] border border-white/20 bg-[#141414] text-xs">lg 20px</div>
+        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-sm)] border border-white/20 bg-[var(--color-bg-elevated)] text-xs">sm 8px</div>
+        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-md)] border border-white/20 bg-[var(--color-bg-elevated)] text-xs">md 14px</div>
+        <div class="flex h-20 w-28 items-center justify-center rounded-[var(--radius-lg)] border border-white/20 bg-[var(--color-bg-elevated)] text-xs">lg 20px</div>
       </div>
     </div>
 

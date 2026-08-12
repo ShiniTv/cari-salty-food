@@ -141,7 +141,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
         <p className="mt-3 text-[12px] font-medium uppercase tracking-[0.16em] text-white/40">Pedido</p>
         <h1 className="mt-2 font-display text-[2rem] uppercase tracking-wide text-white">{pedido.codigo}</h1>
-        <p className="mt-3 inline-flex rounded-[var(--radius-cta)] bg-white/8 px-4 py-1.5 text-[13px] font-medium text-white/80">
+        <p className="mt-3 inline-flex rounded-[var(--radius-cta)] bg-[var(--color-border)] px-4 py-1.5 text-[13px] font-medium text-white/80">
           {ESTADO_LABELS[estado] || pedido.estado_label}
         </p>
         <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-white/55">
@@ -218,7 +218,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         </section>
 
         {canPay && pago && (
-          <section className="rounded-[1.25rem] bg-[#141414] px-5 py-5">
+          <section className="rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] px-5 py-5">
             <h2 className="font-display text-lg uppercase text-white">Datos de pago</h2>
             <dl className="mt-4 space-y-3 text-[14px]">
               <div>

@@ -8,7 +8,7 @@ import { getCatalog } from "../lib/catalog";
 const { categories, items } = await getCatalog();
 ---
 
-<Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`}>
+<Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`} forceTheme="dark">
   <section class="relative flex-1 pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
     <header class="mx-auto w-[var(--container)] text-center">
       <Label tone="white">Menú</Label>
