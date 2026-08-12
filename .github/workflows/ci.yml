@@ -19,6 +19,11 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --project=chromium
+        env:
+          GM_TEST_EMAIL: ${{ secrets.GM_TEST_EMAIL }}
+          GM_TEST_PASSWORD: ${{ secrets.GM_TEST_PASSWORD }}
+          GM_TEST_VIEWER_EMAIL: ${{ secrets.GM_TEST_VIEWER_EMAIL }}
+          GM_TEST_VIEWER_PASSWORD: ${{ secrets.GM_TEST_VIEWER_PASSWORD }}
       - run: npm audit --omit=dev --audit-level=high
       - name: Lighthouse CI (a11y ≥0.9 · CLS ≤0.05)
         run: npm run lhci
