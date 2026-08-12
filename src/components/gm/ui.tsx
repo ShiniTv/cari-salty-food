@@ -337,8 +337,8 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center border border-dashed border-white/15 bg-white/[0.02] px-6 py-12 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.06] text-[var(--color-orange)]">
+    <div className="flex flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed border-white/15 bg-white/[0.02] px-6 py-12 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] bg-white/[0.06] text-[var(--color-orange)]">
         <Icon name={icon} className="h-5 w-5" />
       </span>
       <p className="mt-4 font-semibold text-white">{title}</p>

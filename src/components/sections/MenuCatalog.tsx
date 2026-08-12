@@ -270,8 +270,9 @@ export function MenuCatalog({
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="1.7"
           strokeLinecap="round"
+          strokeLinejoin="round"
           className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35"
           aria-hidden="true"
         >
@@ -289,7 +290,7 @@ export function MenuCatalog({
         />
       </div>
 
-      {/* Category filter pills + result count */}
+      {/* Category filter chips + result count */}
       <div className="mb-8 flex items-center justify-between gap-3">
         <div
           className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -300,7 +301,7 @@ export function MenuCatalog({
             type="button"
             onClick={() => applyFilter("all")}
             aria-pressed={filter === "all"}
-            className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition ${
+            className={`shrink-0 rounded-[var(--radius-chip)] border px-3 py-1.5 text-[12px] font-semibold transition ${
               filter === "all"
                 ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
                 : "border-white/15 text-white/70 hover:border-white/35 hover:text-white"
@@ -321,7 +322,7 @@ export function MenuCatalog({
                 onClick={() => applyFilter(c.id)}
                 aria-pressed={active}
                 disabled={count === 0}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`shrink-0 rounded-[var(--radius-chip)] border px-3 py-1.5 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
                     ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
                     : "border-white/15 text-white/70 hover:border-white/35 hover:text-white"
@@ -341,7 +342,7 @@ export function MenuCatalog({
       </div>
 
       {q.trim() && filtered.length === 0 ? (
-        <p className="py-12 text-center text-[15px] text-white/50">
+        <p className="py-12 text-center text-[15px] text-white/50" role="status">
           No encontramos nada para «{q.trim()}». Probá con otro ingrediente.
         </p>
       ) : (
@@ -370,7 +371,7 @@ export function MobileMenuNav({ categories }: { categories: MenuCategory[] }) {
         <a
           key={c.id}
           href={`#${c.id}`}
-          className="shrink-0 whitespace-nowrap rounded-full border border-white/12 bg-black/85 px-4 py-2 text-[12px] font-semibold uppercase tracking-wide text-white/75 transition hover:border-[var(--color-orange)]/50 hover:text-white"
+          className="shrink-0 whitespace-nowrap rounded-[var(--radius-chip)] border border-white/12 bg-black/85 px-4 py-2 text-[12px] font-semibold uppercase tracking-wide text-white/75 transition hover:border-[var(--color-orange)]/50 hover:text-white"
         >
           {c.nombre}
         </a>

@@ -113,17 +113,37 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
 
   if (loading) {
     return (
-      <div className="mx-auto w-[var(--container)] py-16 text-center text-white/50">
-        Cargando pedido…
+      <div className="mx-auto flex w-[var(--container)] max-w-lg flex-col items-center py-20 text-center" role="status" aria-live="polite">
+        <span className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[var(--color-orange)]" aria-hidden="true" />
+        <p className="mt-4 text-[15px] text-white/55">Cargando pedido…</p>
       </div>
     );
   }
 
   if (error || !pedido) {
     return (
-      <div className="mx-auto w-[var(--container)] py-16 text-center">
-        <p className="font-display text-2xl uppercase text-white">Pedido no encontrado</p>
-        <p className="mt-3 text-sm text-white/50">{error || "Revisá el código e intentá de nuevo."}</p>
+      <div className="mx-auto w-[var(--container)] max-w-lg py-16 text-center">
+        <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
+        <p className="mt-6 font-display text-2xl uppercase text-white">Pedido no encontrado</p>
+        <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-white/50">
+          {error || "Revisá el código e intentá de nuevo."}
+        </p>
+        <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+          <a
+            href="/menu"
+            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-6 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)]"
+          >
+            Ir al menú
+          </a>
+          <a
+            href={SITE.whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center justify-center px-4 text-[14px] font-medium text-white/55 transition hover:text-white"
+          >
+            Hablar con el local
+          </a>
+        </div>
       </div>
     );
   }
@@ -274,7 +294,18 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                       ? "Reemplazar comprobante"
                       : "Subir comprobante"}
                 </button>
-                {uploadMsg && <p className="text-[13px] text-white/55">{uploadMsg}</p>}
+                {uploadMsg && (
+                  <p
+                    className={`text-[13px] ${
+                      uploadMsg.toLowerCase().includes("enviado")
+                        ? "text-emerald-300/90"
+                        : "text-amber-200/90"
+                    }`}
+                    role="status"
+                  >
+                    {uploadMsg}
+                  </p>
+                )}
               </form>
             ) : null}
           </section>

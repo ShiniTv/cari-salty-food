@@ -10,7 +10,7 @@ const { categories, items } = await getCatalog();
 
 <Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`} forceTheme="dark">
   <section class="relative flex-1 pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
-    <header class="mx-auto w-[var(--container)] text-center">
+    <header class="mx-auto w-[var(--container)] text-center" data-animate="fade-up">
       <Label tone="white">Menú</Label>
       <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] text-white md:text-[clamp(2.75rem,5vw,4.25rem)]">
         Pedí lo <span class="text-[var(--color-orange)]">+ crunchy</span>

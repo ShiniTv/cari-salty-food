@@ -1,5 +1,22 @@
 import { test, expect } from "@playwright/test";
 
+test("nosotros loads story and CTA", async ({ page }) => {
+  await page.goto("/nosotros");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("#1");
+  await expect(page.getByRole("link", { name: /Ver el menú/i }).first()).toBeVisible();
+});
+
+test("design system documents radius policy", async ({ page }) => {
+  await page.goto("/design-system");
+  await expect(page.getByRole("heading", { name: /Tokens/i })).toBeVisible();
+  await expect(page.getByText("cta near-pill")).toBeVisible();
+});
+
+test("home has accessible main landmark", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main")).toBeVisible();
+});
+
 test("home loads brand and CTA", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("#1");

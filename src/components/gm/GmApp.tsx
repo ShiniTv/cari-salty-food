@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
+import { MorphIcon } from "morphicons/react";
+import { Menu, X } from "lucide";
 import { createBrowserClient, getSupabaseEnv, isGmUser } from "../../lib/supabase/client";
 import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
 import { validateMediaFile } from "../../lib/mediaUpload";
@@ -1259,12 +1261,13 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => setNavOpen(true)}
-              aria-label="Abrir menú"
-              title="Abrir menú"
+              onClick={() => setNavOpen((open) => !open)}
+              aria-label={navOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={navOpen}
+              title={navOpen ? "Cerrar menú" : "Abrir menú"}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center text-white/60 transition hover:text-white lg:hidden"
             >
-              <Icon name="menu" className="h-5 w-5" />
+              <MorphIcon icon={navOpen ? X : Menu} size={20} strokeWidth={1.7} spring="snappy" aria-hidden />
             </button>
             <button
               type="button"
@@ -2070,7 +2073,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                                 {cat.nombre}
                               </span>
                             </span>
-                            <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/40 text-white opacity-0 transition group-hover:opacity-100">
+                            <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-[var(--radius-sm)] bg-black/40 text-white opacity-0 transition group-hover:opacity-100">
                               <Icon name="camera" className="h-3.5 w-3.5" />
                             </span>
                             {pending && (

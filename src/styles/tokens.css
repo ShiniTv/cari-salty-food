@@ -62,14 +62,17 @@
   --space-unit: clamp(3.5rem, 4vw + 2rem, 6.5rem);
 
   /*
-   * Radii — apple.com/iphone chrome:
-   * CTAs use near-pill; tiles ~18–28px; chips soft
+   * Radii policy (see DESIGN.md):
+   * - CTAs → near-pill (--radius-cta)
+   * - Product cards, cart rows, filters, chips → rectangular (--radius-sm…lg)
+   * - Count badges only → circle (rounded-full in markup)
    */
   --radius-sm: 0.5rem;
   --radius-md: 1.1rem;
   --radius-lg: 1.75rem;
   --radius-xl: 2rem;
   --radius-cta: 980px;
+  --radius-chip: 0.75rem;
   --radius-bar: 1.75rem;
 
   /* Elevation — soft, not heavy */

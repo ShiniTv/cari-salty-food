@@ -22,7 +22,7 @@ const { items } = Astro.props;
       <span class="lm"><span>Favoritos de la casa</span></span>
     </h2>
     <p class="mx-auto mt-3.5 max-w-md text-[length:var(--text-base)] leading-relaxed text-[var(--color-muted)]" data-animate="fade-up">
-      Los platillos más pedidos que no te podés perder.
+      Los más pedidos. Listos para el crunch.
     </p>
   </div>
 
@@ -61,9 +61,9 @@ const { items } = Astro.props;
               {/* Texto */}
               <div class="lg:[direction:ltr]" data-animate={isEven ? "reveal-right" : "reveal-left"} data-delay="0.08">
                 <div class="flex flex-wrap items-center gap-3">
-                  <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-orange)]/30 bg-[var(--color-orange)]/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-orange)]">
+                  <span class="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--color-orange)]/30 bg-[var(--color-orange)]/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-orange)]">
                     <svg viewBox="0 0 24 24" class="h-3 w-3" fill="currentColor" aria-hidden="true"><path d="M12 3l2.7 5.5 6 .9-4.35 4.2 1 6L12 17l-5.35 2.6 1-6L3.3 9.4l6-.9Z"/></svg>
-                    #1 Destacado
+                    Destacado
                   </span>
                   <PriceTag price={item.price} />
                 </div>
@@ -77,7 +77,7 @@ const { items } = Astro.props;
                 </p>
 
                 <div class="mt-7 flex flex-wrap items-center gap-4">
-                  <AddToCartButton client:visible item={item} />
+                  <AddToCartButton client:load item={item} />
                   <Button href={`/menu#${item.id}`} variant="link" ariaLabel={`Pedir ${item.title}`}>
                     Pedir
                   </Button>

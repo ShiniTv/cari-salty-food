@@ -19,7 +19,7 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
 
 <Layout title={`Contacto — ${SITE.name}`} description={`Ubicación, delivery y WhatsApp de ${SITE.name} en ${SITE.city}.`} forceTheme="dark">
   <section class="relative flex flex-1 flex-col pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
-    <header class="mx-auto w-[var(--container)] shrink-0 text-center">
+    <header class="mx-auto w-[var(--container)] shrink-0 text-center" data-animate="fade-up">
       <Label>Contacto</Label>
       <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] text-white md:text-[clamp(2.75rem,5vw,4.25rem)]">
         Delivery & <span class="text-[var(--color-orange)]">pick-up</span>
@@ -47,7 +47,7 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
           <InfoBar icon="truck" label="Zonas de delivery">
             <ul class="flex flex-wrap gap-x-2 gap-y-1">
               {zonas.map((z) => (
-                <li key={z} class="inline-flex items-center rounded-full bg-white/5 px-2.5 py-0.5 text-[13px] text-white/80">
+                <li class="inline-flex items-center rounded-[var(--radius-chip)] bg-white/5 px-2.5 py-0.5 text-[13px] text-white/80">
                   {z}
                 </li>
               ))}
@@ -65,7 +65,7 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
         <div
           class="relative min-h-[16rem] flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-white/10 bg-[var(--color-tile)] sm:min-h-[20rem] lg:min-h-[28rem]"
         >
-          <span class="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white backdrop-blur-md">
+          <span class="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] bg-black/60 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white backdrop-blur-md">
             <Icon name="pin" size={12} strokeWidth={2} /> {SITE.city}
           </span>
           <iframe

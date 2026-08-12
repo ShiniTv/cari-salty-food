@@ -1,5 +1,6 @@
 ---
 import Logo from "./Logo.astro";
+import NavMorphIcon from "./NavMorphIcon";
 import { NAV, SITE } from "../../data/site";
 
 const pathname = Astro.url.pathname;
@@ -42,7 +43,7 @@ const pathname = Astro.url.pathname;
           class="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:inline-flex"
           aria-label="Buscar en el menú"
         >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
@@ -72,12 +73,7 @@ const pathname = Astro.url.pathname;
           aria-label="Abrir menú"
         >
           <span class="sr-only">Menú</span>
-          <svg id="nav-icon-open" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16"></path>
-          </svg>
-          <svg id="nav-icon-close" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18"></path>
-          </svg>
+          <NavMorphIcon client:load />
         </button>
       </div>
     </div>
@@ -134,15 +130,11 @@ const pathname = Astro.url.pathname;
   function setNavOpen(open) {
     const btn = document.getElementById("nav-toggle");
     const panel = document.getElementById("mobile-nav");
-    const iconOpen = document.getElementById("nav-icon-open");
-    const iconClose = document.getElementById("nav-icon-close");
     if (!btn || !panel) return;
 
     panel.classList.toggle("hidden", !open);
     btn.setAttribute("aria-expanded", String(open));
     btn.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
-    iconOpen?.classList.toggle("hidden", open);
-    iconClose?.classList.toggle("hidden", !open);
     document.body.style.overflow = open ? "hidden" : "";
   }
 

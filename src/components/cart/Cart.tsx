@@ -12,7 +12,7 @@ function BagIcon({ className = "h-5 w-5" }: { className?: string }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
@@ -29,7 +29,7 @@ function CopyIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
@@ -598,11 +598,13 @@ export function CartTicket() {
               </div>
             ) : count === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
-                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-bg-elevated)] text-[var(--color-muted)]">
+                <span className="flex h-16 w-16 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] text-[var(--color-muted)] ring-1 ring-[var(--color-border)]">
                   <BagIcon className="h-7 w-7" />
                 </span>
                 <p className="mt-4 text-[15px] font-medium text-[var(--color-white)]">Tu pedido está vacío</p>
-                <p className="mt-1 text-[13px] text-[var(--color-muted)]">Agregá algo rico del menú.</p>
+                <p className="mt-1 max-w-[16rem] text-[13px] leading-relaxed text-[var(--color-muted)]">
+                  Agregá algo rico del menú y lo armamos acá.
+                </p>
                 <a
                   href="/menu"
                   className="mt-5 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-6 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
