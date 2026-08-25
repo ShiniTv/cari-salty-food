@@ -16,6 +16,12 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"] },
+      // The admin panel and the staff screens are desktop/tablet surfaces; running
+      // them at phone width only produces noise.
+      testIgnore: ["**/gm.spec.ts", "**/staff.spec.ts"],
+    },
   ],
 });

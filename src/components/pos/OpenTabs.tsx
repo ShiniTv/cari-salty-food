@@ -112,6 +112,7 @@ function TabCard({
                 key={m}
                 type="button"
                 disabled={busy}
+                aria-label={`Cobrar ${pedido.codigo} con ${METODO_PAGO_LABELS[m]}`}
                 onClick={() => void onCobrar(pedido, m)}
                 className="min-h-12 border border-white/12 bg-white/[0.03] text-[13px] font-medium text-white/70 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
               >
@@ -120,6 +121,7 @@ function TabCard({
             ))}
             <button
               type="button"
+              aria-label={`Cancelar el cobro de ${pedido.codigo}`}
               onClick={() => setPicking(false)}
               className="col-span-2 min-h-10 text-[13px] text-white/40 transition hover:text-white"
             >
@@ -130,6 +132,7 @@ function TabCard({
           <button
             type="button"
             disabled={busy}
+            aria-label={`Cobrar ${pedido.codigo}`}
             onClick={() => setPicking(true)}
             className="mt-3 flex min-h-13 w-full items-center justify-center gap-2 bg-[var(--color-orange)] py-3.5 text-[15px] font-semibold uppercase tracking-wide text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
           >

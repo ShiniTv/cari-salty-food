@@ -332,6 +332,8 @@ function Ticket({
         <button
           type="button"
           disabled={busy}
+          // Every ticket shows the same verb, so the code is what tells them apart.
+          aria-label={`${action} ${pedido.codigo}`}
           onClick={() => void onAdvance(pedido, next)}
           className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[16px] font-semibold uppercase tracking-wide text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
         >

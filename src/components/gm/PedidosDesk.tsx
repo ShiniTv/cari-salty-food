@@ -47,6 +47,13 @@ const ESTADO_TONE: Record<string, "neutral" | "orange" | "green" | "red" | "blue
   cancelado: "red",
 };
 
+/** Counter orders introduced `local`, which used to fall through to "Delivery". */
+const TIPO_LABELS: Record<string, string> = {
+  delivery: "Delivery",
+  pickup: "Pickup",
+  local: "En local",
+};
+
 function caracasDate(d: string | Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Caracas",
@@ -432,7 +439,7 @@ export function PedidosDesk({
                   >
                     <span className="font-display text-base text-white">{p.codigo}</span>
                     <Badge tone={ESTADO_TONE[p.estado] || "neutral"}>{ESTADO_LABELS[p.estado as PedidoEstado] || p.estado}</Badge>
-                    <span className="text-[12px] text-white/40">{p.tipo === "pickup" ? "Pickup" : "Delivery"}</span>
+                    <span className="text-[12px] text-white/40">{TIPO_LABELS[p.tipo ?? ""] ?? "Delivery"}</span>
                   </button>
                   <span className="text-[12px] text-white/45">
                     {new Date(p.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" })}
