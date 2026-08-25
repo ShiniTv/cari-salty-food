@@ -5,6 +5,7 @@ import Header from "../components/ui/Header.astro";
 import Footer from "../components/ui/Footer.astro";
 import { CartTicket } from "../components/cart/Cart";
 import { SITE } from "../data/site";
+import { parseOpeningHours } from "../lib/hours";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
 import pacificoUrl from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff2?url";
 import dmSans400Url from "@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2?url";
@@ -38,6 +39,13 @@ const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
 const canonical = new URL(Astro.url.pathname, siteOrigin);
 const ogImage = image.startsWith("http") ? image : new URL(image, siteOrigin).href;
 const htmlTheme = forceTheme ?? undefined;
+const hoursParsed = parseOpeningHours(SITE.openingHours);
+const opens = hoursParsed
+  ? `${String(Math.floor(hoursParsed.openMin / 60)).padStart(2, "0")}:${String(hoursParsed.openMin % 60).padStart(2, "0")}`
+  : "17:00";
+const closes = hoursParsed
+  ? `${String(Math.floor(hoursParsed.closeMin / 60)).padStart(2, "0")}:${String(hoursParsed.closeMin % 60).padStart(2, "0")}`
+  : "23:00";
 ---
 
 <!doctype html>
@@ -58,10 +66,16 @@ const htmlTheme = forceTheme ?? undefined;
     {noIndex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonical.href} />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content="es_VE" />
+    <meta property="og:url" content={canonical.href} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <ClientRouter />
     {archivoBlackUrl && (
@@ -78,7 +92,7 @@ const htmlTheme = forceTheme ?? undefined;
       "@type": "Restaurant",
       name: SITE.name,
       image: ogImage,
-      servesCuisine: ["Burgers", "Hot Dogs", "Street Food"],
+      servesCuisine: ["Comida venezolana", "Burgers", "Hot Dogs", "Street Food"],
       priceRange: "$$",
       address: {
         "@type": "PostalAddress",
@@ -104,8 +118,8 @@ const htmlTheme = forceTheme ?? undefined;
             "Saturday",
             "Sunday",
           ],
-          opens: SITE.openingHours.split(" ")[1].split("-")[0],
-          closes: SITE.openingHours.split(" ")[1].split("-")[1],
+          opens,
+          closes,
         },
       ],
       url: siteOrigin,

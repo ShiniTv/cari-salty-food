@@ -1,13 +1,12 @@
 import { chromium } from "@playwright/test";
 
-const EXE = "C:\\Users\\Alexis\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1234\\chrome-headless-shell-win64\\chrome-headless-shell.exe";
-const BASE = "https://cari-five.vercel.app";
+const BASE = process.env.VERIFY_PROD_URL || process.argv[2] || "https://cari-five.vercel.app";
 const out = [];
 const pass = (n) => out.push(`PASS  ${n}`);
 const fail = (n, e) => out.push(`FAIL  ${n}  [${String(e).slice(0, 120)}]`);
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: EXE });
+  const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errs = [];
   page.on("pageerror", (e) => errs.push(String(e)));

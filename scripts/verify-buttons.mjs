@@ -1,6 +1,5 @@
 import { chromium } from "@playwright/test";
 
-const EXE = "C:\\Users\\Alexis\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1234\\chrome-headless-shell-win64\\chrome-headless-shell.exe";
 const BASE = process.argv[2] || "http://localhost:4321";
 const out = [];
 const pass = (n) => out.push(`PASS  ${n}`);
@@ -24,7 +23,7 @@ async function panelOpen(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: EXE });
+  const browser = await chromium.launch();
   const errs = [];
 
   const dctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

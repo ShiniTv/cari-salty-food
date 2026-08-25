@@ -1,6 +1,11 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../lib/supabase/client";
-import { getAllItemsForPricing } from "../../lib/catalog";
+import {
+  getActiveDiscountPct,
+  getAllItemsForPricing,
+  getDeliveryZonaById,
+  getSiteContent,
+} from "../../lib/catalog";
 import {
   generatePedidoCodigo,
   getClientIp,
@@ -9,6 +14,9 @@ import {
 } from "../../lib/orders";
 import { checkRateLimitDurable } from "../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../lib/rates";
+import { logError, logWarn } from "../../lib/observability";
+import { getOpenStatus } from "../../lib/hours";
+import { SITE } from "../../data/site";
 
 export const POST: APIRoute = async ({ request }) => {
   const headers = { "Content-Type": "application/json" };
@@ -30,6 +38,19 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const content = await getSiteContent();
+    const open = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
+    if (!open.open) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: `${open.label}. Horario: ${open.hoursRaw}. Escribinos por WhatsApp si es urgente.`,
+          closed: true,
+        }),
+        { status: 409, headers },
+      );
+    }
+
     const raw = await request.json();
     const parsed = pedidoRequestSchema.safeParse(raw);
     if (!parsed.success) {
@@ -47,8 +68,31 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const catalog = await getAllItemsForPricing();
-    const priced = recalculatePedido(body.items_json, catalog);
+    let costoEnvio = 0;
+    let zonaId: string | null = null;
+    if (body.tipo === "delivery") {
+      if (!body.zona_id?.trim()) {
+        return new Response(JSON.stringify({ ok: false, error: "Seleccioná una zona de delivery" }), {
+          status: 400,
+          headers,
+        });
+      }
+      const zona = await getDeliveryZonaById(body.zona_id.trim());
+      if (!zona) {
+        return new Response(JSON.stringify({ ok: false, error: "Zona de delivery no válida" }), {
+          status: 400,
+          headers,
+        });
+      }
+      costoEnvio = zona.costo_usd;
+      zonaId = zona.id;
+    }
+
+    const [catalog, descuentoPct] = await Promise.all([getAllItemsForPricing(), getActiveDiscountPct()]);
+    const priced = recalculatePedido(body.items_json, catalog, {
+      descuentoPct,
+      costoEnvio,
+    });
     if (!priced.ok) {
       return new Response(JSON.stringify({ ok: false, error: priced.error }), {
         status: 400,
@@ -68,6 +112,10 @@ export const POST: APIRoute = async ({ request }) => {
           stored: false,
           codigo,
           total: priced.total,
+          subtotal: priced.subtotal,
+          descuento: priced.descuento,
+          descuento_pct: priced.descuento_pct,
+          costo_envio: priced.costo_envio,
           total_bs: totalBs,
           tasa_usd_ves: rate?.tasa ?? null,
           items: priced.items,
@@ -87,6 +135,11 @@ export const POST: APIRoute = async ({ request }) => {
           codigo: code,
           items_json: priced.items,
           total_estimado: priced.total,
+          subtotal: priced.subtotal,
+          descuento: priced.descuento,
+          descuento_pct: priced.descuento_pct,
+          costo_envio: priced.costo_envio,
+          zona_id: zonaId,
           total_bs: totalBs,
           tasa_usd_ves: rate?.tasa ?? null,
           nombre_cliente: body.nombre_cliente,
@@ -111,18 +164,21 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     if (!inserted) {
-      // DB may lack migration yet — still return codigo so checkout UX continues
+      logWarn(
+        "api.pedidos.insert_failed",
+        lastError || "insert failed",
+        { ip, telefono: body.telefono?.slice(-4), tipo: body.tipo },
+        { alert: true },
+      );
       return new Response(
         JSON.stringify({
-          ok: true,
+          ok: false,
           stored: false,
-          codigo,
-          total: priced.total,
-          total_bs: totalBs,
-          tasa_usd_ves: rate?.tasa ?? null,
-          error: lastError,
+          error:
+            "No pudimos guardar el pedido en el sistema. Escribinos por WhatsApp para confirmarlo.",
+          detail: lastError,
         }),
-        { status: 200, headers },
+        { status: 502, headers },
       );
     }
 
@@ -133,12 +189,17 @@ export const POST: APIRoute = async ({ request }) => {
         id: inserted.id,
         codigo: inserted.codigo,
         total: priced.total,
+        subtotal: priced.subtotal,
+        descuento: priced.descuento,
+        descuento_pct: priced.descuento_pct,
+        costo_envio: priced.costo_envio,
         total_bs: totalBs,
         tasa_usd_ves: rate?.tasa ?? null,
       }),
       { status: 200, headers },
     );
-  } catch {
+  } catch (err) {
+    logError("api.pedidos.post", err);
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {
       status: 500,
       headers,

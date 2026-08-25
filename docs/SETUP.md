@@ -24,6 +24,9 @@ npm run dev              # http://localhost:4321
 | `PUBLIC_SUPABASE_ANON_KEY` | público (cliente) | Key anon para lecturas RLS y Auth |
 | `SUPABASE_URL` | server (service) | URL para el service client |
 | `SUPABASE_SERVICE_ROLE_KEY` | server (secreto) | Service role key para API/panel (¡nunca exponer!) |
+| `CRON_SECRET` | server | Bearer para `/api/cron/tasa` (obligatorio en prod) |
+| `KV_REST_API_*` / `UPSTASH_*` | server | Rate limit durable (opcional) |
+| `ALERT_WEBHOOK_URL` | server | Webhook de alertas en fallos de API (opcional) |
 
 > `SUPABASE_URL` puede ser igual a `PUBLIC_SUPABASE_URL`. El service key solo debe existir en
 > entorno de servidor (`.env`, Vercel secrets) — el prefijo `PUBLIC_` es lo único que llega al navegador.
@@ -41,10 +44,16 @@ En orden (`supabase/migrations/`):
 
 | Migración | Contenido |
 |---|---|
-| `..._init.sql` | Schema base: `categorias`, `items`, `pedidos`, `site_content`, RLS + seed de categorías/textos |
+| `..._init.sql` | Schema base: `categorias`, `items`, `pedidos`, `site_content`, RLS + seed |
 | `..._seed_menu.sql` | Seed de ítems del menú |
-| `..._gm_cms_security.sql` | Roles GM (`profiles`, `is_gm()`), `media_assets`, `promotions`, bucket `menu-media`, trigger de perfil |
-| `..._pedidos_ops_hybrid.sql` | `codigo`, `tipo/direccion`, estados ampliados, bucket privado `payment-proofs` |
+| `..._gm_cms_security.sql` | Roles GM, `media_assets`, `promotions`, bucket `menu-media` |
+| `..._pedidos_ops_hybrid.sql` | Código, estados, bucket `payment-proofs` |
+| `..._exchange_rates.sql` (+ seed) | Tasas BCV |
+| `..._resenas.sql` (+ instagram) | Reseñas |
+| `..._pedidos_realtime.sql` | Realtime en `pedidos` |
+| `..._bebidas_imagenes.sql` | Media bebidas |
+| `..._pedidos_indexes.sql` | Índices `created_at` / `estado` |
+| `..._delivery_ops.sql` | Zonas delivery, columnas de descuento/envío, `ops.horario` / `ops.cerrado` |
 
 Con la CLI:
 

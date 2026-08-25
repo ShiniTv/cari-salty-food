@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import type { CartLine } from "../whatsapp";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import type { CartLine } from "./whatsapp";
 
 const STORAGE_KEY = "cari-cart-v1";
 
@@ -45,14 +45,46 @@ export const cartStore = {
     load();
     emit();
   },
+  /** Reload from localStorage without writing (cross-tab sync). */
+  syncFromStorage() {
+    load();
+    listeners.forEach((l) => l());
+    if (typeof window !== "undefined") {
+      const count = lines.reduce((sum, l) => sum + l.qty, 0);
+      const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+      window.dispatchEvent(new CustomEvent("cari:cart-updated", { detail: { count, total } }));
+    }
+  },
+  /** Apply server catalog prices / availability; returns ids of lines that were unavailable. */
+  revalidate(
+    catalog: { id: string; title: string; price: number; disponible: boolean; image?: string | null }[],
+  ): string[] {
+    const byId = new Map(catalog.map((c) => [c.id, c]));
+    const removed: string[] = [];
+    const next: CartLine[] = [];
+    for (const line of lines) {
+      const row = byId.get(line.id);
+      if (!row || !row.disponible) {
+        removed.push(line.title || line.id);
+        continue;
+      }
+      next.push({
+        ...line,
+        title: row.title,
+        price: row.price,
+        image: row.image || line.image,
+      });
+    }
+    lines = next;
+    emit();
+    return removed;
+  },
   add(item: CartLine) {
     const existing = lines.find((l) => l.id === item.id && (l.notes || "") === (item.notes || ""));
     if (existing) {
-      lines = lines.map((l) =>
-        l === existing ? { ...l, qty: l.qty + item.qty } : l,
-      );
+      lines = lines.map((l) => (l === existing ? { ...l, qty: Math.min(50, l.qty + item.qty) } : l));
     } else {
-      lines = [...lines, item];
+      lines = [...lines, { ...item, qty: Math.min(50, item.qty) }];
     }
     emit();
     if (typeof window !== "undefined") {
@@ -64,7 +96,7 @@ export const cartStore = {
       lines = lines.filter((l) => !(l.id === id && (l.notes || "") === notes));
     } else {
       lines = lines.map((l) =>
-        l.id === id && (l.notes || "") === notes ? { ...l, qty } : l,
+        l.id === id && (l.notes || "") === notes ? { ...l, qty: Math.min(50, qty) } : l,
       );
     }
     emit();
@@ -88,9 +120,11 @@ export function useCart() {
 
   useEffect(() => {
     cartStore.hydrate();
-    const sync = () => cartStore.hydrate();
-    window.addEventListener("cari:cart-added", sync);
-    return () => window.removeEventListener("cari:cart-added", sync);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) cartStore.syncFromStorage();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const total = useMemo(
@@ -107,18 +141,6 @@ export function useCart() {
     setQty: cartStore.setQty,
     remove: cartStore.remove,
     clear: cartStore.clear,
+    revalidate: cartStore.revalidate,
   };
-}
-
-const CartContext = createContext<ReturnType<typeof useCart> | null>(null);
-
-export function CartProvider({ children }: { children: ReactNode }) {
-  const value = useCart();
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
-}
-
-export function useCartContext() {
-  const ctx = useContext(CartContext);
-  if (!ctx) throw new Error("useCartContext must be used within CartProvider");
-  return ctx;
 }

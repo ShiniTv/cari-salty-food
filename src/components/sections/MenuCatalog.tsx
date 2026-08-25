@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AddToCartButton } from "../cart/Cart";
+import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuCategory, type MenuItem, type MenuCategoryId } from "../../data/menu";
 import { LOCAL_MEDIA } from "../../lib/img";
 import { CariIcon } from "../ui/CariIcon";

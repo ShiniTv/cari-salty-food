@@ -96,6 +96,21 @@ describe("recalculatePedido", () => {
       expect(result.items[0].image).toBe("https://cdn.example/x.jpg");
     }
   });
+
+  it("applies site-wide promo discount and shipping", () => {
+    const result = recalculatePedido([{ id: "cari", qty: 2, price: 1 }], catalog, {
+      descuentoPct: 10,
+      costoEnvio: 1.5,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.subtotal).toBe(20);
+      expect(result.descuento).toBe(2);
+      expect(result.descuento_pct).toBe(10);
+      expect(result.costo_envio).toBe(1.5);
+      expect(result.total).toBe(19.5);
+    }
+  });
 });
 
 describe("pedidoRequestSchema security", () => {

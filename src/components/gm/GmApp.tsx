@@ -24,8 +24,9 @@ import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
 import { PedidosDesk } from "./PedidosDesk";
+import { SalesDashboard } from "./SalesDashboard";
 
-type Tab = "menu" | "pedidos" | "promos" | "media" | "contenido" | "reseñas";
+type Tab = "menu" | "pedidos" | "ventas" | "promos" | "media" | "contenido" | "reseñas";
 
 type MediaRow = {
   id: string;
@@ -99,6 +100,7 @@ function toLocalItems(rows: {
 const TAB_ITEMS: { id: Tab; label: string; short: string }[] = [
   { id: "menu", label: "Menú", short: "M" },
   { id: "pedidos", label: "Pedidos", short: "O" },
+  { id: "ventas", label: "Ventas", short: "V" },
   { id: "promos", label: "Promos", short: "P" },
   { id: "media", label: "Imágenes", short: "I" },
   { id: "reseñas", label: "Reseñas", short: "R" },
@@ -210,6 +212,8 @@ export function GmApp() {
   const [content, setContent] = useState<ContentRow[]>([
     { section_key: "contacto", field_key: "horarios", value_text: "Consulta horarios por WhatsApp o Instagram" },
     { section_key: "contacto", field_key: "zonas_delivery", value_text: "Consultar por WhatsApp al pedir" },
+    { section_key: "ops", field_key: "horario", value_text: "Mo-Su 17:00-23:00" },
+    { section_key: "ops", field_key: "cerrado", value_text: "0" },
     { section_key: "home", field_key: "tagline", value_text: "Creadores de las burgers #1 de la ciudad" },
     { section_key: "home", field_key: "slogan", value_text: "Aquí serás un poco FELIZ" },
     { section_key: "pago", field_key: "titular", value_text: "Cari Salty Food" },
@@ -375,6 +379,7 @@ export function GmApp() {
       const k = e.key.toLowerCase();
       if (k === "m") setTab("menu");
       else if (k === "o") setTab("pedidos");
+      else if (k === "v") setTab("ventas");
       else if (k === "p") setTab("promos");
       else if (k === "i") setTab("media");
       else if (k === "r") setTab("reseñas");
@@ -1652,9 +1657,12 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           )}
 
           {/* PEDIDOS */}
-          {tab === "pedidos" && (
+          {tab === "pedidos" && supabase && (
             <PedidosDesk supabase={supabase} success={success} error={error} />
           )}
+
+          {/* VENTAS */}
+          {tab === "ventas" && supabase && <SalesDashboard supabase={supabase} />}
 
           {/* MEDIA */}
           {tab === "media" && (
@@ -2148,6 +2156,41 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                     </div>
                   ))}
                 </div>
+              </Card>
+
+              <Card className="p-5 sm:p-6">
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg uppercase tracking-tight text-white">Operación</h2>
+                    <p className="mt-1 text-xs text-white/40">
+                      Cierre manual y horario que bloquea el checkout online.
+                    </p>
+                  </div>
+                  <Toggle
+                    checked={content.find((r) => r.section_key === "ops" && r.field_key === "cerrado")?.value_text === "1"}
+                    label={
+                      content.find((r) => r.section_key === "ops" && r.field_key === "cerrado")?.value_text === "1"
+                        ? "Cerrado ahora"
+                        : "Abierto (según horario)"
+                    }
+                    onChange={() => {
+                      setContent((prev) => {
+                        const next = [...prev];
+                        const idx = next.findIndex((r) => r.section_key === "ops" && r.field_key === "cerrado");
+                        const cur = idx >= 0 ? next[idx].value_text === "1" : false;
+                        const row = { section_key: "ops", field_key: "cerrado", value_text: cur ? "0" : "1" };
+                        if (idx >= 0) next[idx] = row;
+                        else next.push(row);
+                        return next;
+                      });
+                    }}
+                  />
+                </div>
+                <p className="text-[12px] text-white/45">
+                  Guardá los textos abajo para publicar el cierre / horario (
+                  <code className="text-white/60">ops.horario</code> formato{" "}
+                  <code className="text-white/60">Mo-Su 17:00-23:00</code>).
+                </p>
               </Card>
 
               <Card className="p-5 sm:p-6">

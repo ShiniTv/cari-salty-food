@@ -24,6 +24,7 @@ const pathname = Astro.url.pathname;
           NAV.map((item) => (
             <a
               href={item.href}
+              aria-current={pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href)) ? "page" : undefined}
               class:list={[
                 "rounded-full px-3 py-1.5 text-[12px] font-semibold tracking-[0.01em] transition-colors",
                 pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href))
@@ -89,6 +90,7 @@ const pathname = Astro.url.pathname;
       NAV.map((item) => (
         <a
           href={item.href}
+          aria-current={pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href)) ? "page" : undefined}
           class="font-display py-2.5 text-[1.65rem] uppercase leading-none tracking-tight text-white/90 transition hover:text-[var(--color-orange)]"
         >
           {item.label}
@@ -132,11 +134,35 @@ const pathname = Astro.url.pathname;
     btn.setAttribute("aria-expanded", String(open));
     btn.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
     document.body.style.overflow = open ? "hidden" : "";
+    if (open) {
+      const first = panel.querySelector("a, button");
+      if (first instanceof HTMLElement) first.focus();
+    } else {
+      btn.focus();
+    }
+  }
+
+  function trapMobileNav(e) {
+    const panel = document.getElementById("mobile-nav");
+    if (!panel || panel.classList.contains("hidden") || e.key !== "Tab") return;
+    const focusable = panel.querySelectorAll("a, button, [tabindex]:not([tabindex='-1'])");
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   const w = window;
   if (!w.__cariNavBound) {
     w.__cariNavBound = true;
+
+    document.addEventListener("keydown", trapMobileNav);
 
     document.addEventListener("click", (e) => {
       const target = e.target;
@@ -193,6 +219,9 @@ const pathname = Astro.url.pathname;
 
     window.addEventListener("cari:cart-updated", updateCartButton);
     window.addEventListener("cari:cart-added", updateCartButton);
+    window.addEventListener("storage", function (e) {
+      if (e.key === "cari-cart-v1") updateCartButton();
+    });
 
     updateCartButton();
   }

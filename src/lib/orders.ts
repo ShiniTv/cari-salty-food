@@ -46,6 +46,8 @@ export const pedidoRequestSchema = z.object({
   notas: z.string().max(500).nullable().optional(),
   tipo: z.enum(["delivery", "pickup"]),
   direccion: z.string().max(240).nullable().optional(),
+  /** Delivery zone id — cost resolved server-side; never trust client fee. */
+  zona_id: z.string().min(1).max(80).nullable().optional(),
 });
 
 export type PedidoRequest = z.infer<typeof pedidoRequestSchema>;
@@ -59,19 +61,31 @@ export type CatalogPriceRow = {
   imagen_url?: string | null;
 };
 
+export type RecalculateOptions = {
+  /** Active site-wide promo discount (0–100). Applied to item subtotal only. */
+  descuentoPct?: number | null;
+  /** Delivery fee in USD (0 for pickup). Never trust client — resolve server-side. */
+  costoEnvio?: number | null;
+};
+
+export type RecalculateOk = {
+  ok: true;
+  items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[];
+  subtotal: number;
+  descuento: number;
+  descuento_pct: number;
+  costo_envio: number;
+  total: number;
+};
+
 export function recalculatePedido(
   lines: CartLineInput[],
   catalog: CatalogPriceRow[],
-):
-  | {
-      ok: true;
-      items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[];
-      total: number;
-    }
-  | { ok: false; error: string } {
+  opts: RecalculateOptions = {},
+): RecalculateOk | { ok: false; error: string } {
   const byId = new Map(catalog.map((c) => [c.id, c]));
   const items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[] = [];
-  let total = 0;
+  let subtotal = 0;
 
   for (const line of lines) {
     const row = byId.get(line.id);
@@ -87,10 +101,21 @@ export function recalculatePedido(
       notes: line.notes,
       image: row.imagen_url || line.image || null,
     });
-    total += price * line.qty;
+    subtotal += price * line.qty;
   }
 
-  return { ok: true, items, total: Math.round(total * 100) / 100 };
+  subtotal = Math.round(subtotal * 100) / 100;
+  const pctRaw = Number(opts.descuentoPct ?? 0);
+  const descuento_pct =
+    Number.isFinite(pctRaw) && pctRaw > 0 ? Math.min(100, Math.max(0, Math.round(pctRaw * 100) / 100)) : 0;
+  const descuento = descuento_pct > 0 ? Math.round(subtotal * (descuento_pct / 100) * 100) / 100 : 0;
+  const costo_envio =
+    opts.costoEnvio != null && Number.isFinite(Number(opts.costoEnvio)) && Number(opts.costoEnvio) > 0
+      ? Math.round(Number(opts.costoEnvio) * 100) / 100
+      : 0;
+  const total = Math.round((subtotal - descuento + costo_envio) * 100) / 100;
+
+  return { ok: true, items, subtotal, descuento, descuento_pct, costo_envio, total };
 }
 
 /** Short human code e.g. CARI-A3F2 */

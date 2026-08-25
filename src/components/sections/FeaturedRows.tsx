@@ -1,18 +1,10 @@
-import { AddToCartButton } from "../cart/Cart";
-import type { MenuItem } from "../../data/menu";
+import { AddToCartButton } from "../cart/AddToCartButton";
+import { formatPrice, type MenuItem } from "../../data/menu";
 
 export type FeaturedRow = MenuItem & {
   imageSrc?: string;
   imageSrcSet?: string;
 };
-
-function formatPrice(n: number) {
-  return new Intl.NumberFormat("es-VE", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: n % 1 === 0 ? 0 : 2,
-  }).format(n);
-}
 
 /** One island for all featured add-to-cart actions + rows (images pre-resolved in Astro). */
 export function FeaturedRows({ items }: { items: FeaturedRow[] }) {

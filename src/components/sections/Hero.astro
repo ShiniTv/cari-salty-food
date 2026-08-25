@@ -19,7 +19,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
     <OptImg
       id="hero-img"
       src={image}
-      alt=""
+      alt={`Hamburguesas y comida callejera de ${SITE.name} en ${SITE.city}`}
       class="absolute inset-0 h-full w-full scale-[1.08] object-cover object-center opacity-[0.88]"
       data-animate="hero-zoom"
       width={1920}

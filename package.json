@@ -17,6 +17,9 @@
     "test:smoke": "node scripts/smoke-perf.mjs",
     "test:verify": "node scripts/verify-buttons.mjs && node scripts/verify-cart-flow.mjs && node scripts/verify-menu-add.mjs",
     "test:verify:prod": "node scripts/verify-prod.mjs",
+    "typecheck": "astro check",
+    "lint": "eslint \"src/**/*.{ts,tsx,astro,js,mjs}\" --max-warnings=50",
+    "test:coverage": "vitest run --coverage",
     "lhci": "lhci autorun"
   },
   "dependencies": {
@@ -44,12 +47,17 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.10",
     "@lhci/cli": "^0.15.1",
     "@playwright/test": "^1.51.0",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^26.1.2",
     "@vitest/coverage-v8": "^4.1.0",
+    "eslint": "^10.9.1",
+    "eslint-plugin-astro": "^1.7.0",
     "jsdom": "^28.1.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.68.0",
     "vitest": "^4.1.0"
   },
   "overrides": {

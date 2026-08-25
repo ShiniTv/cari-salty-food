@@ -5,7 +5,19 @@ import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } fro
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
-import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
+import { CariIcon } from "../ui/CariIcon";
+export { AddToCartButton } from "./AddToCartButton";
+
+type CatalogItem = {
+  id: string;
+  title: string;
+  price: number;
+  disponible: boolean;
+  image: string | null;
+  category?: string;
+};
+
+type DeliveryZona = { id: string; nombre: string; costo_usd: number };
 
 function setLenisLocked(locked: boolean) {
   const lenis = (window as any).__cariLenis as { stop?: () => void; start?: () => void } | undefined;
@@ -28,94 +40,6 @@ const fieldBase =
 const fieldOk = `${fieldBase} border border-transparent`;
 const fieldError = `${fieldBase} border border-red-400/70`;
 
-export function AddToCartButton({
-  item,
-  compact = false,
-  tone = "orange",
-}: {
-  item: MenuItem;
-  compact?: boolean;
-  tone?: "orange" | "ink" | "onOrange";
-}) {
-  const { add, setQty, lines } = useCart();
-  const [added, setAdded] = useState(false);
-  const qty = lines.find((l) => l.id === item.id && !(l.notes || ""))?.qty ?? 0;
-
-  const addClass =
-    tone === "ink"
-      ? "inline-flex min-h-10 items-center justify-center rounded-[var(--radius-cta)] border border-black/20 bg-transparent px-4 text-[13px] font-medium text-black transition hover:bg-black hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-      : tone === "onOrange"
-        ? "inline-flex min-h-10 items-center justify-center rounded-[var(--radius-cta)] border border-white/40 bg-transparent px-4 text-[13px] font-medium text-white transition hover:bg-black hover:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 py-2 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
-
-  const stepperBtn =
-    tone === "onOrange"
-      ? "flex h-8 w-8 items-center justify-center rounded-full text-black transition hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-      : "flex h-8 w-8 items-center justify-center rounded-full text-black transition hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
-
-  const handleAdd = () => {
-    add(itemToCartLine(item));
-    setAdded(true);
-    window.dispatchEvent(new CustomEvent("cari:cart-added", { detail: { title: item.title } }));
-    window.setTimeout(() => setAdded(false), 1200);
-  };
-
-  // Apple Store pattern: once in the bag, show an inline stepper
-  if (qty > 0) {
-    return (
-      <span
-        className={`inline-flex h-10 items-center justify-between gap-0.5 rounded-[var(--radius-cta)] p-1 ${
-          tone === "orange"
-            ? "bg-[var(--color-orange)]"
-            : tone === "onOrange"
-              ? "bg-white"
-              : "bg-black text-white"
-        }`}
-        role="group"
-        aria-label={`Cantidad ${item.title}: ${qty}`}
-      >
-        <button
-          type="button"
-          aria-label={`Quitar uno de ${item.title}`}
-          className={stepperBtn}
-          onClick={() => setQty(item.id, qty - 1)}
-        >
-          <CariIcon name="minus" size={14} />
-        </button>
-        <span key={qty} className="cari-pop min-w-6 text-center text-[13px] font-bold tabular-nums text-black">
-          {qty}
-        </span>
-        <button
-          type="button"
-          aria-label={`Agregar uno más de ${item.title}`}
-          className={stepperBtn}
-          onClick={() => handleAdd()}
-        >
-          <CariIcon name="plus" size={14} />
-        </button>
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      aria-label={added ? `${item.title} agregado` : `Agregar ${item.title}`}
-      className={compact ? `${addClass} min-h-10 min-w-10 px-0` : addClass}
-      onClick={handleAdd}
-    >
-      {compact ? (
-        <CariMorphIcon from="plus" to="check" active={added} size={16} />
-      ) : (
-        <>
-          <CariMorphIcon from="plus" to="check" active={added} size={15} />
-          <span>{added ? "Agregado" : "Agregar"}</span>
-        </>
-      )}
-    </button>
-  );
-}
-
 type SuccessState = {
   codigo: string;
   total: number;
@@ -123,22 +47,34 @@ type SuccessState = {
 };
 
 export function CartTicket() {
-  const { lines, total, count, setQty, remove, clear, add } = useCart();
+  const { lines, total, count, setQty, remove, clear, add, revalidate } = useCart();
   const [open, setOpen] = useState(false);
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [notas, setNotas] = useState("");
   const [direccion, setDireccion] = useState("");
   const [tipo, setTipo] = useState<"delivery" | "pickup">("delivery");
+  const [zonaId, setZonaId] = useState("");
+  const [zonas, setZonas] = useState<DeliveryZona[]>([]);
+  const [descuentoPct, setDescuentoPct] = useState(0);
+  const [shopOpen, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
+  const [liveItems, setLiveItems] = useState<CatalogItem[]>([]);
+  const [staleNotice, setStaleNotice] = useState("");
   const [sending, setSending] = useState(false);
   const [serverError, setServerError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ nombre?: string; telefono?: string; direccion?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    nombre?: string;
+    telefono?: string;
+    direccion?: string;
+    zona?: string;
+  }>({});
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [lastRemoved, setLastRemoved] = useState<CartLine | null>(null);
   const [copied, setCopied] = useState(false);
   const [usdVes, setUsdVes] = useState<number | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const nombreRef = useRef<HTMLInputElement>(null);
   const telefonoRef = useRef<HTMLInputElement>(null);
@@ -151,12 +87,32 @@ export function CartTicket() {
   const direccionErrId = useId();
   const snapshotRef = useRef(lines);
 
-  /** Cross-sell: complementos fuera del carrito; preferimos ítems con foto para no mostrar placeholders. */
+  const catalogPool = liveItems.length
+    ? liveItems.map(
+        (i) =>
+          ({
+            id: i.id,
+            title: i.title,
+            price: i.price,
+            image: i.image || undefined,
+            category: (i.category || "extras") as MenuItem["category"],
+            description: "",
+            disponible: i.disponible,
+            orden: 0,
+            destacado: false,
+            nuevo: false,
+          }) satisfies MenuItem,
+      )
+    : MENU_ITEMS;
+
+  /** Cross-sell: complementos fuera del carrito; preferimos ítems con foto. */
   const suggestions = useMemo(() => {
     const inCart = new Set(lines.map((l) => l.id));
-    const present = new Set(lines.map((l) => getItemById(l.id)?.category));
-    const pool = MENU_ITEMS.filter((i) => !inCart.has(i.id) && i.disponible !== false);
-    const rank = (i: (typeof MENU_ITEMS)[number]) => {
+    const present = new Set(
+      lines.map((l) => catalogPool.find((c) => c.id === l.id)?.category ?? getItemById(l.id)?.category),
+    );
+    const pool = catalogPool.filter((i) => !inCart.has(i.id) && i.disponible !== false);
+    const rank = (i: MenuItem) => {
       let s = 0;
       if (present.has("burgers") || present.has("salchipapas") || present.has("hotdogs")) {
         if (i.category === "bebidas") s += 4;
@@ -172,15 +128,19 @@ export function CartTicket() {
     const withImg = ranked.filter((i) => Boolean(i.image));
     const without = ranked.filter((i) => !i.image);
     return [...withImg, ...without].slice(0, 3);
-  }, [lines]);
+  }, [lines, catalogPool]);
+
+  const selectedZona = zonas.find((z) => z.id === zonaId);
+  const costoEnvio = tipo === "delivery" && selectedZona ? selectedZona.costo_usd : 0;
+  const descuento = descuentoPct > 0 ? Math.round(total * (descuentoPct / 100) * 100) / 100 : 0;
+  const grandTotal = Math.round((total - descuento + costoEnvio) * 100) / 100;
 
   const dataStarted = Boolean(nombre.trim()) || Boolean(telefono.trim());
   const dataReady =
     Boolean(nombre.trim()) &&
     telefono.trim().replace(/\D/g, "").length >= 7 &&
-    (tipo === "pickup" || Boolean(direccion.trim()));
+    (tipo === "pickup" || (Boolean(direccion.trim()) && Boolean(zonaId)));
   const step = dataReady ? 3 : dataStarted ? 2 : count > 0 ? 1 : 0;
-
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -204,6 +164,35 @@ export function CartTicket() {
       ctrl.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch("/api/catalog")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.ok) return;
+        const items = (d.items || []) as CatalogItem[];
+        setLiveItems(items);
+        setDescuentoPct(Number(d.descuento_pct) || 0);
+        setZonas((d.zonas || []) as DeliveryZona[]);
+        if (d.open) setShopOpen(d.open);
+        if (items.length) {
+          const removed = revalidate(items);
+          if (removed.length) {
+            setStaleNotice(
+              `Actualizamos el carrito: no disponibles — ${removed.join(", ")}.`,
+            );
+          } else {
+            setStaleNotice("");
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, revalidate]);
 
   useEffect(() => {
     if (!open) return;
@@ -235,7 +224,6 @@ export function CartTicket() {
       document.body.style.overflow = prev;
       setLenisLocked(false);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   function closeSheet() {
@@ -270,11 +258,16 @@ export function CartTicket() {
   async function sendOrder() {
     setServerError("");
     setFieldErrors({});
-    const errs: { nombre?: string; telefono?: string; direccion?: string } = {};
+    if (shopOpen && !shopOpen.open) {
+      setServerError(`${shopOpen.label}. Horario: ${shopOpen.hours}.`);
+      return;
+    }
+    const errs: { nombre?: string; telefono?: string; direccion?: string; zona?: string } = {};
     if (!nombre.trim()) errs.nombre = "Ingresá tu nombre";
     if (telefono.trim().replace(/\D/g, "").length < 7) errs.telefono = "Ingresá un teléfono válido";
     if (tipo === "delivery" && !direccion.trim()) errs.direccion = "Ingresá dirección o punto de referencia";
-    if (errs.nombre || errs.telefono || errs.direccion) {
+    if (tipo === "delivery" && !zonaId) errs.zona = "Seleccioná una zona de delivery";
+    if (errs.nombre || errs.telefono || errs.direccion || errs.zona) {
       setFieldErrors(errs);
       const first = errs.nombre ? nombreRef : errs.telefono ? telefonoRef : direccionRef;
       window.setTimeout(() => first.current?.focus(), 0);
@@ -285,12 +278,13 @@ export function CartTicket() {
     snapshotRef.current = lines;
     const payload = {
       items_json: lines,
-      total_estimado: total,
+      total_estimado: grandTotal,
       nombre_cliente: nombre.trim(),
       telefono: telefono.trim(),
       notas: notas.trim() || null,
       tipo,
       direccion: tipo === "delivery" ? direccion.trim() : null,
+      zona_id: tipo === "delivery" ? zonaId : null,
     };
 
     try {
@@ -301,16 +295,17 @@ export function CartTicket() {
       });
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.codigo) {
-        setServerError(
-          data?.error ||
-            "Pedido listo para WhatsApp; el local puede no verlo en el panel. Podés avisar por chat.",
-        );
+        const msg = data?.error || "No pudimos confirmar el pedido. Revisá tu conexión o escribinos por WhatsApp.";
+        setServerError(msg);
+        if (typeof msg === "string" && msg.includes("no disponible")) {
+          setStaleNotice(msg);
+        }
         setSending(false);
         return;
       }
 
       const codigo = String(data.codigo).toUpperCase();
-      const serverTotal = typeof data.total === "number" ? data.total : total;
+      const serverTotal = typeof data.total === "number" ? data.total : grandTotal;
       window.dispatchEvent(
         new CustomEvent("cari:analytics", {
           detail: { event: "pedido_creado", total: serverTotal, count, codigo },
@@ -320,7 +315,9 @@ export function CartTicket() {
       setLastRemoved(null);
       setSuccess({ codigo, total: serverTotal, stored: Boolean(data.stored) });
     } catch {
-      setServerError("Pedido listo para WhatsApp; el local puede no verlo en el panel.");
+      setServerError(
+        "Sin conexión. Revisá tu red o escribinos por WhatsApp con el detalle del pedido.",
+      );
     }
     setSending(false);
   }
@@ -760,6 +757,30 @@ export function CartTicket() {
                           ? "Te lo llevamos hasta la puerta."
                           : "Pasás a retirarlo por el local."}
                       </p>
+                      {tipo === "delivery" && zonas.length > 0 && (
+                        <label className="mt-3 block">
+                          <span className="text-[12px] font-medium text-[var(--color-muted)]">Zona de delivery</span>
+                          <select
+                            value={zonaId}
+                            onChange={(e) => {
+                              setZonaId(e.target.value);
+                              if (fieldErrors.zona) setFieldErrors((f) => ({ ...f, zona: undefined }));
+                            }}
+                            className={fieldErrors.zona ? fieldError : fieldOk}
+                            aria-invalid={Boolean(fieldErrors.zona)}
+                          >
+                            <option value="">Elegí tu zona…</option>
+                            {zonas.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.nombre} — {formatPrice(z.costo_usd)}
+                              </option>
+                            ))}
+                          </select>
+                          {fieldErrors.zona && (
+                            <p className="mt-1.5 text-[12px] text-red-400">{fieldErrors.zona}</p>
+                          )}
+                        </label>
+                      )}
                     </section>
 
                     <section>
@@ -853,6 +874,16 @@ export function CartTicket() {
                     <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
                       El local confirma disponibilidad y te muestra cómo pagar en tu enlace de pedido.
                     </p>
+                    {shopOpen && !shopOpen.open && (
+                      <p className="rounded-[var(--radius-md)] bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200" role="status">
+                        {shopOpen.label}. Horario: {shopOpen.hours}.
+                      </p>
+                    )}
+                    {staleNotice && (
+                      <p className="rounded-[var(--radius-md)] bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200" role="status">
+                        {staleNotice}
+                      </p>
+                    )}
                     {serverError && (
                       <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] px-4 py-3">
                         <p id={errorId} role="alert" className="text-[13px] text-red-400">
@@ -872,24 +903,42 @@ export function CartTicket() {
 
                 <div className="shrink-0 bg-[var(--color-surface)] px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
                   <div className="mb-3 h-px bg-gradient-to-r from-transparent via-[var(--color-border)] to-transparent" />
+                  <div className="mb-3 space-y-1 text-[12px] text-[var(--color-muted)]">
+                    <div className="flex justify-between gap-3">
+                      <span>
+                        {count} {count === 1 ? "ítem" : "ítems"}
+                      </span>
+                      <span className="tabular-nums text-[var(--color-white)]">{formatPrice(total)}</span>
+                    </div>
+                    {descuento > 0 && (
+                      <div className="flex justify-between gap-3 text-emerald-300/90">
+                        <span>Promo −{descuentoPct}%</span>
+                        <span className="tabular-nums">−{formatPrice(descuento)}</span>
+                      </div>
+                    )}
+                    {costoEnvio > 0 && (
+                      <div className="flex justify-between gap-3">
+                        <span>Envío</span>
+                        <span className="tabular-nums text-[var(--color-white)]">{formatPrice(costoEnvio)}</span>
+                      </div>
+                    )}
+                  </div>
                   <div className="mb-4 flex items-end justify-between gap-3">
                     <div>
-                      <p className="text-[12px] text-[var(--color-muted)]">
-                        {count} {count === 1 ? "ítem" : "ítems"}
-                      </p>
+                      <p className="text-[12px] text-[var(--color-muted)]">Total</p>
                       {usdVes != null && (
                         <p className="mt-1 text-[12px] tabular-nums text-[var(--color-muted)]">
-                          ≈ {formatVes(toVes(total, usdVes))} Bs
+                          ≈ {formatVes(toVes(grandTotal, usdVes))} Bs
                         </p>
                       )}
                     </div>
-                    <p key={total} className="cari-pop font-display text-[1.75rem] leading-none tabular-nums text-[var(--color-white)]">
-                      {formatPrice(total)}
+                    <p key={grandTotal} className="cari-pop font-display text-[1.75rem] leading-none tabular-nums text-[var(--color-white)]">
+                      {formatPrice(grandTotal)}
                     </p>
                   </div>
                   <button
                     type="button"
-                    disabled={sending || count === 0}
+                    disabled={sending || count === 0 || Boolean(shopOpen && !shopOpen.open)}
                     onClick={sendOrder}
                     className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[15px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60"
                   >

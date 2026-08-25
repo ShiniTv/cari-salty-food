@@ -188,12 +188,70 @@ export async function getAllItemsForPricing(): Promise<
   }));
 }
 
+/** Best active site-wide promo discount percentage (0 if none). */
+export async function getActiveDiscountPct(): Promise<number> {
+  const promos = await getActivePromotions();
+  let best = 0;
+  for (const p of promos) {
+    const pct = Number(p.descuento_pct ?? 0);
+    if (Number.isFinite(pct) && pct > best) best = pct;
+  }
+  return best;
+}
+
+export type DeliveryZona = {
+  id: string;
+  nombre: string;
+  costo_usd: number;
+  activa: boolean;
+  orden: number;
+};
+
+const FALLBACK_ZONAS: DeliveryZona[] = [
+  { id: "centro", nombre: "Centro / Casco", costo_usd: 1.5, activa: true, orden: 1 },
+  { id: "barrios", nombre: "Barrios cercanos", costo_usd: 2, activa: true, orden: 2 },
+  { id: "afuera", nombre: "Zonas alejadas", costo_usd: 3, activa: true, orden: 3 },
+];
+
+export async function getDeliveryZonas(): Promise<DeliveryZona[]> {
+  const { configured } = getSupabaseEnv();
+  if (!configured) return FALLBACK_ZONAS;
+
+  const client = createServiceClient() || createBrowserClient();
+  if (!client) return FALLBACK_ZONAS;
+
+  try {
+    const { data } = await client
+      .from("delivery_zonas")
+      .select("id, nombre, costo_usd, activa, orden")
+      .eq("activa", true)
+      .order("orden");
+    if (!data?.length) return FALLBACK_ZONAS;
+    return data.map((r) => ({
+      id: r.id,
+      nombre: r.nombre,
+      costo_usd: Number(r.costo_usd),
+      activa: r.activa,
+      orden: r.orden,
+    }));
+  } catch {
+    return FALLBACK_ZONAS;
+  }
+}
+
+export async function getDeliveryZonaById(id: string): Promise<DeliveryZona | null> {
+  const zonas = await getDeliveryZonas();
+  return zonas.find((z) => z.id === id) || null;
+}
+
 export async function getSiteContent(): Promise<SiteContentMap> {
   const defaults: SiteContentMap = {
     "home.tagline": SITE.tagline,
     "home.slogan": SITE.slogan,
     "contacto.horarios": SITE.hoursPlaceholder,
     "contacto.zonas_delivery": "Consultar por WhatsApp al pedir",
+    "ops.horario": SITE.openingHours,
+    "ops.cerrado": "0",
     "pago.titular": "Cari Salty Food",
     "pago.pago_movil": SITE.whatsappDisplay,
     "pago.banco": "Consultar en el panel",

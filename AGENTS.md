@@ -19,7 +19,9 @@ npm run dev -- --background    # levanta y vuelve el prompt
 
 | Comando | Qué corre | Notas |
 |---|---|---|
-| `npm run test:unit` | Vitest (20 tests unit/security) | Sin dev server |
+| `npm run test:unit` | Vitest (unit/security en `src/lib`) | Sin dev server |
+| `npm run typecheck` | `astro check` | Sin dev server |
+| `npm run lint` | ESLint | Sin dev server |
 | `npm run build` | Build de producción SSR | Sin dev server |
 | `npm run test:e2e` | Playwright smoke (8) | Levanta su propio server |
 | `npm run test:e2e -- --project=chromium tests/gm.spec.ts` | E2E GM (login, CRUD precio, RLS deny, media) | Requiere credenciales de test; sin ellas hace skip |
@@ -61,11 +63,13 @@ npx vercel --prod         # deploy manual alternativo
 ## 4. Gotchas
 
 - **`_jsxDEV is not a function` en dev** → cache Vite obsoleta: borrar `node_modules/.vite` y reiniciar el dev server.
-- **Playwright "Executable doesn't exist"** → `npx playwright install chromium`. Los scripts `scripts/verify-*.mjs` tienen hardcodeada la ruta al EXE (`ms-playwright\chromium_headless_shell-1234\...`); actualizarla si cambia la versión.
+- **Playwright "Executable doesn't exist"** → `npx playwright install chromium`. Los scripts `scripts/verify-*.mjs` usan `chromium.launch()` sin path hardcodeado.
 - **Menú sin cambios del panel** → `/menu` debe responder `cache=MISS` (excluida de ISR). Si vuelve `HIT`, revisar `astro.config.mjs`.
 - **GM no guarda** → verificar rol `gm` en `public.profiles` y que `SUPABASE_SERVICE_ROLE_KEY` exista en el entorno (server), no solo en `.env.local` local.
-- **Edge function `create-pedido`** es legacy; los pedidos entran por `/api/pedidos`. No desplegar/reutilizar.
-- **Rate limit** de pedidos es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
+- **Edge function `create-pedido`** fue eliminada del repo; los pedidos entran solo por `/api/pedidos`.
+- **Rate limit** de pedidos/portal/comprobante es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
+- **`CRON_SECRET`** es obligatorio en producción: sin él `/api/cron/tasa` responde 503.
+- **`ALERT_WEBHOOK_URL`** (opcional) recibe POST JSON en fallos de API (`src/lib/observability.ts`).
 - **CSP en `vercel.json`**: `script-src 'unsafe-inline'` es necesario por los scripts inline que emite Astro (island hydration + theme); los nonces requieren una integración custom que no existe. `'unsafe-eval'` no lo usa GSAP 3.15 (verificado en bundle) y solo aparece en libs de server (Supabase, node-side); quitarlo del cliente es viable pero hay que validar animaciones en prod antes.
 - **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
 - **`test:verify` cuelga en `networkidle`** contra el dev server: el WebSocket de HMR de Vite (`ws://localhost:4321`) nunca cierra y `waitUntil: "networkidle"` de Playwright lo cuenta como conexión activa. Es ambiental (no es una regresión); para correrlos localmente hay que apuntar a un server sin HMR (ej. `node scripts/verify-buttons.mjs http://<prod>`) o usar un timepo más generoso.
@@ -74,7 +78,7 @@ npx vercel --prod         # deploy manual alternativo
 
 ## 5. Conteo de archivos clave
 
-- API: `src/pages/api/pedidos.ts` (POST), `api/pedidos/[codigo].ts` (GET), `api/pedidos/[codigo]/comprobante.ts` (POST).
-- Panel GM: `src/pages/gm/` + `src/components/gm/` (login, CRUD menú/promos/media/textos, pedidos).
-- Migraciones Supabase: `supabase/migrations/` (0000 schema · 0001 seed · 0002 GM/security · 0003 pedidos ops).
-- CI: `.github/workflows/ci.yml` (Node 22, vitest, build, playwright chromium, audit).
+- API: `src/pages/api/pedidos.ts` (POST), `api/pedidos/[codigo].ts` (GET), `api/pedidos/[codigo]/comprobante.ts` (POST), `api/catalog.ts`, `api/cron/tasa.ts`, `api/tasa.ts`.
+- Panel GM: `src/pages/gm/` + `src/components/gm/` (login, CRUD menú/promos/media/textos, pedidos, ventas).
+- Migraciones Supabase: `supabase/migrations/` (schema · seed · GM/security · pedidos ops · rates · reseñas · realtime · delivery/ops · indexes).
+- CI: `.github/workflows/ci.yml` (Node 22, typecheck, lint, vitest, build, playwright chromium, audit, LHCI).

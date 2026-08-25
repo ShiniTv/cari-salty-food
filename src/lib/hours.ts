@@ -1,0 +1,110 @@
+/**
+ * Operational hours for checkout gating.
+ * Default format: "Mo-Su 17:00-23:00" (same as SITE.openingHours / schema.org).
+ * Manual override via site_content ops.cerrado = "1".
+ */
+
+const DAY_MAP: Record<string, number> = {
+  Su: 0,
+  Mo: 1,
+  Tu: 2,
+  We: 3,
+  Th: 4,
+  Fr: 5,
+  Sa: 6,
+};
+
+export type HoursParsed = {
+  days: Set<number>;
+  openMin: number; // minutes from midnight
+  closeMin: number;
+};
+
+/** Parse "Mo-Su 17:00-23:00" or "Mo-Fr 11:00-15:00". Returns null if unparseable. */
+export function parseOpeningHours(raw: string): HoursParsed | null {
+  const m = raw.trim().match(/^([A-Za-z]{2})-([A-Za-z]{2})\s+(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const startDay = DAY_MAP[m[1]];
+  const endDay = DAY_MAP[m[2]];
+  if (startDay === undefined || endDay === undefined) return null;
+  const openMin = Number(m[3]) * 60 + Number(m[4]);
+  const closeMin = Number(m[5]) * 60 + Number(m[6]);
+  if (!Number.isFinite(openMin) || !Number.isFinite(closeMin)) return null;
+
+  const days = new Set<number>();
+  if (startDay <= endDay) {
+    for (let d = startDay; d <= endDay; d++) days.add(d);
+  } else {
+    for (let d = startDay; d <= 6; d++) days.add(d);
+    for (let d = 0; d <= endDay; d++) days.add(d);
+  }
+  return { days, openMin, closeMin };
+}
+
+export type OpenStatus = {
+  open: boolean;
+  reason?: "closed_manual" | "outside_hours" | "bad_config";
+  label: string;
+  hoursRaw: string;
+};
+
+function caracasNowParts(now = new Date()): { day: number; minutes: number } {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Caracas",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(now);
+  const weekday = parts.find((p) => p.type === "weekday")?.value || "";
+  const hour = Number(parts.find((p) => p.type === "hour")?.value || 0);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value || 0);
+  const dayMap: Record<string, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  };
+  return { day: dayMap[weekday] ?? now.getDay(), minutes: hour * 60 + minute };
+}
+
+/**
+ * Decide if the shop accepts orders right now.
+ * @param hoursRaw e.g. content["ops.horario"] || SITE.openingHours
+ * @param cerradoManual content["ops.cerrado"] === "1"
+ */
+export function getOpenStatus(
+  hoursRaw: string,
+  cerradoManual: boolean,
+  now = new Date(),
+): OpenStatus {
+  if (cerradoManual) {
+    return {
+      open: false,
+      reason: "closed_manual",
+      label: "Cerrado temporalmente",
+      hoursRaw,
+    };
+  }
+  const parsed = parseOpeningHours(hoursRaw);
+  if (!parsed) {
+    // Fail open if config is broken — don't block the whole business
+    return { open: true, reason: "bad_config", label: "Abierto", hoursRaw };
+  }
+  const { day, minutes } = caracasNowParts(now);
+  if (!parsed.days.has(day)) {
+    return { open: false, reason: "outside_hours", label: "Cerrado hoy", hoursRaw };
+  }
+  const inWindow =
+    parsed.openMin <= parsed.closeMin
+      ? minutes >= parsed.openMin && minutes < parsed.closeMin
+      : minutes >= parsed.openMin || minutes < parsed.closeMin; // overnight
+  if (!inWindow) {
+    return { open: false, reason: "outside_hours", label: "Fuera de horario", hoursRaw };
+  }
+  return { open: true, label: "Abierto", hoursRaw };
+}

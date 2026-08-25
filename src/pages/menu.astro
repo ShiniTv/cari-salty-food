@@ -6,9 +6,34 @@ import { SITE } from "../data/site";
 import { getCatalog } from "../lib/catalog";
 
 const { categories, items } = await getCatalog();
+const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
+const menuLd = {
+  "@context": "https://schema.org",
+  "@type": "Menu",
+  name: `Menú — ${SITE.name}`,
+  hasMenuSection: categories.map((cat) => ({
+    "@type": "MenuSection",
+    name: cat.nombre,
+    hasMenuItem: items
+      .filter((i) => i.category === cat.id && i.disponible !== false)
+      .map((i) => ({
+        "@type": "MenuItem",
+        name: i.title,
+        description: i.description,
+        offers: {
+          "@type": "Offer",
+          price: i.price,
+          priceCurrency: "USD",
+          availability: "https://schema.org/InStock",
+        },
+      })),
+  })),
+  url: `${siteOrigin}/menu`,
+};
 ---
 
 <Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`} forceTheme="dark">
+  <script is:inline type="application/ld+json" set:html={JSON.stringify(menuLd)} />
   <section class="relative flex-1 pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
     <header class="mx-auto w-[var(--container)] text-center" data-animate="fade-up">
       <Label tone="white">Menú</Label>

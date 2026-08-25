@@ -7,10 +7,12 @@ Vercel + GitHub Actions. Deploy automático por push a `main`.
 ```
 push a main ──► GitHub Actions (CI)      ──► Vercel (auto-deploy)
                  · npm ci                    · build en /vercel/output
-                 · test:unit (20)            · deploy de la función server + estáticos
-                 · build                     · dominio https://cari-five.vercel.app
-                 · test:e2e chromium (8)
+                 · typecheck + lint          · deploy de la función server + estáticos
+                 · test:unit                 · dominio https://cari-five.vercel.app
+                 · build
+                 · test:e2e chromium
                  · npm audit (0 high)
+                 · LHCI (a11y/CLS)
 ```
 
 - **CI:** `.github/workflows/ci.yml` — Node 22, solo el proyecto `chromium` de Playwright.
@@ -20,14 +22,26 @@ push a main ──► GitHub Actions (CI)      ──► Vercel (auto-deploy)
 
 ## 2. Variables de entorno en Vercel
 
-Mismas 4 del `.env` local (Production, Preview y Development):
+Obligatorias (Production, Preview y Development):
 
 ```
 PUBLIC_SUPABASE_URL
 PUBLIC_SUPABASE_ANON_KEY
 SUPABASE_URL
 SUPABASE_SERVICE_ROLE_KEY
+CRON_SECRET
 ```
+
+Opcionales:
+
+```
+KV_REST_API_URL / KV_REST_API_TOKEN          # o UPSTASH_REDIS_REST_* — rate limit durable
+ALERT_WEBHOOK_URL                            # POST JSON en fallos de API (Slack/Discord/etc.)
+```
+
+- **`CRON_SECRET`:** obligatorio en producción. Vercel Cron envía `Authorization: Bearer <CRON_SECRET>`
+  a `/api/cron/tasa`. Sin secreto el endpoint responde 503.
+- **KV / Upstash:** sin ellas el rate limit cae a in-memory por instancia (fail-open).
 
 Configurar con `npx vercel env add <NAME> production|preview|development` o desde el dashboard.
 

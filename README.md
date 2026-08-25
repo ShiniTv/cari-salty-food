@@ -31,8 +31,8 @@ Sitio premium de delivery y pick-up para **Cari Salty Food** (San Fernando de Ap
 - **Carrito:** sin botones "Ver pedido" hasta que el cliente agregue algo; al agregar aparecen la **barra inferior** y el **botón superior** (pill en desktop, icono+badge en mobile); ambos abren la hoja de pedido.
 - **Checkout:** modalidad delivery/pickup, datos, notas, recálculo de precios server-side y código `CARI-XXXX` con enlace de seguimiento.
 - **Portal de pedido** (`/pedido/[codigo]`): estado, datos de pago y subida de comprobante.
-- **Panel GM** (`/gm`): CRUD de menú, categorías, promos, media y textos + bandeja de pedidos. Solo accesible con rol `gm`.
-- **Seguridad:** RLS por rol (`is_gm()`), rate limiting, validación con `zod`, recálculo de precios en servidor, CSP + headers en `vercel.json`.
+- **Panel GM** (`/gm`): CRUD de menú, categorías, promos, media, textos, bandeja de pedidos, ventas y cierre operativo. Solo accesible con rol `gm`.
+- **Seguridad:** RLS por rol (`is_gm()`), rate limiting durable, validación con `zod`, recálculo de precios en servidor, CSP + headers en `vercel.json`.
 - **Performance:** fuentes self-hosted, imágenes responsivas, JS bajo demanda y páginas de contenido siempre frescas (ver `docs/ARCHITECTURE.md`).
 
 ## Estructura del repo
@@ -40,25 +40,22 @@ Sitio premium de delivery y pick-up para **Cari Salty Food** (San Fernando de Ap
 ```
 src/
   pages/            rutas (index, menu, nosotros, contacto, pedido/[codigo],
-                    gm, admin, design-system, api/pedidos*)
+                    gm, admin, design-system, api/*)
   components/
     ui/             Header, Footer, OptImg, Panel, PriceTag, Button…
     sections/       Hero, Categories, Featured, MenuCatalog, SocialProof…
-    cart/           Cart.tsx (AddToCartButton, CartTicket)
-    gm/             GmApp, ItemEditModal, CommandPalette, ConfirmDialog…
-    admin/          AdminApp (redirect al GM)
+    cart/           Cart.tsx, AddToCartButton.tsx
+    gm/             GmApp, PedidosDesk, SalesDashboard, ItemEditModal…
     pedido/         PedidoPortal
-  lib/              cart, catalog, orders, whatsapp, mediaUpload, img,
-                    animations/motion, supabase/client
-  data/             site.ts (marca) · menu.ts (catálogo fallback)
-  layouts/          Layout.astro (toast, cart ticket, SEO, fonts)
+  lib/              cart, catalog, orders, hours, rates, ratelimit, observability…
+  data/             site.ts · menu.ts (fallback)
+  layouts/          Layout.astro
   styles/           tokens.css · global.css
-  assets/media/     imágenes locales (bundled por astro:assets)
+  assets/media/     imágenes locales
 supabase/
-  migrations/       4 migraciones: schema · seed · GM/security · pedidos ops
-  functions/        create-pedido (legacy, reemplazada por /api/pedidos)
+  migrations/       schema, seed, GM/security, pedidos, rates, reseñas, delivery/ops…
 scripts/            smoke-perf, verify-{buttons,cart-flow,menu-add,prod}
-tests/              smoke.spec.ts (e2e)
+tests/              smoke.spec.ts, gm.spec.ts
 ```
 
 ## Arranque rápido

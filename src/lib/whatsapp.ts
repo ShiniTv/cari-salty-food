@@ -60,6 +60,7 @@ export function buildWhatsAppUrl(
     tipo?: "delivery" | "pickup";
     codigo?: string;
     portalUrl?: string;
+    usdVes?: number;
   },
 ): string {
   const text = encodeURIComponent(buildWhatsAppMessage(lines, opts));

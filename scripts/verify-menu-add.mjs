@@ -1,13 +1,12 @@
 import { chromium } from "@playwright/test";
 
-const EXE = "C:\\Users\\Alexis\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1228\\chrome-headless-shell-win64\\chrome-headless-shell.exe";
 const BASE = "http://localhost:4321";
 const out = [];
 const pass = (n) => out.push(`PASS  ${n}`);
 const fail = (n, e) => out.push(`FAIL  ${n}  [${e}]`);
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: EXE });
+  const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   const errors = [];

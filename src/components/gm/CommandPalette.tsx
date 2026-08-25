@@ -7,7 +7,7 @@ export type PaletteAction =
   | { kind: "item"; item: MenuItem }
   | { kind: "category"; category: string }
   | { kind: "promo"; promoId: string }
-  | { kind: "tab"; tab: "menu" | "promos" | "media" | "contenido" };
+  | { kind: "tab"; tab: "menu" | "pedidos" | "ventas" | "promos" | "media" | "contenido" };
 
 export function CommandPalette({
   items,

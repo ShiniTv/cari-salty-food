@@ -1,26 +1,45 @@
 import type { APIRoute } from "astro";
 import { getUsdVesRate } from "../../../lib/rates";
+import { logError } from "../../../lib/observability";
+import { authorizeCron } from "../../../lib/cronAuth";
 
 /**
- * Vercel Cron: force-refresh the official BCV rate daily.
- * Vercel sends `Authorization: Bearer <CRON_SECRET>` when CRON_SECRET is set.
- * Without a secret the endpoint still works but is rate-limited to avoid abuse.
+ * Vercel Cron: force-refresh the official BCV rate.
+ * Requires CRON_SECRET — Vercel sends `Authorization: Bearer <CRON_SECRET>`.
+ * Without the secret configured, the endpoint refuses all requests (503).
  */
 export const GET: APIRoute = async ({ request }) => {
-  const secret = import.meta.env.CRON_SECRET as string | undefined;
-  const auth = request.headers.get("authorization") || "";
-  if (secret && auth !== `Bearer ${secret}`) {
-    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 401 });
-  }
+  const headers = { "Content-Type": "application/json" };
 
-  const rate = await getUsdVesRate({ force: true });
-  if (!rate) {
-    return new Response(JSON.stringify({ ok: false, error: "No se pudo refrescar la tasa" }), {
-      status: 502,
+  try {
+    const secret =
+      (import.meta.env.CRON_SECRET as string | undefined) ||
+      (typeof process !== "undefined" ? process.env.CRON_SECRET : undefined);
+
+    const auth = authorizeCron(secret, request.headers.get("authorization"));
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ ok: false, error: auth.error }), {
+        status: auth.status,
+        headers,
+      });
+    }
+
+    const rate = await getUsdVesRate({ force: true });
+    if (!rate) {
+      return new Response(JSON.stringify({ ok: false, error: "No se pudo refrescar la tasa" }), {
+        status: 502,
+        headers,
+      });
+    }
+    return new Response(
+      JSON.stringify({ ok: true, tasa: rate.tasa, fecha: rate.fecha, fuente: rate.fuente }),
+      { status: 200, headers },
+    );
+  } catch (err) {
+    logError("api.cron.tasa", err);
+    return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {
+      status: 500,
+      headers,
     });
   }
-  return new Response(
-    JSON.stringify({ ok: true, tasa: rate.tasa, fecha: rate.fecha, fuente: rate.fuente }),
-    { status: 200 },
-  );
 };

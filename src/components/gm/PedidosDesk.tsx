@@ -111,19 +111,46 @@ export function PedidosDesk({
   const [onlyPending, setOnlyPending] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [changingId, setChangingId] = useState<string | null>(null);
+  const [motivoDraft, setMotivoDraft] = useState<Record<string, string>>({});
+  const [soundOn, setSoundOn] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("cari-gm-sound") !== "0";
+  });
   const [signed, setSigned] = useState<Record<string, string>>({});
   const idsRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<number | null>(null);
+
+  const playPing = useCallback(() => {
+    if (!soundOn) return;
+    try {
+      const ctx = new AudioContext();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880;
+      g.gain.value = 0.04;
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 0.12);
+      window.setTimeout(() => void ctx.close(), 300);
+    } catch {
+      /* ignore */
+    }
+  }, [soundOn]);
 
   const announceNew = useCallback(
     (rows: PedidoRow[]) => {
       for (const n of rows) {
         if (idsRef.current.has(n.id)) continue;
         idsRef.current.add(n.id);
-        if (n.estado === "nuevo") success(`Nuevo pedido ${n.codigo}`);
+        if (n.estado === "nuevo") {
+          success(`Nuevo pedido ${n.codigo}`);
+          playPing();
+        }
       }
     },
-    [success],
+    [success, playPing],
   );
 
   const fetchPedidos = useCallback(
@@ -169,11 +196,32 @@ export function PedidosDesk({
           setPedidos((prev) => (prev.some((p) => p.id === row.id) ? prev : [row, ...prev]));
         },
       )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "pedidos" },
+        (payload) => {
+          const row = payload.new as PedidoRow;
+          if (!row) return;
+          setPedidos((prev) => {
+            const prevRow = prev.find((p) => p.id === row.id);
+            if (
+              prevRow &&
+              !prevRow.comprobante_url &&
+              row.comprobante_url &&
+              row.estado === "pago_en_revision"
+            ) {
+              success(`Comprobante en ${row.codigo}`);
+              playPing();
+            }
+            return prev.map((p) => (p.id === row.id ? { ...p, ...row } : p));
+          });
+        },
+      )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [supabase, announceNew]);
+  }, [supabase, announceNew, playPing, success]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -193,7 +241,7 @@ export function PedidosDesk({
   const totals = useMemo(() => {
     let usd = 0;
     let vef = 0;
-    let count = filtered.length;
+    const count = filtered.length;
     for (const p of filtered) {
       usd += p.total_estimado ?? pedidoTotalUsd(p);
       vef += p.total_bs ?? 0;
@@ -205,13 +253,23 @@ export function PedidosDesk({
 
   async function setEstado(p: PedidoRow, estado: PedidoEstado) {
     if (estado === p.estado) return;
+    const needsMotivo = estado === "no_disponible" || estado === "cancelado";
+    const motivo = (motivoDraft[p.id] ?? p.motivo ?? "").trim();
+    if (needsMotivo && !motivo) {
+      error(`Indicá un motivo para ${ESTADO_LABELS[estado]}`);
+      setOpenId(p.id);
+      return;
+    }
     setChangingId(p.id);
-    setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, estado } : x)));
-    const { error: err } = await supabase.from("pedidos").update({ estado }).eq("id", p.id);
+    const patch: { estado: PedidoEstado; motivo?: string | null } = { estado };
+    if (needsMotivo) patch.motivo = motivo;
+    else if (p.motivo) patch.motivo = null;
+    setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
+    const { error: err } = await supabase.from("pedidos").update(patch).eq("id", p.id);
     setChangingId(null);
     if (err) {
       error(`No se pudo actualizar ${p.codigo}: ${err.message}`);
-      setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...p, estado: p.estado } : x)));
+      setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...p } : x)));
       return;
     }
     success(`${p.codigo} → ${ESTADO_LABELS[estado]}`);
@@ -279,6 +337,22 @@ export function PedidosDesk({
           })}
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={soundOn}
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              localStorage.setItem("cari-gm-sound", next ? "1" : "0");
+            }}
+            className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[12px] font-medium transition ${
+              soundOn
+                ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-white"
+                : "border-white/10 bg-white/[0.03] text-white/55"
+            }`}
+          >
+            Sonido {soundOn ? "on" : "off"}
+          </button>
           {refreshing && <Spinner />}
           <IconButton label="Recargar pedidos" onClick={() => void fetchPedidos()}>
             <Icon name="refresh" className="h-4 w-4" />
@@ -426,6 +500,17 @@ export function PedidosDesk({
                         </p>
                       )}
                     </div>
+                    <label className="mt-3 block max-w-md">
+                      <span className="text-[11px] uppercase tracking-[0.14em] text-white/35">
+                        Motivo (no disponible / cancelado)
+                      </span>
+                      <input
+                        value={motivoDraft[p.id] ?? p.motivo ?? ""}
+                        onChange={(e) => setMotivoDraft((m) => ({ ...m, [p.id]: e.target.value }))}
+                        placeholder="Ej. se agotó el pan…"
+                        className="mt-1.5 w-full border border-white/10 bg-black/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                      />
+                    </label>
                     {p.comprobante_url && (
                       <button
                         type="button"

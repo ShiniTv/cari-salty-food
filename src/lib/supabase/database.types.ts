@@ -16,6 +16,7 @@ export type Database = {
           display_name?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
+        Relationships: [];
       };
       categorias: {
         Row: {
@@ -31,6 +32,7 @@ export type Database = {
           highlight?: boolean | null;
         };
         Update: Partial<Database["public"]["Tables"]["categorias"]["Insert"]>;
+        Relationships: [];
       };
       items: {
         Row: {
@@ -65,6 +67,7 @@ export type Database = {
           media_id?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["items"]["Insert"]>;
+        Relationships: [];
       };
       pedidos: {
         Row: {
@@ -72,6 +75,11 @@ export type Database = {
           codigo: string;
           items_json: Json;
           total_estimado: number;
+          subtotal: number | null;
+          descuento: number | null;
+          descuento_pct: number | null;
+          costo_envio: number | null;
+          zona_id: string | null;
           total_bs: number | null;
           tasa_usd_ves: number | null;
           nombre_cliente: string | null;
@@ -89,6 +97,11 @@ export type Database = {
         Insert: {
           items_json: Json;
           total_estimado: number;
+          subtotal?: number | null;
+          descuento?: number | null;
+          descuento_pct?: number | null;
+          costo_envio?: number | null;
+          zona_id?: string | null;
           total_bs?: number | null;
           tasa_usd_ves?: number | null;
           codigo: string;
@@ -104,6 +117,26 @@ export type Database = {
           motivo?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["pedidos"]["Insert"]>;
+        Relationships: [];
+      };
+      delivery_zonas: {
+        Row: {
+          id: string;
+          nombre: string;
+          costo_usd: number;
+          activa: boolean;
+          orden: number;
+          created_at: string;
+        };
+        Insert: {
+          id: string;
+          nombre: string;
+          costo_usd?: number;
+          activa?: boolean;
+          orden?: number;
+        };
+        Update: Partial<Database["public"]["Tables"]["delivery_zonas"]["Insert"]>;
+        Relationships: [];
       };
       exchange_rates: {
         Row: {
@@ -121,6 +154,7 @@ export type Database = {
           fuente?: string;
         };
         Update: Partial<Database["public"]["Tables"]["exchange_rates"]["Insert"]>;
+        Relationships: [];
       };
       site_content: {
         Row: {
@@ -138,6 +172,7 @@ export type Database = {
           value_image_url?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["site_content"]["Insert"]>;
+        Relationships: [];
       };
       media_assets: {
         Row: {
@@ -163,6 +198,7 @@ export type Database = {
           created_by?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["media_assets"]["Insert"]>;
+        Relationships: [];
       };
       promotions: {
         Row: {
@@ -193,6 +229,7 @@ export type Database = {
           orden?: number;
         };
         Update: Partial<Database["public"]["Tables"]["promotions"]["Insert"]>;
+        Relationships: [];
       };
       resenas: {
         Row: {
@@ -214,7 +251,12 @@ export type Database = {
           creado_por?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["resenas"]["Insert"]>;
+        Relationships: [];
       };
     };
+    Views: { [_ in never]: never };
+    Functions: { [_ in never]: never };
+    Enums: { [_ in never]: never };
+    CompositeTypes: { [_ in never]: never };
   };
 };
