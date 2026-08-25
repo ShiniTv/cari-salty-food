@@ -38,6 +38,17 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    // Shape is checked before the schedule: a malformed request is malformed whether
+    // we are open or closed, and this way junk payloads never hit the database.
+    const raw = await request.json();
+    const parsed = pedidoRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return new Response(JSON.stringify({ ok: false, error: "payload inválido" }), {
+        status: 400,
+        headers,
+      });
+    }
+
     const content = await getSiteContent();
     const open = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
     if (!open.open) {
@@ -49,15 +60,6 @@ export const POST: APIRoute = async ({ request }) => {
         }),
         { status: 409, headers },
       );
-    }
-
-    const raw = await request.json();
-    const parsed = pedidoRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      return new Response(JSON.stringify({ ok: false, error: "payload inválido" }), {
-        status: 400,
-        headers,
-      });
     }
 
     const body = parsed.data;

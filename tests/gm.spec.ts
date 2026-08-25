@@ -71,7 +71,9 @@ test.describe("GM panel", () => {
     test.skip(!(VIEWER_EMAIL && VIEWER_PASSWORD), "set GM_TEST_VIEWER_EMAIL/PASSWORD to run.");
     await login(page, VIEWER_EMAIL!, VIEWER_PASSWORD!);
     await expect(page.getByRole("heading", { name: "Sin acceso" })).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText(/no tiene rol GM/i)).toBeVisible();
+    await expect(page.getByText(/sin acceso al sistema/i)).toBeVisible();
+    // The panel itself must never render behind the gate.
+    await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toHaveCount(0);
   });
 
   test("media upload shows in library and can be deleted", async ({ page }) => {
