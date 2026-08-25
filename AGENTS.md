@@ -36,6 +36,15 @@ npm run dev -- --background    # levanta y vuelve el prompt
 
 Flujo recomendado tras editar: `npm run test:unit` → `npm run build` → (si toca UI/carrito) `npm run test:verify`.
 
+### Limpiar datos de prueba
+
+```bash
+npm run data:reset-demo # dry run: solo reporta qué borraría
+npm run data:reset-demo -- --yes # borra de verdad
+```
+
+Vacía **todos** los pedidos (y sus comprobantes en `payment-proofs`) y los restos que dejan los E2E (`items` con id `e2e-…` y su media). No toca catálogo, reseñas, contenido, tasas, perfiles ni zonas de delivery. Necesita `SUPABASE_SERVICE_ROLE_KEY` en `.env.local`; es irreversible.
+
 ### Deploy
 
 ```bash
@@ -92,5 +101,6 @@ npx vercel --prod         # deploy manual alternativo
 - Panel GM: `src/pages/gm/` + `src/components/gm/` (login, CRUD menú/promos/media/textos, pedidos, ventas, equipo).
 - Gestión de usuarios: `src/pages/api/gm/usuarios.ts` (GET/POST/PATCH/DELETE, gm-only, service role) + `src/components/gm/UsuariosPanel.tsx` (pestaña **Equipo**). Alta de cuentas de recepción/cocina sin entrar a Supabase. Guards: nadie puede cambiarse el rol ni borrarse a sí mismo, y siempre tiene que quedar un `gm` (`src/lib/staffUsers.ts`).
 - Pantallas de staff: `src/pages/pos/` + `src/components/pos/` (caja: `Register`, `WebOrders`, `OpenTabs`), `src/pages/cocina/` + `src/components/kitchen/` (KDS), `src/components/staff/StaffAuthGate.tsx` (login + rol), `src/lib/roles.ts` (rutas y transiciones por rol).
+- Chrome de staff: `src/components/staff/StaffHeader.tsx` exporta `StaffHeader` (barra frosted igual a la pública + flyout estilo Apple, animado en `global.css` con `.staff-flyout*`) y `StaffHero` (banda con el título de la pantalla). Lo usan POS, cocina y GM; el GM ya no tiene barra lateral y sus secciones salen de `src/components/gm/tabs.ts`.
 - Migraciones Supabase: `supabase/migrations/` (schema · seed · GM/security · pedidos ops · rates · reseñas · realtime · delivery/ops · indexes · staff roles).
 - CI: `.github/workflows/ci.yml` (Node 22, typecheck, lint, vitest, build, playwright chromium, audit, LHCI).

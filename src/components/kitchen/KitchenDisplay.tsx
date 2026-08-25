@@ -6,14 +6,22 @@ import {
   KITCHEN_ESTADOS,
   KITCHEN_QUEUE_ESTADOS,
   ROLE_LABELS,
+  ROUTE_LABELS,
   canSetEstado,
+  routesForRole,
 } from "../../lib/roles";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
-import { Badge, EmptyState, Icon, PillButton, ScriptLogo, Spinner, Toggle } from "../gm/ui";
+import { StaffHeader, StaffHero, type StaffNavEntry } from "../staff/StaffHeader";
+import { Badge, EmptyState, Icon, PillButton, Spinner, Toggle } from "../gm/ui";
 
 /** Orders leave the "listos" column once they have been sitting there this long. */
 const DONE_WINDOW_MS = 45 * 60 * 1000;
 const POLL_MS = 30_000;
+
+const SCREEN_HINTS: Partial<Record<string, string>> = {
+  "/gm": "Menú, precios, ventas y equipo",
+  "/pos": "Tomar pedidos y cobrar",
+};
 
 type KitchenPedido = {
   id: string;
@@ -199,37 +207,64 @@ function Board({ session }: { session: StaffSession }) {
     ];
   }, [pedidos, now]);
 
+  const activeCount = columns
+    .filter((c) => c.id !== "listos")
+    .reduce((n, c) => n + c.rows.length, 0);
+
+  const otherScreens = routesForRole(role).filter((r) => r !== "/cocina");
+  const navEntries: StaffNavEntry[] = otherScreens.length
+    ? [
+        {
+          kind: "group",
+          id: "pantallas",
+          label: "Pantallas",
+          items: otherScreens.map((route) => ({
+            id: route,
+            label: ROUTE_LABELS[route],
+            description: SCREEN_HINTS[route],
+            href: route,
+          })),
+        },
+      ]
+    : [];
+
   return (
     <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[var(--color-bg)]/90 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 w-[var(--container)] flex-wrap items-center justify-between gap-3 py-2">
-          <div className="flex items-center gap-3">
-            <ScriptLogo size="text-2xl" />
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-white/30">Cocina</p>
-              <h1 className="font-display text-xl uppercase leading-none tracking-tight">
-                Pantalla de preparación
-              </h1>
-            </div>
-            {loading && <Spinner className="h-4 w-4" />}
-          </div>
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 text-[13px] text-white/50">
+      <StaffHeader
+        eyebrow="Cocina"
+        nav={navEntries}
+        user={{ email: user.email ?? "", roleLabel: ROLE_LABELS[role] }}
+        actions={
+          <>
+            <label className="flex items-center gap-2 text-[12px] text-white/45">
               <Toggle checked={soundOn} onChange={() => setSoundOn((s) => !s)} label="Aviso sonoro" />
-              Sonido
+              <span className="hidden sm:inline">Sonido</span>
             </label>
-            <span className="hidden text-[13px] text-white/35 sm:inline">
-              {ROLE_LABELS[role]} · {user.email}
-            </span>
             <PillButton
               onClick={() => void logout()}
-              className="min-h-10 border border-white/15 bg-white/[0.04] px-4 text-[14px] text-white/80 hover:bg-white/10"
+              className="min-h-8 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-semibold text-white/80 hover:bg-white/10"
             >
               Salir
             </PillButton>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
+
+      <StaffHero
+        eyebrow="Pantalla de preparación"
+        title={
+          <>
+            Cocina en vivo
+            {loading && <Spinner className="ml-3 mb-1 align-middle" />}
+          </>
+        }
+        subtitle="Los tickets entran solos. Tocá una tarjeta para moverla de columna."
+        actions={
+          <span className="text-[13px] text-white/45 tabular-nums">
+            {activeCount} en curso
+          </span>
+        }
+      />
 
       {error && (
         <p className="mx-auto mt-4 w-[var(--container)] border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">

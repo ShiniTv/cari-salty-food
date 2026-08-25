@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PedidoEstado } from "../../lib/orders";
 import { isCuentaAbierta, type MetodoPago } from "../../lib/pos";
-import { ROLE_LABELS } from "../../lib/roles";
-import { Badge, PillButton, ScriptLogo, Spinner, Toggle } from "../gm/ui";
+import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
+import { PillButton, Spinner, Toggle } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
+import { StaffHeader, StaffHero, type StaffNavEntry } from "../staff/StaffHeader";
 import { Register } from "./Register";
 import { OpenTabs } from "./OpenTabs";
 import { WEB_INBOX_ESTADOS, WebOrders } from "./WebOrders";
@@ -18,6 +19,17 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "web", label: "Pedidos web" },
   { id: "cuentas", label: "Cuentas abiertas" },
 ];
+
+const VIEW_HINTS: Record<View, string> = {
+  caja: "Armá el pedido, mandalo a cocina y cobrá cuando toque.",
+  web: "Pedidos que entraron por el sitio, esperando confirmación.",
+  cuentas: "Mesas y pedidos en local que todavía no se cobraron.",
+};
+
+const SCREEN_HINTS: Partial<Record<string, string>> = {
+  "/gm": "Menú, precios, ventas y equipo",
+  "/cocina": "Tablero de preparación",
+};
 
 export function PosApp() {
   return <StaffAuthGate route="/pos">{(session) => <Desk session={session} />}</StaffAuthGate>;
@@ -224,60 +236,75 @@ function Desk({ session }: { session: StaffSession }) {
     cuentas: cuentas.length,
   };
 
+  const otherScreens = routesForRole(role).filter((r) => r !== "/pos");
+  const navEntries: StaffNavEntry[] = [
+    ...VIEWS.map((v) => ({
+      kind: "link" as const,
+      item: { id: v.id, label: v.label, badge: counts[v.id] ?? undefined },
+    })),
+    ...(otherScreens.length
+      ? [
+          {
+            kind: "group" as const,
+            id: "pantallas",
+            label: "Pantallas",
+            items: otherScreens.map((route) => ({
+              id: route,
+              label: ROUTE_LABELS[route],
+              description: SCREEN_HINTS[route],
+              href: route,
+            })),
+          },
+        ]
+      : []),
+  ];
+  const activeView = VIEWS.find((v) => v.id === view)!;
+
   return (
     <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[var(--color-bg)]/90 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 w-[var(--container)] flex-wrap items-center justify-between gap-3 py-2">
-          <div className="flex items-center gap-3">
-            <ScriptLogo size="text-2xl" />
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-white/30">Caja</p>
-              <h1 className="font-display text-xl uppercase leading-none tracking-tight">Recepción</h1>
-            </div>
-            {loading && <Spinner className="h-4 w-4" />}
-          </div>
-          <div className="flex items-center gap-4">
-            {nuevos > 0 && <Badge tone="orange">{nuevos} nuevo{nuevos > 1 ? "s" : ""} de la web</Badge>}
-            <label className="flex items-center gap-2 text-[13px] text-white/50">
+      <StaffHeader
+        eyebrow="Caja"
+        nav={navEntries}
+        activeId={view}
+        onSelect={(id) => setView(id as View)}
+        user={{ email: user.email ?? "", roleLabel: ROLE_LABELS[role] }}
+        actions={
+          <>
+            <label className="flex items-center gap-2 text-[12px] text-white/45">
               <Toggle checked={soundOn} onChange={() => setSoundOn((s) => !s)} label="Aviso sonoro" />
-              Sonido
+              <span className="hidden sm:inline">Sonido</span>
             </label>
-            <a href="/cocina" className="hidden text-[13px] text-[var(--color-link)] hover:underline sm:inline">
-              Cocina
-            </a>
-            <span className="hidden text-[13px] text-white/35 lg:inline">
-              {ROLE_LABELS[role]} · {user.email}
-            </span>
             <PillButton
               onClick={() => void logout()}
-              className="min-h-10 border border-white/15 bg-white/[0.04] px-4 text-[14px] text-white/80 hover:bg-white/10"
+              className="min-h-8 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-semibold text-white/80 hover:bg-white/10"
             >
               Salir
             </PillButton>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <nav className="mx-auto flex w-[var(--container)] gap-1 pb-1" aria-label="Vistas">
-          {VIEWS.map((v) => (
+      <StaffHero
+        eyebrow="Recepción"
+        title={
+          <>
+            {activeView.label}
+            {loading && <Spinner className="ml-3 mb-1 align-middle" />}
+          </>
+        }
+        subtitle={VIEW_HINTS[view]}
+        actions={
+          nuevos > 0 ? (
             <button
-              key={v.id}
               type="button"
-              onClick={() => setView(v.id)}
-              aria-current={view === v.id ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-2 px-4 text-[14px] font-medium transition duration-[var(--duration-fast)] ${
-                view === v.id ? "text-white" : "text-white/45 hover:text-white"
-              }`}
+              onClick={() => setView("web")}
+              className="inline-flex min-h-9 items-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
             >
-              {v.label}
-              {counts[v.id] ? <Badge tone={v.id === "web" && nuevos > 0 ? "orange" : "neutral"}>{counts[v.id]}</Badge> : null}
-              <span
-                className={`absolute bottom-0 h-[2px] w-6 ${view === v.id ? "bg-[var(--color-orange)]" : "bg-transparent"}`}
-                aria-hidden="true"
-              />
+              {nuevos} nuevo{nuevos > 1 ? "s" : ""} de la web
             </button>
-          ))}
-        </nav>
-      </header>
+          ) : null
+        }
+      />
 
       {(error || flash) && (
         <div className="mx-auto mt-4 w-[var(--container)]">
