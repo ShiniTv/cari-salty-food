@@ -44,8 +44,14 @@ test.describe("GM panel", () => {
     await expect(card).toHaveCount(1, { timeout: 15000 });
     await expect(card.locator("input[type=number]")).toHaveValue("7.5");
 
+    // Waiting on the "Guardado" badge is not enough: it is already lit from creating
+    // the item, so the reload below could outrun the price write. Wait for the write.
+    const priceSaved = page.waitForResponse(
+      (r) => r.url().includes("/rest/v1/items") && r.request().method() === "PATCH" && r.ok(),
+      { timeout: 15000 },
+    );
     await card.locator("input[type=number]").fill("9.9");
-    await expect(page.getByTitle(/Última acción guardada/)).toBeVisible({ timeout: 10000 });
+    await priceSaved;
 
     await page.reload();
     const persisted = page.locator("div.group").filter({ has: page.locator(`input[value="${title}"]`) });
