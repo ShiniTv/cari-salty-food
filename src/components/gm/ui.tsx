@@ -85,6 +85,8 @@ export function Toggle({
 export type IconName = Extract<
   CariIconName,
   | "plus"
+  | "minus"
+  | "clock"
   | "trash"
   | "star"
   | "camera"

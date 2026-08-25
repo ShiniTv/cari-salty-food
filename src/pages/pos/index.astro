@@ -1,0 +1,18 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { PosApp } from "../../components/pos/PosApp";
+---
+
+<Layout
+  title="Caja · Cari Salty Food"
+  description="Punto de venta"
+  noCart
+  noIndex
+  noHeader
+  noFooter
+  forceTheme="dark"
+>
+  <section class="flex flex-1 flex-col">
+    <PosApp client:load />
+  </section>
+</Layout>

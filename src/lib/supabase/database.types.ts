@@ -6,13 +6,13 @@ export type Database = {
       profiles: {
         Row: {
           user_id: string;
-          role: "gm" | "viewer";
+          role: "gm" | "recepcion" | "cocina" | "viewer";
           display_name: string | null;
           created_at: string;
         };
         Insert: {
           user_id: string;
-          role?: "gm" | "viewer";
+          role?: "gm" | "recepcion" | "cocina" | "viewer";
           display_name?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
@@ -65,6 +65,7 @@ export type Database = {
           slug?: string | null;
           alt_text?: string | null;
           media_id?: string | null;
+          updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["items"]["Insert"]>;
         Relationships: [];
@@ -92,6 +93,13 @@ export type Database = {
           comprobante_at: string | null;
           pago_referencia: string | null;
           motivo: string | null;
+          canal: string;
+          mesa: string | null;
+          metodo_pago: string | null;
+          atendido_por: string | null;
+          preparacion_at: string | null;
+          listo_at: string | null;
+          pagado_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -115,6 +123,13 @@ export type Database = {
           comprobante_at?: string | null;
           pago_referencia?: string | null;
           motivo?: string | null;
+          canal?: string;
+          mesa?: string | null;
+          metodo_pago?: string | null;
+          atendido_por?: string | null;
+          preparacion_at?: string | null;
+          listo_at?: string | null;
+          pagado_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["pedidos"]["Insert"]>;
         Relationships: [];
@@ -166,10 +181,12 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          id?: string;
           section_key: string;
           field_key: string;
           value_text?: string | null;
           value_image_url?: string | null;
+          updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["site_content"]["Insert"]>;
         Relationships: [];
@@ -188,6 +205,7 @@ export type Database = {
           created_at: string;
         };
         Insert: {
+          id?: string;
           path: string;
           public_url: string;
           kind: "image" | "video";
@@ -217,6 +235,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          id?: string;
           titulo: string;
           copy?: string | null;
           imagen_url?: string | null;
@@ -227,6 +246,7 @@ export type Database = {
           starts_at?: string | null;
           ends_at?: string | null;
           orden?: number;
+          updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["promotions"]["Insert"]>;
         Relationships: [];
@@ -243,6 +263,7 @@ export type Database = {
           created_at: string;
         };
         Insert: {
+          id?: string;
           autor: string;
           texto: string;
           estrellas?: number;

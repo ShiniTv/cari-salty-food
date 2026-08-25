@@ -1,0 +1,172 @@
+import type { APIRoute } from "astro";
+import { createServiceClient } from "../../../lib/supabase/client";
+import { getActiveDiscountPct, getAllItemsForPricing, getDeliveryZonaById } from "../../../lib/catalog";
+import { generatePedidoCodigo, getClientIp, recalculatePedido } from "../../../lib/orders";
+import { initialEstadoForPos, posPedidoRequestSchema } from "../../../lib/pos";
+import { authorizeStaff } from "../../../lib/staffAuth";
+import { checkRateLimitDurable } from "../../../lib/ratelimit";
+import { getUsdVesRate, toVes } from "../../../lib/rates";
+import { logError, logWarn } from "../../../lib/observability";
+
+/**
+ * Counter orders. Same guarantee as the public checkout: the employee's browser never
+ * inserts into `pedidos` and never sets a price — the JWT is verified here and every
+ * amount is recalculated against the catalog.
+ *
+ * Unlike the public endpoint this ignores opening hours: if the cashier is at the
+ * register, the shop is open.
+ */
+export const POST: APIRoute = async ({ request }) => {
+  const headers = { "Content-Type": "application/json" };
+
+  try {
+    const auth = await authorizeStaff(request, ["gm", "recepcion"]);
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ ok: false, error: auth.error }), {
+        status: auth.status,
+        headers,
+      });
+    }
+
+    if (!(await checkRateLimitDurable(`pos:${auth.userId}`, 120, 60_000))) {
+      return new Response(JSON.stringify({ ok: false, error: "Demasiados pedidos seguidos" }), {
+        status: 429,
+        headers,
+      });
+    }
+
+    const contentLength = Number(request.headers.get("content-length") || 0);
+    if (contentLength > 48_000) {
+      return new Response(JSON.stringify({ ok: false, error: "Payload demasiado grande" }), {
+        status: 413,
+        headers,
+      });
+    }
+
+    const parsed = posPedidoRequestSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return new Response(
+        JSON.stringify({ ok: false, error: parsed.error.issues[0]?.message || "Payload inválido" }),
+        { status: 400, headers },
+      );
+    }
+    const body = parsed.data;
+
+    let costoEnvio = 0;
+    let zonaId: string | null = null;
+    if (body.tipo === "delivery") {
+      const zona = await getDeliveryZonaById(body.zona_id!.trim());
+      if (!zona) {
+        return new Response(JSON.stringify({ ok: false, error: "Zona de delivery no válida" }), {
+          status: 400,
+          headers,
+        });
+      }
+      costoEnvio = zona.costo_usd;
+      zonaId = zona.id;
+    }
+
+    const [catalog, descuentoPct] = await Promise.all([getAllItemsForPricing(), getActiveDiscountPct()]);
+    const priced = recalculatePedido(body.items_json, catalog, { descuentoPct, costoEnvio });
+    if (!priced.ok) {
+      return new Response(JSON.stringify({ ok: false, error: priced.error }), { status: 400, headers });
+    }
+
+    const rate = await getUsdVesRate();
+    const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
+    const estado = initialEstadoForPos(body.tipo, body.cobrado);
+    // The stamp trigger only fires on UPDATE, and a counter order is born already
+    // paid or already cooking — set the clocks the kitchen reads from.
+    const nowIso = new Date().toISOString();
+    const preparacionAt = estado === "en_preparacion" ? nowIso : null;
+    const pagadoAt = estado === "pagado" ? nowIso : null;
+
+    const supabase = createServiceClient();
+    if (!supabase) {
+      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+        status: 503,
+        headers,
+      });
+    }
+
+    let inserted: { id: string; codigo: string } | null = null;
+    let lastError: string | null = null;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const codigo = generatePedidoCodigo();
+      const { data, error } = await supabase
+        .from("pedidos")
+        .insert({
+          codigo,
+          items_json: priced.items,
+          total_estimado: priced.total,
+          subtotal: priced.subtotal,
+          descuento: priced.descuento,
+          descuento_pct: priced.descuento_pct,
+          costo_envio: priced.costo_envio,
+          zona_id: zonaId,
+          total_bs: totalBs,
+          tasa_usd_ves: rate?.tasa ?? null,
+          nombre_cliente: body.nombre_cliente?.trim() || null,
+          telefono: body.telefono?.trim() || null,
+          notas: body.notas?.trim() || null,
+          tipo: body.tipo,
+          direccion: body.tipo === "delivery" ? body.direccion!.trim() : null,
+          mesa: body.mesa?.trim() || null,
+          canal: "pos",
+          metodo_pago: body.cobrado ? body.metodo_pago : null,
+          atendido_por: auth.userId,
+          estado,
+          preparacion_at: preparacionAt,
+          pagado_at: pagadoAt,
+        })
+        .select("id, codigo")
+        .single();
+
+      if (!error && data) {
+        inserted = data as { id: string; codigo: string };
+        break;
+      }
+      lastError = error?.message || "insert failed";
+      const isDup =
+        error?.code === "23505" ||
+        Boolean(
+          error?.message?.includes("pedidos_codigo") || error?.message?.toLowerCase().includes("duplicate"),
+        );
+      if (!isDup) break;
+    }
+
+    if (!inserted) {
+      logWarn(
+        "api.pos.pedidos.insert_failed",
+        lastError || "insert failed",
+        { ip: getClientIp(request), userId: auth.userId, tipo: body.tipo },
+        { alert: true },
+      );
+      return new Response(
+        JSON.stringify({ ok: false, error: "No pudimos guardar el pedido. Reintentá.", detail: lastError }),
+        { status: 502, headers },
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        id: inserted.id,
+        codigo: inserted.codigo,
+        estado,
+        subtotal: priced.subtotal,
+        descuento: priced.descuento,
+        descuento_pct: priced.descuento_pct,
+        costo_envio: priced.costo_envio,
+        total: priced.total,
+        total_bs: totalBs,
+        tasa_usd_ves: rate?.tasa ?? null,
+      }),
+      { status: 200, headers },
+    );
+  } catch (err) {
+    logError("api.pos.pedidos.post", err);
+    return new Response(JSON.stringify({ ok: false, error: "Error interno" }), { status: 500, headers });
+  }
+};

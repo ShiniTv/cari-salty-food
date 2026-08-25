@@ -1,0 +1,46 @@
+import { createServiceClient } from "./supabase/client";
+import { parseStaffRole, type StaffRole } from "./roles";
+
+export type StaffAuthOk = { ok: true; userId: string; email: string | null; role: StaffRole };
+export type StaffAuthFail = { ok: false; status: 401 | 403 | 503; error: string };
+
+export function bearerToken(request: Request): string | null {
+  const header = request.headers.get("authorization") || request.headers.get("Authorization");
+  if (!header) return null;
+  const [scheme, token] = header.split(" ");
+  if (!token || scheme.toLowerCase() !== "bearer") return null;
+  return token.trim() || null;
+}
+
+/**
+ * Verifies an employee's Supabase JWT server-side and resolves their role from
+ * `profiles`. The role never comes from the request body: a cashier could otherwise
+ * claim to be gm. Callers must check the returned role themselves.
+ */
+export async function authorizeStaff(
+  request: Request,
+  allowed: readonly StaffRole[],
+): Promise<StaffAuthOk | StaffAuthFail> {
+  const token = bearerToken(request);
+  if (!token) return { ok: false, status: 401, error: "Sesión requerida" };
+
+  const supabase = createServiceClient();
+  if (!supabase) return { ok: false, status: 503, error: "Backend no configurado" };
+
+  const { data, error } = await supabase.auth.getUser(token);
+  const user = data?.user;
+  if (error || !user) return { ok: false, status: 401, error: "Sesión inválida o expirada" };
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const role = parseStaffRole(profile?.role);
+  if (!allowed.includes(role)) {
+    return { ok: false, status: 403, error: "Tu rol no permite esta acción" };
+  }
+
+  return { ok: true, userId: user.id, email: user.email ?? null, role };
+}

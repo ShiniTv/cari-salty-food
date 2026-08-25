@@ -30,6 +30,7 @@ npm run dev -- --background    # levanta y vuelve el prompt
 | `npm run test:smoke` | `scripts/smoke-perf.mjs` (16) | Requiere dev server |
 | `npm run test:verify` | botones (10) + cart-flow (9) + menu-add (3) | Requiere dev server |
 | `npm run test:verify:prod` | `scripts/verify-prod.mjs` (6) | Contra producción |
+| `npm run test:staff` | `scripts/check-hydration.mjs`: `/gm`, `/pos`, `/cocina` hidratan sin errores de consola | Requiere dev server |
 | `npm run test:security` | Suites de `src/lib/orders.test.ts` | Sin dev server |
 
 Flujo recomendado tras editar: `npm run test:unit` → `npm run build` → (si toca UI/carrito) `npm run test:verify`.
@@ -57,15 +58,22 @@ npx vercel --prod         # deploy manual alternativo
 - **Catálogo:** Supabase como fuente real con **fallback local** (`src/data/menu.ts`) cuando no hay DB/service key → el sitio nunca muere sin backend.
 - **Carrito:** store en `src/lib/cart.ts` + UI en `src/components/cart/Cart.tsx` + ticket/toast en `Layout.astro`. Botones "Ver pedido" aparecen solo cuando `count > 0` (Header con `.cari-cart-active`).
 - **Pedidos:** `POST /api/pedidos` (service role, recálculo server-side, código `CARI-XXXX`). Portal `/pedido/[codigo]`. WhatsApp = canal de aviso, no la fuente (ver `docs/ORDERS.md`).
+- **Roles de staff:** un solo login de Supabase; la ruta depende de `profiles.role`. `gm` = admin (todo, `/gm`), `recepcion` = caja/POS (`/pos`), `cocina` = KDS (`/cocina`). El mapeo vive en `src/lib/roles.ts` y el gate de UI en `src/components/staff/StaffAuthGate.tsx`; el límite real es RLS (`is_gm()` para catálogo/precios/contenido, `is_staff()` solo para `pedidos`).
+- **POS:** `POST /api/pos/pedidos` valida el JWT del empleado con `authorizeStaff` (`src/lib/staffAuth.ts`) y recalcula precios igual que el checkout público. El estado inicial sale de `initialEstadoForPos` (`src/lib/pos.ts`): en local va directo a cocina y queda como cuenta abierta (se cobra al final, como es costumbre en Venezuela); delivery y pickup esperan el pago. A diferencia del endpoint público, el POS ignora el horario: si hay cajero, el local está abierto.
 - **Media:** `astro:assets` + `imageService` de Vercel (`/_vercel/image`); fuentes self-hosted; comprobantes de pago en bucket privado.
 - **Caching/ISR:** solo `/404` y `/design-system` con ISR; páginas de contenido (`/`, `/menu`, `/nosotros`, `/contacto`) dinámicas para reflejar al instante los cambios del panel GM.
 
 ## 4. Gotchas
 
 - **`_jsxDEV is not a function` en dev** → cache Vite obsoleta: borrar `node_modules/.vite` y reiniciar el dev server.
+- **Isla que queda en el skeleton y nunca hidrata** (sin errores en consola y con los módulos compilando 200 en Vite) → misma causa: cache Vite obsoleta tras agregar varios archivos nuevos. `npx astro dev stop`, borrar `node_modules/.vite`, levantar de nuevo. `npm run test:staff` lo detecta.
 - **Playwright "Executable doesn't exist"** → `npx playwright install chromium`. Los scripts `scripts/verify-*.mjs` usan `chromium.launch()` sin path hardcodeado.
 - **Menú sin cambios del panel** → `/menu` debe responder `cache=MISS` (excluida de ISR). Si vuelve `HIT`, revisar `astro.config.mjs`.
 - **GM no guarda** → verificar rol `gm` en `public.profiles` y que `SUPABASE_SERVICE_ROLE_KEY` exista en el entorno (server), no solo en `.env.local` local.
+- **El rol vive solo en `public.profiles`**: `is_gm()`/`is_staff()` también aceptan el rol desde `auth.jwt() -> app_metadata -> role`, así que si el rol estuviera en los dos lados, bajarle el rol a alguien en `profiles` no lo revocaría (el claim viejo del JWT seguiría dando acceso). `POST /api/gm/usuarios` crea la cuenta **sin** `app_metadata.role` y setea `profiles.role` aparte; el `PATCH` sincroniza `app_metadata` solo si la cuenta ya lo traía (cuentas viejas). No empieces a setear `app_metadata.role` en cuentas nuevas.
+- **No renombrar `gm` a `admin`**: `is_gm()` está referenciada por ~15 políticas RLS y por la cuenta admin en producción. Los roles nuevos (`recepcion`, `cocina`) se suman vía `is_staff()`, que solo alcanza `pedidos`; el catálogo, precios y contenido siguen siendo gm-only.
+- **Pedidos del POS nunca se insertan desde el navegador**: `pedidos` no tiene policy de insert para `anon`/`authenticated` a propósito (es lo que impide manipular precios). El POS entra por `POST /api/pos/pedidos`, que valida el JWT del empleado en el server y recalcula igual que el checkout público.
+- **El trigger `pedidos_guard_staff_update`** bloquea que `recepcion`/`cocina` toquen montos, `items_json`, `codigo` o `telefono`: RLS es a nivel de fila, así que la restricción por columna se hace en el trigger.
 - **Edge function `create-pedido`** fue eliminada del repo; los pedidos entran solo por `/api/pedidos`.
 - **Rate limit** de pedidos/portal/comprobante es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
 - **`CRON_SECRET`** es obligatorio en producción: sin él `/api/cron/tasa` responde 503.
@@ -78,7 +86,9 @@ npx vercel --prod         # deploy manual alternativo
 
 ## 5. Conteo de archivos clave
 
-- API: `src/pages/api/pedidos.ts` (POST), `api/pedidos/[codigo].ts` (GET), `api/pedidos/[codigo]/comprobante.ts` (POST), `api/catalog.ts`, `api/cron/tasa.ts`, `api/tasa.ts`.
-- Panel GM: `src/pages/gm/` + `src/components/gm/` (login, CRUD menú/promos/media/textos, pedidos, ventas).
-- Migraciones Supabase: `supabase/migrations/` (schema · seed · GM/security · pedidos ops · rates · reseñas · realtime · delivery/ops · indexes).
+- API: `src/pages/api/pedidos.ts` (POST), `api/pedidos/[codigo].ts` (GET), `api/pedidos/[codigo]/comprobante.ts` (POST), `api/pos/pedidos.ts` (POST, staff), `api/catalog.ts`, `api/cron/tasa.ts`, `api/tasa.ts`.
+- Panel GM: `src/pages/gm/` + `src/components/gm/` (login, CRUD menú/promos/media/textos, pedidos, ventas, equipo).
+- Gestión de usuarios: `src/pages/api/gm/usuarios.ts` (GET/POST/PATCH/DELETE, gm-only, service role) + `src/components/gm/UsuariosPanel.tsx` (pestaña **Equipo**). Alta de cuentas de recepción/cocina sin entrar a Supabase. Guards: nadie puede cambiarse el rol ni borrarse a sí mismo, y siempre tiene que quedar un `gm` (`src/lib/staffUsers.ts`).
+- Pantallas de staff: `src/pages/pos/` + `src/components/pos/` (caja: `Register`, `WebOrders`, `OpenTabs`), `src/pages/cocina/` + `src/components/kitchen/` (KDS), `src/components/staff/StaffAuthGate.tsx` (login + rol), `src/lib/roles.ts` (rutas y transiciones por rol).
+- Migraciones Supabase: `supabase/migrations/` (schema · seed · GM/security · pedidos ops · rates · reseñas · realtime · delivery/ops · indexes · staff roles).
 - CI: `.github/workflows/ci.yml` (Node 22, typecheck, lint, vitest, build, playwright chromium, audit, LHCI).

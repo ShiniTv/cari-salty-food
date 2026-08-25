@@ -17,6 +17,7 @@
     "test:smoke": "node scripts/smoke-perf.mjs",
     "test:verify": "node scripts/verify-buttons.mjs && node scripts/verify-cart-flow.mjs && node scripts/verify-menu-add.mjs",
     "test:verify:prod": "node scripts/verify-prod.mjs",
+    "test:staff": "node scripts/check-hydration.mjs",
     "typecheck": "astro check",
     "lint": "eslint \"src/**/*.{ts,tsx,astro,js,mjs}\" --max-warnings=50",
     "test:coverage": "vitest run --coverage",

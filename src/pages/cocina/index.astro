@@ -1,0 +1,18 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { KitchenDisplay } from "../../components/kitchen/KitchenDisplay";
+---
+
+<Layout
+  title="Cocina · Cari Salty Food"
+  description="Pantalla de preparación"
+  noCart
+  noIndex
+  noHeader
+  noFooter
+  forceTheme="dark"
+>
+  <section class="flex flex-1 flex-col">
+    <KitchenDisplay client:load />
+  </section>
+</Layout>

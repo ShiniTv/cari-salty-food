@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { createBrowserClient, getSupabaseEnv, isGmUser } from "../../lib/supabase/client";
+import { createBrowserClient, getStaffRole, getSupabaseEnv } from "../../lib/supabase/client";
+import { ROLE_LABELS, ROUTE_LABELS, homeRouteForRole, type StaffRole } from "../../lib/roles";
 import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
 import { validateMediaFile } from "../../lib/mediaUpload";
 import {
@@ -25,8 +26,8 @@ import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
 import { PedidosDesk } from "./PedidosDesk";
 import { SalesDashboard } from "./SalesDashboard";
-
-type Tab = "menu" | "pedidos" | "ventas" | "promos" | "media" | "contenido" | "reseñas";
+import { GmSidebar, TAB_ITEMS, type Tab } from "./GmSidebar";
+import { UsuariosPanel } from "./UsuariosPanel";
 
 type MediaRow = {
   id: string;
@@ -96,16 +97,6 @@ function toLocalItems(rows: {
 /* ------------------------------------------------------------------ */
 /* Tabs                                                                */
 /* ------------------------------------------------------------------ */
-
-const TAB_ITEMS: { id: Tab; label: string; short: string }[] = [
-  { id: "menu", label: "Menú", short: "M" },
-  { id: "pedidos", label: "Pedidos", short: "O" },
-  { id: "ventas", label: "Ventas", short: "V" },
-  { id: "promos", label: "Promos", short: "P" },
-  { id: "media", label: "Imágenes", short: "I" },
-  { id: "reseñas", label: "Reseñas", short: "R" },
-  { id: "contenido", label: "Contenido", short: "C" },
-];
 
 const SITE_PHOTOS: { key: string; label: string; apartado: string; fallback: string }[] = [
   { key: "hero_bg", label: "Fondo del hero", apartado: "Inicio", fallback: "/media/hero-bg.png" },
@@ -189,7 +180,8 @@ export function GmApp() {
   const { configured } = getSupabaseEnv();
   const supabase = useMemo(() => createBrowserClient(), []);
   const [user, setUser] = useState<User | null>(null);
-  const [isGm, setIsGm] = useState(false);
+  const [role, setRole] = useState<StaffRole>("viewer");
+  const isGm = role === "gm";
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -198,6 +190,7 @@ export function GmApp() {
   const [authMsg, setAuthMsg] = useState("");
   const [tab, setTab] = useState<Tab>("menu");
   const [navOpen, setNavOpen] = useState(false);
+  const [pedidosPendientes, setPedidosPendientes] = useState(0);
   const [items, setItems] = useState<MenuItem[]>(MENU_ITEMS);
   const [media, setMedia] = useState<MediaRow[]>([]);
   const [promos, setPromos] = useState<PromoRow[]>([]);
@@ -346,29 +339,45 @@ export function GmApp() {
       setLoading(false);
       return;
     }
-    supabase.auth.getSession().then(async ({ data }) => {
-      const u = data.session?.user ?? null;
+    const sync = async (u: User | null) => {
       setUser(u);
-      if (u) {
-        const gm = await isGmUser(supabase, u.id);
-        setIsGm(gm);
-        if (gm) await loadAll();
+      if (!u) {
+        setRole("viewer");
+        return;
       }
+      const next = await getStaffRole(supabase, u.id);
+      setRole(next);
+      if (next === "gm") await loadAll();
+    };
+    supabase.auth.getSession().then(async ({ data }) => {
+      await sync(data.session?.user ?? null);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_e, session) => {
-      const u = session?.user ?? null;
-      setUser(u);
-      if (u) {
-        const gm = await isGmUser(supabase, u.id);
-        setIsGm(gm);
-        if (gm) await loadAll();
-      } else {
-        setIsGm(false);
-      }
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      void sync(session?.user ?? null);
     });
     return () => sub.subscription.unsubscribe();
   }, [supabase, loadAll]);
+
+  /* ---- Sidebar badge: PedidosDesk only mounts on its own tab, so count here ---- */
+  useEffect(() => {
+    if (!supabase || !isGm) return;
+    const count = async () => {
+      const { count: n } = await supabase
+        .from("pedidos")
+        .select("id", { count: "exact", head: true })
+        .in("estado", ["nuevo", "esperando_pago", "pago_en_revision", "pagado"]);
+      setPedidosPendientes(n ?? 0);
+    };
+    void count();
+    const channel = supabase
+      .channel("gm-pedidos-count")
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => void count())
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, isGm]);
 
   /* ---- Keyboard shortcuts (ignore while typing) ---- */
   useEffect(() => {
@@ -384,6 +393,7 @@ export function GmApp() {
       else if (k === "i") setTab("media");
       else if (k === "r") setTab("reseñas");
       else if (k === "c") setTab("contenido");
+      else if (k === "e") setTab("equipo");
       else if (k === "n") {
         setTab("menu");
         requestAnimationFrame(() => newTitleRef.current?.focus());
@@ -1234,20 +1244,41 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
     );
   }
 
-  /* ---------------- NO GM ACCESS ---------------- */
+  /* ---------------- NO ADMIN ACCESS ---------------- */
   if (!isGm) {
+    const home = homeRouteForRole(role);
     return (
       <div className="flex min-h-svh flex-1 flex-col items-center justify-center px-5 text-center text-white">
         <ScriptLogo size="text-4xl" />
-        <h1 className="font-display mt-5 text-3xl uppercase leading-none">Sin acceso</h1>
+        <h1 className="font-display mt-5 text-3xl uppercase leading-none">
+          {home ? "Esta no es tu pantalla" : "Sin acceso"}
+        </h1>
         <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-[var(--color-muted)]">
-          Tu cuenta (<span className="text-white/80">{user.email}</span>) no tiene rol GM. Pedile al administrador que te
-          promueva en <code className="text-xs text-[var(--color-orange)]">profiles</code>.
+          Tu cuenta (<span className="text-white/80">{user.email}</span>) tiene el rol{" "}
+          <span className="text-white/80">{ROLE_LABELS[role]}</span>
+          {home ? ", que no abre el panel de administración." : (
+            <>
+              , sin acceso al sistema. Pedile a un administrador que te asigne un rol en{" "}
+              <code className="text-xs text-[var(--color-orange)]">profiles</code>.
+            </>
+          )}
         </p>
-        <PillButton onClick={logout} className="mt-8 border border-white/15 bg-white/[0.04] text-white hover:bg-white/10">
-          Cerrar sesión
-          <span aria-hidden="true">›</span>
-        </PillButton>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          {home && (
+            <a
+              href={home}
+              className="inline-flex min-h-11 items-center bg-[var(--color-orange)] px-5 text-[15px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Ir a {ROUTE_LABELS[home].toLowerCase()}
+            </a>
+          )}
+          <PillButton
+            onClick={logout}
+            className="min-h-11 border border-white/15 bg-white/[0.04] px-5 text-white hover:bg-white/10"
+          >
+            Cerrar sesión
+          </PillButton>
+        </div>
       </div>
     );
   }
@@ -1257,143 +1288,95 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
   const matchItem = (i: MenuItem) =>
     !q || i.title.toLowerCase().includes(q) || i.description.toLowerCase().includes(q);
 
+  const sidebar = (onClose?: () => void) => (
+    <GmSidebar
+      tab={tab}
+      onSelect={setTab}
+      email={user.email ?? ""}
+      pedidosBadge={pedidosPendientes}
+      onClose={onClose}
+    />
+  );
+
   return (
-    <div className="flex min-h-svh flex-1 flex-col text-white">
-      {/* Apple-style single nav bar */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--color-bg)]/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-[52px] w-[var(--container)] items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setNavOpen((open) => !open)}
-              aria-label={navOpen ? "Cerrar menú" : "Abrir menú"}
-              aria-expanded={navOpen}
-              title={navOpen ? "Cerrar menú" : "Abrir menú"}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center text-white/60 transition hover:text-white lg:hidden"
-            >
-              <CariMorphIcon from="menu" to="x" active={navOpen} size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("menu")}
-              aria-label="Ir al inicio del panel"
-              className="flex min-w-0 items-center gap-2.5"
-            >
-              <ScriptLogo size="text-[1.35rem]" />
-              <span className="font-display text-[13px] uppercase tracking-tight text-white/70">GM</span>
-            </button>
-          </div>
-
-          <nav className="hidden min-w-0 items-center justify-center gap-1 lg:flex" aria-label="Secciones">
-            {TAB_ITEMS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-[13px] font-medium transition duration-[var(--duration-fast)] ${
-                  tab === t.id ? "text-white" : "text-white/45 hover:text-white"
-                }`}
-              >
-                {t.label}
-                <span
-                  className={`mx-auto mt-1 block h-[2px] w-4 transition ${
-                    tab === t.id ? "bg-[var(--color-orange)]" : "bg-transparent"
-                  }`}
-                />
-              </button>
-            ))}
-          </nav>
-
-          <div className="flex min-w-0 items-center gap-3">
-            {lastSavedAt !== null && (
-              <span
-                className="hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
-                title={`Última acción guardada ${new Date(lastSavedAt).toLocaleTimeString("es")}`}
-              >
-                <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-                Guardado
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Buscar en el panel (Ctrl+K)"
-              title="Buscar (Ctrl+K)"
-              className="inline-flex h-9 items-center gap-2 border border-white/12 bg-white/[0.04] px-3 text-[13px] text-white/60 transition hover:border-white/30 hover:text-white"
-            >
-              <Icon name="search" className="h-4 w-4" />
-              <span className="hidden lg:inline">Buscar</span>
-              <kbd className="hidden rounded border border-white/15 px-1 text-[10px] text-white/35 xl:inline">
-                ⌘K
-              </kbd>
-            </button>
-            <span className="hidden max-w-[220px] truncate text-[13px] text-white/45 xl:block">{user.email}</span>
-            <PillButton onClick={logout} className="min-h-9 border border-white/15 bg-white/[0.04] px-3.5 text-[13px] text-white/80 hover:bg-white/10">
-              Salir
-            </PillButton>
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-svh flex-1 text-white">
+      {/* Persistent rail — seven sections stopped fitting in a single header row */}
+      <aside className="sticky top-0 hidden h-svh w-[228px] shrink-0 border-r border-white/10 bg-[var(--color-bg)] lg:block">
+        {sidebar()}
+      </aside>
 
       {/* Mobile drawer */}
       {navOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú del panel">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setNavOpen(false)} />
           <div className="absolute inset-y-0 left-0 flex w-[280px] max-w-[80%] flex-col border-r border-white/10 bg-[var(--color-bg)]/95 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-              <div className="flex items-center gap-2.5">
-                <ScriptLogo size="text-xl" />
-                <span className="font-display text-sm uppercase tracking-tight text-white/70">GM</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNavOpen(false)}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white"
-              >
-                <Icon name="x" className="h-5 w-5" />
-              </button>
-            </div>
-            <nav className="flex flex-col gap-1 overflow-y-auto px-3 py-4" aria-label="Secciones">
-              {TAB_ITEMS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setTab(t.id);
-                    setNavOpen(false);
-                  }}
-                  className={`flex items-center justify-between px-4 py-3 text-left text-[15px] font-medium transition ${
-                    tab === t.id ? "bg-[var(--color-orange)]/10 text-white" : "text-white/55 hover:bg-white/[0.05] hover:text-white"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    {t.label}
-                    <span className="text-[10px] uppercase tracking-wider text-white/25">{t.short}</span>
-                  </span>
-                  {tab === t.id && <span className="h-2 w-2 bg-[var(--color-orange)]" aria-hidden="true" />}
-                </button>
-              ))}
-            </nav>
-            <div className="mt-auto border-t border-white/10 px-5 py-4">
-              <p className="truncate text-[13px] text-white/40">{user.email}</p>
-            </div>
+            {sidebar(() => setNavOpen(false))}
           </div>
         </div>
       )}
 
-      <main className="flex-1 pb-16">
-        <div className="mx-auto w-[var(--container)]">
-          {/* Section header + breadcrumb */}
-          <div className="mt-5 mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-white/30">Panel GM · {activeTab.label}</p>
-              <h1 className="font-display mt-0.5 text-2xl uppercase tracking-tight text-white">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--color-bg)]/85 backdrop-blur-xl">
+          <div className="mx-auto flex h-[52px] w-[var(--container)] items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setNavOpen((open) => !open)}
+                aria-label={navOpen ? "Cerrar menú" : "Abrir menú"}
+                aria-expanded={navOpen}
+                title={navOpen ? "Cerrar menú" : "Abrir menú"}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center text-white/60 transition hover:text-white lg:hidden"
+              >
+                <CariMorphIcon from="menu" to="x" active={navOpen} size={20} />
+              </button>
+              <span className="flex min-w-0 items-center gap-2.5 lg:hidden">
+                <ScriptLogo size="text-[1.35rem]" />
+                <span className="font-display text-[13px] uppercase tracking-tight text-white/70">GM</span>
+              </span>
+              <h1 className="font-display hidden truncate text-[15px] uppercase tracking-tight text-white lg:block">
                 {activeTab.label}
-                {refreshing && <Spinner className="ml-3 mb-1 align-middle" />}
+                {refreshing && <Spinner className="ml-2.5 align-middle" />}
               </h1>
             </div>
+
+            <div className="flex min-w-0 items-center gap-3">
+              {lastSavedAt !== null && (
+                <span
+                  className="hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
+                  title={`Última acción guardada ${new Date(lastSavedAt).toLocaleTimeString("es")}`}
+                >
+                  <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                  Guardado
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Buscar en el panel (Ctrl+K)"
+                title="Buscar (Ctrl+K)"
+                className="inline-flex h-9 items-center gap-2 border border-white/12 bg-white/[0.04] px-3 text-[13px] text-white/60 transition hover:border-white/30 hover:text-white"
+              >
+                <Icon name="search" className="h-4 w-4" />
+                <span className="hidden lg:inline">Buscar</span>
+                <kbd className="hidden rounded border border-white/15 px-1 text-[10px] text-white/35 xl:inline">
+                  ⌘K
+                </kbd>
+              </button>
+              <PillButton onClick={logout} className="min-h-9 border border-white/15 bg-white/[0.04] px-3.5 text-[13px] text-white/80 hover:bg-white/10">
+                Salir
+              </PillButton>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 pb-16">
+          <div className="mx-auto w-[var(--container)]">
+          {/* Section header — the rail already names the section on desktop */}
+          <div className="mt-5 mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-2xl uppercase tracking-tight text-white lg:sr-only">
+              {activeTab.label}
+              {refreshing && <Spinner className="ml-3 mb-1 align-middle lg:hidden" />}
+            </h2>
             {tab === "menu" && (
               <div className="relative w-full sm:w-64">
                 <Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
@@ -1663,6 +1646,16 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
           {/* VENTAS */}
           {tab === "ventas" && supabase && <SalesDashboard supabase={supabase} />}
+
+          {/* EQUIPO */}
+          {tab === "equipo" && supabase && (
+            <UsuariosPanel
+              supabase={supabase}
+              currentUserId={user.id}
+              success={success}
+              error={error}
+            />
+          )}
 
           {/* MEDIA */}
           {tab === "media" && (
@@ -2234,8 +2227,9 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
               </Card>
             </div>
           )}
-        </div>
-      </main>
+          </div>
+        </main>
+      </div>
 
       {/* Overlays */}
       <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />

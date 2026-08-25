@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { CATEGORIES, type MenuItem } from "../../data/menu";
+import { CATEGORIES, type MenuCategoryId, type MenuItem } from "../../data/menu";
 import { inputClass, labelClass, Toggle, Spinner } from "./ui";
 
 export type EditableItem = {
@@ -7,7 +7,7 @@ export type EditableItem = {
   title: string;
   description: string;
   price: number;
-  category: string;
+  category: MenuCategoryId;
   disponible: boolean;
   destacado: boolean;
   nuevo: boolean;
@@ -133,7 +133,11 @@ export function ItemEditModal({
             </label>
             <label className="block">
               <span className={labelClass}>Categoría</span>
-              <select className={`${inputClass} mt-1.5`} value={draft.category} onChange={(e) => set("category", e.target.value)}>
+              <select
+                className={`${inputClass} mt-1.5`}
+                value={draft.category}
+                onChange={(e) => set("category", e.target.value as MenuCategoryId)}
+              >
                 {CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre}

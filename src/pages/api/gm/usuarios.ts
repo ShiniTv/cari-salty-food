@@ -1,0 +1,179 @@
+import type { APIRoute } from "astro";
+import { createServiceClient } from "../../../lib/supabase/client";
+import { authorizeStaff } from "../../../lib/staffAuth";
+import {
+  createStaffUserSchema,
+  deleteStaffUserSchema,
+  lastAdminError,
+  selfEditError,
+  updateStaffRoleSchema,
+  type StaffUserRow,
+} from "../../../lib/staffUsers";
+import { logError } from "../../../lib/observability";
+
+const headers = { "Content-Type": "application/json" };
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+
+type ServiceClient = NonNullable<ReturnType<typeof createServiceClient>>;
+
+type Gate =
+  | { ok: false; response: Response }
+  | { ok: true; userId: string; supabase: ServiceClient };
+
+/** Every handler here needs the admin API, so resolve auth and the service client together. */
+async function gate(request: Request): Promise<Gate> {
+  const auth = await authorizeStaff(request, ["gm"]);
+  if (!auth.ok) return { ok: false, response: json({ ok: false, error: auth.error }, auth.status) };
+  const supabase = createServiceClient();
+  if (!supabase) return { ok: false, response: json({ ok: false, error: "Backend no configurado" }, 503) };
+  return { ok: true, userId: auth.userId, supabase };
+}
+
+/** Auth users joined with their profile role. Emails only live in `auth.users`. */
+async function listStaff(supabase: ServiceClient) {
+  const [{ data: authData, error: authErr }, { data: profiles, error: profErr }] = await Promise.all([
+    supabase.auth.admin.listUsers({ page: 1, perPage: 200 }),
+    supabase.from("profiles").select("user_id, role, display_name"),
+  ]);
+  if (authErr) throw authErr;
+  if (profErr) throw profErr;
+
+  const byId = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+  const users: StaffUserRow[] = (authData?.users ?? []).map((u) => {
+    const profile = byId.get(u.id);
+    return {
+      user_id: u.id,
+      email: u.email ?? null,
+      display_name: profile?.display_name ?? null,
+      role: profile?.role ?? "viewer",
+      last_sign_in_at: u.last_sign_in_at ?? null,
+      created_at: u.created_at,
+    };
+  });
+  users.sort((a, b) => (a.email ?? "").localeCompare(b.email ?? ""));
+  return users;
+}
+
+export const GET: APIRoute = async ({ request }) => {
+  try {
+    const g = await gate(request);
+    if (!g.ok) return g.response;
+    return json({ ok: true, users: await listStaff(g.supabase) });
+  } catch (err) {
+    logError("api.gm.usuarios.get", err);
+    return json({ ok: false, error: "Error interno" }, 500);
+  }
+};
+
+export const POST: APIRoute = async ({ request }) => {
+  try {
+    const g = await gate(request);
+    if (!g.ok) return g.response;
+
+    const parsed = createStaffUserSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);
+    }
+    const body = parsed.data;
+
+    const { data: created, error: createErr } = await g.supabase.auth.admin.createUser({
+      email: body.email,
+      password: body.password,
+      email_confirm: true,
+      user_metadata: body.display_name ? { full_name: body.display_name } : undefined,
+    });
+    if (createErr || !created?.user) {
+      return json({ ok: false, error: createErr?.message || "No se pudo crear la cuenta" }, 400);
+    }
+
+    // `handle_new_user` already inserted the profile as viewer; the role is set here
+    // and never in app_metadata, so `profiles` stays the single source of truth for
+    // is_gm()/is_staff().
+    const { error: roleErr } = await g.supabase
+      .from("profiles")
+      .upsert(
+        {
+          user_id: created.user.id,
+          role: body.role,
+          display_name: body.display_name || body.email,
+        },
+        { onConflict: "user_id" },
+      );
+
+    if (roleErr) {
+      await g.supabase.auth.admin.deleteUser(created.user.id);
+      return json({ ok: false, error: `No se pudo asignar el rol: ${roleErr.message}` }, 502);
+    }
+
+    return json({ ok: true, user_id: created.user.id, email: created.user.email, role: body.role });
+  } catch (err) {
+    logError("api.gm.usuarios.post", err);
+    return json({ ok: false, error: "Error interno" }, 500);
+  }
+};
+
+export const PATCH: APIRoute = async ({ request }) => {
+  try {
+    const g = await gate(request);
+    if (!g.ok) return g.response;
+
+    const parsed = updateStaffRoleSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);
+    }
+    const { user_id, role } = parsed.data;
+
+    const selfError = selfEditError(g.userId, user_id, "role");
+    if (selfError) return json({ ok: false, error: selfError }, 400);
+
+    const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
+    if (readErr) return json({ ok: false, error: readErr.message }, 502);
+
+    const adminError = lastAdminError(profiles ?? [], user_id, role);
+    if (adminError) return json({ ok: false, error: adminError }, 400);
+
+    const { error: updateErr } = await g.supabase.from("profiles").update({ role }).eq("user_id", user_id);
+    if (updateErr) return json({ ok: false, error: updateErr.message }, 502);
+
+    // Keep any legacy app_metadata claim in sync — is_gm() reads it as a fallback, so
+    // a stale value would silently keep access the profile no longer grants.
+    const { data: target } = await g.supabase.auth.admin.getUserById(user_id);
+    if (target?.user?.app_metadata?.role) {
+      await g.supabase.auth.admin.updateUserById(user_id, { app_metadata: { role } });
+    }
+
+    return json({ ok: true, user_id, role });
+  } catch (err) {
+    logError("api.gm.usuarios.patch", err);
+    return json({ ok: false, error: "Error interno" }, 500);
+  }
+};
+
+export const DELETE: APIRoute = async ({ request }) => {
+  try {
+    const g = await gate(request);
+    if (!g.ok) return g.response;
+
+    const parsed = deleteStaffUserSchema.safeParse(await request.json());
+    if (!parsed.success) return json({ ok: false, error: "Datos inválidos" }, 400);
+    const { user_id } = parsed.data;
+
+    const selfError = selfEditError(g.userId, user_id, "delete");
+    if (selfError) return json({ ok: false, error: selfError }, 400);
+
+    const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
+    if (readErr) return json({ ok: false, error: readErr.message }, 502);
+
+    const adminError = lastAdminError(profiles ?? [], user_id, null);
+    if (adminError) return json({ ok: false, error: adminError }, 400);
+
+    const { error: delErr } = await g.supabase.auth.admin.deleteUser(user_id);
+    if (delErr) return json({ ok: false, error: delErr.message }, 502);
+
+    return json({ ok: true, user_id });
+  } catch (err) {
+    logError("api.gm.usuarios.delete", err);
+    return json({ ok: false, error: "Error interno" }, 500);
+  }
+};

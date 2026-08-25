@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { parseStaffRole, type StaffRole } from "../roles";
 import type { Database } from "./database.types";
 
 export type { Database };
@@ -37,7 +38,14 @@ export function createServiceClient(): SupabaseClient<Database> | null {
   });
 }
 
-export async function isGmUser(client: SupabaseClient<Database>, userId: string): Promise<boolean> {
+export async function getStaffRole(
+  client: SupabaseClient<Database>,
+  userId: string,
+): Promise<StaffRole> {
   const { data } = await client.from("profiles").select("role").eq("user_id", userId).maybeSingle();
-  return data?.role === "gm";
+  return parseStaffRole(data?.role);
+}
+
+export async function isGmUser(client: SupabaseClient<Database>, userId: string): Promise<boolean> {
+  return (await getStaffRole(client, userId)) === "gm";
 }

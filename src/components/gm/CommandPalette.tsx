@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MenuItem } from "../../data/menu";
 import { CATEGORIES } from "../../data/menu";
+import { TAB_ITEMS, type Tab } from "./GmSidebar";
 import { Icon } from "./ui";
 
 export type PaletteAction =
   | { kind: "item"; item: MenuItem }
   | { kind: "category"; category: string }
   | { kind: "promo"; promoId: string }
-  | { kind: "tab"; tab: "menu" | "pedidos" | "ventas" | "promos" | "media" | "contenido" };
+  | { kind: "tab"; tab: Tab };
 
 export function CommandPalette({
   items,
@@ -48,6 +49,7 @@ export function CommandPalette({
       items: items.filter((i) => match(i.title) || match(i.description)).slice(0, 8),
       categories: CATEGORIES.filter((c) => match(c.nombre)).slice(0, 6),
       promos: promoTitles.filter((p) => match(p.titulo)).slice(0, 6),
+      tabs: TAB_ITEMS.filter((t) => match(t.label)).slice(0, 6),
     };
   }, [q, items, promoTitles]);
 
@@ -77,10 +79,33 @@ export function CommandPalette({
         </div>
 
         <div className="max-h-[55vh] overflow-y-auto py-2">
-          {results.items.length === 0 && results.categories.length === 0 && results.promos.length === 0 && (
-            <p className="px-4 py-8 text-center text-sm text-white/40">
-              Sin resultados para «{q.trim() || "…"}»
-            </p>
+          {results.items.length === 0 &&
+            results.categories.length === 0 &&
+            results.promos.length === 0 &&
+            results.tabs.length === 0 && (
+              <p className="px-4 py-8 text-center text-sm text-white/40">
+                Sin resultados para «{q.trim() || "…"}»
+              </p>
+            )}
+
+          {results.tabs.length > 0 && (
+            <>
+              {group("Secciones")}
+              {results.tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    onAction({ kind: "tab", tab: t.id });
+                    onClose();
+                  }}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[15px] text-white/80 transition hover:bg-white/[0.06] hover:text-white"
+                >
+                  <span className="truncate">{t.label}</span>
+                  <kbd className="shrink-0 text-[10px] uppercase tracking-wider text-white/25">{t.short}</kbd>
+                </button>
+              ))}
+            </>
           )}
 
           {results.categories.length > 0 && (

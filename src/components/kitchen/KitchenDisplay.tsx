@@ -1,0 +1,344 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PedidoEstado } from "../../lib/orders";
+import {
+  KITCHEN_ACTIVE_ESTADOS,
+  KITCHEN_DONE_ESTADOS,
+  KITCHEN_ESTADOS,
+  KITCHEN_QUEUE_ESTADOS,
+  ROLE_LABELS,
+  canSetEstado,
+} from "../../lib/roles";
+import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
+import { Badge, EmptyState, Icon, PillButton, ScriptLogo, Spinner, Toggle } from "../gm/ui";
+
+/** Orders leave the "listos" column once they have been sitting there this long. */
+const DONE_WINDOW_MS = 45 * 60 * 1000;
+const POLL_MS = 30_000;
+
+type KitchenPedido = {
+  id: string;
+  codigo: string;
+  items_json: unknown;
+  nombre_cliente: string | null;
+  notas: string | null;
+  tipo: string | null;
+  mesa: string | null;
+  canal: string;
+  estado: PedidoEstado;
+  preparacion_at: string | null;
+  listo_at: string | null;
+  created_at: string;
+};
+
+type Line = { title?: string; qty?: number; notes?: string };
+
+const SELECT_COLUMNS =
+  "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, created_at";
+
+const TIPO_LABELS: Record<string, string> = {
+  delivery: "Delivery",
+  pickup: "Pickup",
+  local: "En local",
+};
+
+function lines(pedido: KitchenPedido): Line[] {
+  return Array.isArray(pedido.items_json) ? (pedido.items_json as Line[]) : [];
+}
+
+function minutesSince(iso: string, now: number): number {
+  return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+}
+
+/** The clock the cook cares about: since it started cooking, else since it arrived. */
+function referenceStamp(pedido: KitchenPedido): string {
+  if (pedido.estado === "listo") return pedido.listo_at ?? pedido.created_at;
+  if (pedido.estado === "en_preparacion") return pedido.preparacion_at ?? pedido.created_at;
+  return pedido.created_at;
+}
+
+function urgencyClasses(minutes: number): { border: string; text: string } {
+  if (minutes >= 20) return { border: "border-red-400/70", text: "text-red-300" };
+  if (minutes >= 10) return { border: "border-amber-400/60", text: "text-amber-300" };
+  return { border: "border-white/12", text: "text-white/50" };
+}
+
+export function KitchenDisplay() {
+  return <StaffAuthGate route="/cocina">{(session) => <Board session={session} />}</StaffAuthGate>;
+}
+
+function Board({ session }: { session: StaffSession }) {
+  const { supabase, user, role, logout } = session;
+  const [pedidos, setPedidos] = useState<KitchenPedido[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [soundOn, setSoundOn] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("cari-cocina-sound") !== "0";
+  });
+  const knownIds = useRef<Set<string>>(new Set());
+  const firstLoad = useRef(true);
+
+  const playPing = useCallback(() => {
+    if (!soundOn) return;
+    try {
+      const ctx = new AudioContext();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880;
+      g.gain.value = 0.06;
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 0.16);
+      window.setTimeout(() => void ctx.close(), 400);
+    } catch {
+      /* autoplay blocked until the screen is touched once */
+    }
+  }, [soundOn]);
+
+  const load = useCallback(async () => {
+    const { data, error: err } = await supabase
+      .from("pedidos")
+      .select(SELECT_COLUMNS)
+      .in("estado", KITCHEN_ESTADOS as unknown as string[])
+      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      .order("created_at", { ascending: true });
+
+    if (err) {
+      setError(err.message);
+      setLoading(false);
+      return;
+    }
+
+    const rows = (data ?? []) as unknown as KitchenPedido[];
+    const fresh = rows.filter((p) => !knownIds.current.has(p.id));
+    knownIds.current = new Set(rows.map((p) => p.id));
+    if (!firstLoad.current && fresh.some((p) => KITCHEN_QUEUE_ESTADOS.includes(p.estado))) playPing();
+    firstLoad.current = false;
+
+    setError(null);
+    setPedidos(rows);
+    setLoading(false);
+  }, [supabase, playPing]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Realtime is the fast path; the interval is the safety net if the socket drops.
+  useEffect(() => {
+    const channel = supabase
+      .channel("cocina-pedidos")
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => {
+        void load();
+      })
+      .subscribe();
+    const poll = window.setInterval(() => void load(), POLL_MS);
+    return () => {
+      void supabase.removeChannel(channel);
+      window.clearInterval(poll);
+    };
+  }, [supabase, load]);
+
+  // Drives the elapsed-time counters.
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("cari-cocina-sound", soundOn ? "1" : "0");
+  }, [soundOn]);
+
+  const advance = useCallback(
+    async (pedido: KitchenPedido, to: PedidoEstado) => {
+      if (!canSetEstado(role, pedido.estado, to)) return;
+      setBusyId(pedido.id);
+      const { error: err } = await supabase.from("pedidos").update({ estado: to }).eq("id", pedido.id);
+      if (err) setError(err.message);
+      else setPedidos((prev) => prev.map((p) => (p.id === pedido.id ? { ...p, estado: to } : p)));
+      setBusyId(null);
+    },
+    [supabase, role],
+  );
+
+  const columns = useMemo(() => {
+    const inList = (p: KitchenPedido, list: readonly PedidoEstado[]) => list.includes(p.estado);
+    return [
+      {
+        id: "cola" as const,
+        title: "En cola",
+        tone: "orange" as const,
+        action: "Empezar",
+        next: "en_preparacion" as PedidoEstado,
+        rows: pedidos.filter((p) => inList(p, KITCHEN_QUEUE_ESTADOS)),
+      },
+      {
+        id: "preparando" as const,
+        title: "Preparando",
+        tone: "blue" as const,
+        action: "Listo",
+        next: "listo" as PedidoEstado,
+        rows: pedidos.filter((p) => inList(p, KITCHEN_ACTIVE_ESTADOS)),
+      },
+      {
+        id: "listos" as const,
+        title: "Listos",
+        tone: "green" as const,
+        action: null,
+        next: null,
+        rows: pedidos.filter(
+          (p) =>
+            inList(p, KITCHEN_DONE_ESTADOS) &&
+            now - new Date(p.listo_at ?? p.created_at).getTime() < DONE_WINDOW_MS,
+        ),
+      },
+    ];
+  }, [pedidos, now]);
+
+  return (
+    <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[var(--color-bg)]/90 backdrop-blur-xl">
+        <div className="mx-auto flex min-h-16 w-[var(--container)] flex-wrap items-center justify-between gap-3 py-2">
+          <div className="flex items-center gap-3">
+            <ScriptLogo size="text-2xl" />
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.16em] text-white/30">Cocina</p>
+              <h1 className="font-display text-xl uppercase leading-none tracking-tight">
+                Pantalla de preparación
+              </h1>
+            </div>
+            {loading && <Spinner className="h-4 w-4" />}
+          </div>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-[13px] text-white/50">
+              <Toggle checked={soundOn} onChange={() => setSoundOn((s) => !s)} label="Aviso sonoro" />
+              Sonido
+            </label>
+            <span className="hidden text-[13px] text-white/35 sm:inline">
+              {ROLE_LABELS[role]} · {user.email}
+            </span>
+            <PillButton
+              onClick={() => void logout()}
+              className="min-h-10 border border-white/15 bg-white/[0.04] px-4 text-[14px] text-white/80 hover:bg-white/10"
+            >
+              Salir
+            </PillButton>
+          </div>
+        </div>
+      </header>
+
+      {error && (
+        <p className="mx-auto mt-4 w-[var(--container)] border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
+          {error}
+        </p>
+      )}
+
+      <main className="mx-auto w-[var(--container)] flex-1 py-6">
+        <div className="grid gap-5 lg:grid-cols-3">
+          {columns.map((col) => (
+            <section key={col.id} aria-label={col.title} className="flex flex-col gap-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <h2 className="font-display text-lg uppercase tracking-tight">{col.title}</h2>
+                <Badge tone={col.tone}>{col.rows.length}</Badge>
+              </div>
+
+              {col.rows.length === 0 ? (
+                <EmptyState
+                  icon="check"
+                  title={col.id === "cola" ? "Nada pendiente" : col.id === "preparando" ? "Nada en el fuego" : "Sin entregas recientes"}
+                />
+              ) : (
+                col.rows.map((pedido) => (
+                  <Ticket
+                    key={pedido.id}
+                    pedido={pedido}
+                    now={now}
+                    action={col.action}
+                    next={col.next}
+                    busy={busyId === pedido.id}
+                    onAdvance={advance}
+                  />
+                ))
+              )}
+            </section>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Ticket({
+  pedido,
+  now,
+  action,
+  next,
+  busy,
+  onAdvance,
+}: {
+  pedido: KitchenPedido;
+  now: number;
+  action: string | null;
+  next: PedidoEstado | null;
+  busy: boolean;
+  onAdvance: (pedido: KitchenPedido, to: PedidoEstado) => Promise<void>;
+}) {
+  const minutes = minutesSince(referenceStamp(pedido), now);
+  const urgency = urgencyClasses(pedido.estado === "listo" ? 0 : minutes);
+  const items = lines(pedido);
+
+  return (
+    <article className={`border ${urgency.border} bg-[var(--color-panel)] p-4`}>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-display text-2xl uppercase leading-none tracking-tight">{pedido.codigo}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/40">
+            {pedido.tipo && <Badge tone="neutral">{TIPO_LABELS[pedido.tipo] ?? pedido.tipo}</Badge>}
+            {pedido.mesa && <Badge tone="neutral">Mesa {pedido.mesa}</Badge>}
+            {pedido.canal === "pos" && <Badge tone="neutral">Mostrador</Badge>}
+            {pedido.nombre_cliente && <span className="truncate">{pedido.nombre_cliente}</span>}
+          </p>
+        </div>
+        <p className={`shrink-0 text-right text-[13px] font-semibold tabular-nums ${urgency.text}`}>
+          {minutes} min
+        </p>
+      </header>
+
+      <ul className="mt-4 space-y-2">
+        {items.map((line, i) => (
+          <li key={`${pedido.id}-${i}`} className="flex gap-3 text-[17px] leading-tight">
+            <span className="min-w-8 font-semibold text-[var(--color-orange)] tabular-nums">
+              {line.qty ?? 1}×
+            </span>
+            <span className="min-w-0">
+              <span className="text-white">{line.title ?? "Ítem"}</span>
+              {line.notes && <span className="mt-0.5 block text-[14px] text-amber-300/90">{line.notes}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {pedido.notas && (
+        <p className="mt-3 border-l-2 border-amber-400/60 bg-amber-400/[0.07] px-3 py-2 text-[14px] leading-relaxed text-amber-100/90">
+          {pedido.notas}
+        </p>
+      )}
+
+      {action && next && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void onAdvance(pedido, next)}
+          className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[16px] font-semibold uppercase tracking-wide text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+        >
+          {busy ? <Spinner /> : <Icon name="check" className="h-5 w-5" />}
+          {action}
+        </button>
+      )}
+    </article>
+  );
+}

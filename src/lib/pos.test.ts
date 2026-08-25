@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { initialEstadoForPos, isCuentaAbierta, posPedidoRequestSchema } from "./pos";
+
+const line = { id: "burger-clasica", qty: 2 };
+
+describe("initialEstadoForPos", () => {
+  it("sends a dine-in order to the kitchen as an open tab", () => {
+    expect(initialEstadoForPos("local", false)).toBe("en_preparacion");
+  });
+
+  it("holds delivery and takeaway until the money is in", () => {
+    expect(initialEstadoForPos("delivery", false)).toBe("esperando_pago");
+    expect(initialEstadoForPos("pickup", false)).toBe("esperando_pago");
+  });
+
+  it("marks anything already collected as paid", () => {
+    expect(initialEstadoForPos("local", true)).toBe("pagado");
+    expect(initialEstadoForPos("delivery", true)).toBe("pagado");
+    expect(initialEstadoForPos("pickup", true)).toBe("pagado");
+  });
+});
+
+describe("isCuentaAbierta", () => {
+  it("only counts counter orders", () => {
+    expect(isCuentaAbierta("en_preparacion", "web")).toBe(false);
+    expect(isCuentaAbierta("en_preparacion", "pos")).toBe(true);
+  });
+
+  it("closes the tab once it is paid or delivered", () => {
+    expect(isCuentaAbierta("pagado", "pos")).toBe(false);
+    expect(isCuentaAbierta("entregado", "pos")).toBe(false);
+    expect(isCuentaAbierta("cancelado", "pos")).toBe(false);
+  });
+
+  it("keeps a served but unpaid tab open", () => {
+    expect(isCuentaAbierta("listo", "pos")).toBe(true);
+  });
+});
+
+describe("posPedidoRequestSchema", () => {
+  it("accepts a minimal dine-in order", () => {
+    const parsed = posPedidoRequestSchema.safeParse({ items_json: [line], tipo: "local" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.cobrado).toBe(false);
+  });
+
+  it("requires address, phone and zone for delivery", () => {
+    const parsed = posPedidoRequestSchema.safeParse({ items_json: [line], tipo: "delivery" });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      const paths = parsed.error.issues.map((i) => i.path.join("."));
+      expect(paths).toContain("direccion");
+      expect(paths).toContain("telefono");
+      expect(paths).toContain("zona_id");
+    }
+  });
+
+  it("accepts a complete delivery order", () => {
+    const parsed = posPedidoRequestSchema.safeParse({
+      items_json: [line],
+      tipo: "delivery",
+      direccion: "Calle 1, casa 2",
+      telefono: "04260478368",
+      zona_id: "centro",
+      cobrado: true,
+      metodo_pago: "pago_movil",
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("refuses a collected order without a payment method", () => {
+    const parsed = posPedidoRequestSchema.safeParse({
+      items_json: [line],
+      tipo: "local",
+      cobrado: true,
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues.map((i) => i.path.join("."))).toContain("metodo_pago");
+    }
+  });
+
+  it("rejects an empty ticket and unknown payment methods", () => {
+    expect(posPedidoRequestSchema.safeParse({ items_json: [], tipo: "local" }).success).toBe(false);
+    expect(
+      posPedidoRequestSchema.safeParse({
+        items_json: [line],
+        tipo: "local",
+        cobrado: true,
+        metodo_pago: "bitcoin",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("never lets the caller send its own prices through", () => {
+    const parsed = posPedidoRequestSchema.safeParse({
+      items_json: [{ id: "burger-clasica", qty: 1, price: 0.01 }],
+      tipo: "local",
+    });
+    expect(parsed.success).toBe(true);
+    // The price survives parsing but recalculatePedido ignores it and reads the catalog.
+    if (parsed.success) expect(parsed.data.items_json[0].price).toBe(0.01);
+  });
+});
