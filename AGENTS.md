@@ -31,6 +31,7 @@ npm run dev -- --background    # levanta y vuelve el prompt
 | `npm run test:verify` | botones (10) + cart-flow (9) + menu-add (3) | Requiere dev server |
 | `npm run test:verify:prod` | `scripts/verify-prod.mjs` (6) | Contra producción |
 | `npm run test:staff` | `scripts/check-hydration.mjs`: `/gm`, `/pos`, `/cocina` hidratan sin errores de consola | Requiere dev server |
+| `npm run test:e2e -- --project=chromium tests/staff.spec.ts` | Circuito POS → cocina → cobro | Necesita `GM_TEST_*` **y** `SUPABASE_SERVICE_ROLE_KEY`; sin eso hace skip |
 | `npm run test:security` | Suites de `src/lib/orders.test.ts` | Sin dev server |
 
 Flujo recomendado tras editar: `npm run test:unit` → `npm run build` → (si toca UI/carrito) `npm run test:verify`.
@@ -76,6 +77,7 @@ npx vercel --prod         # deploy manual alternativo
 - **El trigger `pedidos_guard_staff_update`** bloquea que `recepcion`/`cocina` toquen montos, `items_json`, `codigo` o `telefono`: RLS es a nivel de fila, así que la restricción por columna se hace en el trigger.
 - **Edge function `create-pedido`** fue eliminada del repo; los pedidos entran solo por `/api/pedidos`.
 - **Rate limit** de pedidos/portal/comprobante es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
+- **CI no puede crear pedidos**: el step de `test:e2e` exporta solo `PUBLIC_SUPABASE_*` y las credenciales `GM_TEST_*`, no `SUPABASE_SERVICE_ROLE_KEY`. Sin esa key `createServiceClient()` devuelve `null` y `/api/pedidos` y `/api/pos/pedidos` responden 503, así que los tests que crean pedidos (`smoke.spec.ts` "recalculates known item" y todo `staff.spec.ts`) hacen **skip** en CI. Para que corran de verdad hay que agregar la key al entorno del step, que es una decisión de seguridad (da acceso total a la DB). Localmente alcanza con tenerla en el entorno junto a `GM_TEST_EMAIL`/`GM_TEST_PASSWORD`.
 - **`CRON_SECRET`** es obligatorio en producción: sin él `/api/cron/tasa` responde 503.
 - **`ALERT_WEBHOOK_URL`** (opcional) recibe POST JSON en fallos de API (`src/lib/observability.ts`).
 - **CSP en `vercel.json`**: `script-src 'unsafe-inline'` es necesario por los scripts inline que emite Astro (island hydration + theme); los nonces requieren una integración custom que no existe. `'unsafe-eval'` no lo usa GSAP 3.15 (verificado en bundle) y solo aparece en libs de server (Supabase, node-side); quitarlo del cliente es viable pero hay que validar animaciones en prod antes.
