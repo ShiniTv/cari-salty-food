@@ -3,9 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
 import { deleteStaffPedido } from "../../lib/pos";
-import { formatVes } from "../../lib/money";
+import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, Icon, IconButton, Spinner } from "./ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
+import { useUsdVesRate } from "../../lib/useUsdVesRate";
 
 type PedidoRow = {
   id: string;
@@ -126,6 +127,7 @@ export function PedidosDesk({
     return localStorage.getItem("cari-gm-sound") !== "0";
   });
   const [signed, setSigned] = useState<Record<string, string>>({});
+  const usdVes = useUsdVesRate();
   const idsRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<number | null>(null);
 
@@ -449,6 +451,8 @@ export function PedidosDesk({
           {filtered.map((p) => {
             const open = openId === p.id;
             const lines = parseLines(p);
+            const usdTotal = pedidoTotalUsd(p);
+            const bsTotal = resolveBsTotal(usdTotal, usdVes, p.total_bs);
             const isNuevo = p.estado === "nuevo";
             return (
               <Card key={p.id} className={`overflow-hidden ${isNuevo && !open ? "border-[var(--color-orange)]/30" : ""}`}>
@@ -466,9 +470,13 @@ export function PedidosDesk({
                   <span className="text-[12px] text-white/45">
                     {new Date(p.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" })}
                   </span>
-                  <span className="font-semibold text-white">
-                    {pedidoTotalUsd(p).toFixed(2)}$
-                    {p.total_bs != null && <span className="ml-1.5 text-[12px] font-normal text-white/45">≈ {formatVes(p.total_bs)} Bs</span>}
+                  <span className="shrink-0 text-right">
+                    <span className="block font-semibold tabular-nums text-white">{usdTotal.toFixed(2)}$</span>
+                    {bsTotal != null && (
+                      <span className="mt-0.5 block text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">
+                        Bs {formatVes(bsTotal)}
+                      </span>
+                    )}
                   </span>
                   <div className="flex items-center gap-2">
                     {p.telefono && (
@@ -523,9 +531,10 @@ export function PedidosDesk({
                       {p.notas && <p>Notas: {p.notas}</p>}
                       {p.pago_referencia && <p>Referencia: {p.pago_referencia}</p>}
                       {p.motivo && <p className="text-amber-300">Motivo: {p.motivo}</p>}
-                      {p.total_bs != null && (
+                      {bsTotal != null && (
                         <p>
-                          Tasa BCV: {formatVes(p.tasa_usd_ves ?? 0)} Bs/USD · Total Bs: {formatVes(p.total_bs)}
+                          Total a cobrar: Bs {formatVes(bsTotal)}
+                          {usdVes != null ? ` · BCV ${formatVes(usdVes)} Bs/USD` : p.tasa_usd_ves != null ? ` · BCV ${formatVes(p.tasa_usd_ves)} Bs/USD` : ""}
                         </p>
                       )}
                     </div>

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { METODOS_PAGO, METODO_PAGO_LABELS, TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { ESTADO_LABELS } from "../../lib/orders";
-import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
+import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 
@@ -14,12 +14,14 @@ import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 export function OpenTabs({
   pedidos,
   now,
+  usdVes,
   busyId,
   onCobrar,
   onDelete,
 }: {
   pedidos: PosPedidoRow[];
   now: number;
+  usdVes: number | null;
   busyId: string | null;
   onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
@@ -45,6 +47,7 @@ export function OpenTabs({
             key={pedido.id}
             pedido={pedido}
             now={now}
+            usdVes={usdVes}
             busy={busyId === pedido.id}
             onCobrar={onCobrar}
             onDelete={onDelete}
@@ -58,12 +61,14 @@ export function OpenTabs({
 function TabCard({
   pedido,
   now,
+  usdVes,
   busy,
   onCobrar,
   onDelete,
 }: {
   pedido: PosPedidoRow;
   now: number;
+  usdVes: number | null;
   busy: boolean;
   onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
@@ -107,14 +112,7 @@ function TabCard({
       <div className="mt-auto pt-3">
         <div className="flex items-end justify-between border-t border-white/10 pt-2.5">
           <span className="text-[13px] uppercase tracking-wider text-white/35">Total</span>
-          <div className="text-right">
-            <p className="text-xl font-bold leading-none text-[var(--color-orange)] tabular-nums">
-              {usd(total)}
-            </p>
-            {pedido.total_bs != null && (
-              <p className="mt-1 text-[12px] text-white/35 tabular-nums">Bs {formatVes(Number(pedido.total_bs))}</p>
-            )}
-          </div>
+          <StaffTotal usdAmount={total} tasa={usdVes} storedBs={pedido.total_bs} />
         </div>
 
         {picking ? (

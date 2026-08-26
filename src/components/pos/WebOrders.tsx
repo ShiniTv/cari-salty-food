@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { TIPO_LABELS } from "../../lib/pos";
-import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
+import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 
@@ -29,6 +29,7 @@ const ESTADO_TONES: Partial<Record<PedidoEstado, "orange" | "green" | "blue" | "
 export function WebOrders({
   pedidos,
   now,
+  usdVes,
   busyId,
   onEstado,
   onProof,
@@ -36,6 +37,7 @@ export function WebOrders({
 }: {
   pedidos: PosPedidoRow[];
   now: number;
+  usdVes: number | null;
   busyId: string | null;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
@@ -62,6 +64,7 @@ export function WebOrders({
             key={pedido.id}
             pedido={pedido}
             now={now}
+            usdVes={usdVes}
             busy={busyId === pedido.id}
             onEstado={onEstado}
             onProof={onProof}
@@ -76,6 +79,7 @@ export function WebOrders({
 function WebCard({
   pedido,
   now,
+  usdVes,
   busy,
   onEstado,
   onProof,
@@ -83,6 +87,7 @@ function WebCard({
 }: {
   pedido: PosPedidoRow;
   now: number;
+  usdVes: number | null;
   busy: boolean;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
@@ -143,14 +148,7 @@ function WebCard({
       <div className="mt-auto pt-3">
         <div className="flex items-end justify-between border-t border-white/10 pt-2.5">
           <span className="text-[13px] uppercase tracking-wider text-white/35">Total</span>
-          <div className="text-right">
-            <p className="text-xl font-bold leading-none text-[var(--color-orange)] tabular-nums">
-              {usd(Number(pedido.total_estimado))}
-            </p>
-            {pedido.total_bs != null && (
-              <p className="mt-1 text-[12px] tabular-nums text-white/35">Bs {formatVes(Number(pedido.total_bs))}</p>
-            )}
-          </div>
+          <StaffTotal usdAmount={Number(pedido.total_estimado)} tasa={usdVes} storedBs={pedido.total_bs} />
         </div>
 
         {pedido.comprobante_url && (

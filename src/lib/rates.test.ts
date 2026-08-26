@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseBcvRate, parseVesNumber, todayCaracas } from "./rates";
-import { formatVes, toVes } from "./money";
+import { formatVes, toVes, resolveBsTotal } from "./money";
 import { buildWhatsAppMessage } from "./whatsapp";
 
 const SAMPLE_HTML = [
@@ -74,6 +74,13 @@ describe("money helpers", () => {
   it("converts USD to VES rounding to 2 decimals", () => {
     expect(toVes(10, 757.5406)).toBe(7575.41);
     expect(toVes(2.5, 36.52)).toBe(91.3);
+  });
+
+  it("quotes today's BCV rate and falls back to the stored Bs total", () => {
+    expect(resolveBsTotal(5.5, 757.54)).toBe(4166.47);
+    expect(resolveBsTotal(5.5, null, 4000)).toBe(4000);
+    expect(resolveBsTotal(5.5, 0, 4000)).toBe(4000);
+    expect(resolveBsTotal(5.5)).toBeNull();
   });
 });
 

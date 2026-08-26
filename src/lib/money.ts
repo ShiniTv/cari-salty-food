@@ -12,3 +12,13 @@ export function formatVes(amount: number): string {
 export function toVes(usd: number, rate: number): number {
   return Math.round(usd * rate * 100) / 100;
 }
+
+/**
+ * Amount to quote the customer in bolívares. Prefers today's BCV rate so the
+ * cashier reads the live figure; falls back to the Bs snapshotted on the order.
+ */
+export function resolveBsTotal(usd: number, tasa?: number | null, storedBs?: number | null): number | null {
+  if (typeof tasa === "number" && Number.isFinite(tasa) && tasa > 0) return toVes(usd, tasa);
+  if (storedBs != null && Number.isFinite(Number(storedBs))) return Number(storedBs);
+  return null;
+}

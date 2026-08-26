@@ -8,6 +8,7 @@ import {
   type MetodoPago,
   type PosTipo,
 } from "../../lib/pos";
+import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, inputClass, Spinner, Toggle } from "../gm/ui";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { usd, type CatalogSnapshot, type TicketLine } from "./types";
@@ -22,10 +23,12 @@ const TYPE_ICONS: Record<PosTipo, CariIconName> = {
 
 export function Register({
   catalog,
+  usdVes,
   onSubmit,
   onDone,
 }: {
   catalog: CatalogSnapshot;
+  usdVes: number | null;
   onSubmit: (payload: Record<string, unknown>) => Promise<SubmitResult>;
   onDone: (codigo: string) => void;
 }) {
@@ -198,6 +201,7 @@ export function Register({
   }
 
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
+  const totalBs = resolveBsTotal(totals.total, usdVes);
   const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
 
   return (
@@ -488,8 +492,15 @@ export function Register({
             {totals.envio > 0 && <Row label="Envío" value={usd(totals.envio)} />}
             <div className="flex items-center justify-between pt-1">
               <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/45">Total</span>
-              <span className="font-display text-[1.35rem] leading-none text-[var(--color-orange)] tabular-nums">
-                {usd(totals.total)}
+              <span className="text-right">
+                <span className="block font-display text-[1.35rem] leading-none text-[var(--color-orange)] tabular-nums">
+                  {usd(totals.total)}
+                </span>
+                {totalBs != null && (
+                  <span className="mt-1 block text-[13px] font-semibold tabular-nums text-white/85">
+                    Bs {formatVes(totalBs)}
+                  </span>
+                )}
               </span>
             </div>
           </div>
@@ -608,7 +619,7 @@ export function Register({
         ref={ticketTriggerRef}
         type="button"
         onClick={() => setTicketOpen(true)}
-        aria-label={`Abrir pedido, ${itemCount} ítems, total ${usd(totals.total)}`}
+        aria-label={`Abrir pedido, ${itemCount} ítems, total ${usd(totals.total)}${totalBs != null ? `, Bs ${formatVes(totalBs)}` : ""}`}
         className={`${ticketOpen ? "hidden" : "flex"} fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] md:hidden`}
       >
         <span className="relative flex h-9 w-9 items-center justify-center bg-black/10">
@@ -625,7 +636,12 @@ export function Register({
             {lines.length ? "Revisar datos y enviar" : "Agregá productos del menú"}
           </span>
         </span>
-        <span className="text-lg font-bold tabular-nums">{usd(totals.total)}</span>
+        <span className="text-right">
+          <span className="block text-lg font-bold tabular-nums">{usd(totals.total)}</span>
+          {totalBs != null && (
+            <span className="block text-[11px] font-semibold tabular-nums text-black/65">Bs {formatVes(totalBs)}</span>
+          )}
+        </span>
       </button>
     </div>
   );

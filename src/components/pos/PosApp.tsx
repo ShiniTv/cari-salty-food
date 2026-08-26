@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PedidoEstado } from "../../lib/orders";
 import { isCuentaAbierta, deleteStaffPedido, type MetodoPago } from "../../lib/pos";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
+import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
@@ -44,6 +45,7 @@ function Desk({ session }: { session: StaffSession }) {
   const [flash, setFlash] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const usdVes = useUsdVesRate();
   const [soundOn, setSoundOn] = useState(() => {
     if (typeof window === "undefined") return true;
     return localStorage.getItem("cari-pos-sound") !== "0";
@@ -323,6 +325,7 @@ function Desk({ session }: { session: StaffSession }) {
           <div className={`min-h-0 flex-1 overflow-hidden ${view === "caja" ? "flex flex-col" : "hidden"}`} aria-hidden={view !== "caja"}>
             <Register
               catalog={catalog}
+              usdVes={usdVes}
               onSubmit={createPedido}
               onDone={(codigo) => setFlash(`Pedido ${codigo} registrado`)}
             />
@@ -338,6 +341,7 @@ function Desk({ session }: { session: StaffSession }) {
             <WebOrders
               pedidos={webInbox}
               now={now}
+              usdVes={usdVes}
               busyId={busyId}
               onEstado={setEstado}
               onProof={signProof}
@@ -348,7 +352,7 @@ function Desk({ session }: { session: StaffSession }) {
 
         {view === "cuentas" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
-            <OpenTabs pedidos={cuentas} now={now} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
+            <OpenTabs pedidos={cuentas} now={now} usdVes={usdVes} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
           </div>
         )}
       </main>
