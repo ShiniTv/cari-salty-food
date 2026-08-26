@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
-import { Card, Spinner } from "./ui";
+import { Badge, EmptyState, Spinner } from "./ui";
+import { StaffIconButton } from "../staff/StaffHeader";
+import { StaffTotal } from "../staff/StaffTotal";
+import { CariIcon } from "../ui/CariIcon";
+import { useUsdVesRate } from "../../lib/useUsdVesRate";
 
 type PedidoRow = {
   id: string;
@@ -48,14 +52,18 @@ const COUNTED = new Set([
 export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database> }) {
   const [pedidos, setPedidos] = useState<PedidoRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const usdVes = useUsdVesRate();
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setRefreshing(true);
     const { data } = await supabase
       .from("pedidos")
       .select("id, codigo, items_json, total_estimado, total_bs, estado, created_at")
       .order("created_at", { ascending: false })
       .limit(500);
     setPedidos((data as PedidoRow[]) || []);
+    setRefreshing(false);
     setLoading(false);
   }, [supabase]);
 
@@ -67,8 +75,10 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
     const today = caracasDate(new Date());
     const weekStart = daysAgoCaracas(6);
     let todayUsd = 0;
+    let todayBs = 0;
     let todayCount = 0;
     let weekUsd = 0;
+    let weekBs = 0;
     let weekCount = 0;
     const byEstado = new Map<string, number>();
     const topMap = new Map<string, { title: string; qty: number; usd: number }>();
@@ -80,10 +90,12 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
       const counts = COUNTED.has(p.estado) && p.estado !== "cancelado" && p.estado !== "no_disponible";
       if (counts && day === today) {
         todayUsd += usd;
+        todayBs += p.total_bs ?? 0;
         todayCount += 1;
       }
       if (counts && day >= weekStart) {
         weekUsd += usd;
+        weekBs += p.total_bs ?? 0;
         weekCount += 1;
         for (const l of parseLines(p)) {
           const key = l.id || l.title || "?";
@@ -97,81 +109,132 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
 
     const top = [...topMap.values()].sort((a, b) => b.qty - a.qty).slice(0, 8);
     const ticket = todayCount > 0 ? todayUsd / todayCount : 0;
+    const estadoMax = Math.max(0, ...byEstado.values());
     return {
       todayUsd: Math.round(todayUsd * 100) / 100,
+      todayBs: Math.round(todayBs * 100) / 100,
       todayCount,
       weekUsd: Math.round(weekUsd * 100) / 100,
+      weekBs: Math.round(weekBs * 100) / 100,
       weekCount,
       ticket: Math.round(ticket * 100) / 100,
       byEstado,
+      estadoMax,
       top,
     };
   }, [pedidos]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-16 text-white/40">
-        <Spinner /> Cargando ventas…
-      </div>
-    );
-  }
+  const estados = [...stats.byEstado.entries()].sort((a, b) => b[1] - a[1]);
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Hoy · ventas</p>
-          <p className="mt-1 font-display text-2xl text-white">{stats.todayUsd.toFixed(2)}$</p>
-          <p className="mt-1 text-[12px] text-white/40">{stats.todayCount} pedidos</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Ticket promedio</p>
-          <p className="mt-1 font-display text-2xl text-white">{stats.ticket.toFixed(2)}$</p>
-          <p className="mt-1 text-[12px] text-white/40">hoy</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">7 días</p>
-          <p className="mt-1 font-display text-2xl text-white">{stats.weekUsd.toFixed(2)}$</p>
-          <p className="mt-1 text-[12px] text-white/40">{stats.weekCount} pedidos</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">En muestra</p>
-          <p className="mt-1 font-display text-2xl text-white">{pedidos.length}</p>
-          <p className="mt-1 text-[12px] text-white/40">últimos 500</p>
-        </Card>
-      </div>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <header className="shrink-0 pb-2.5">
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] text-white/45">
+              <span className="font-display text-xl tabular-nums leading-none text-white">{stats.todayCount}</span>
+              <span className="ml-1.5">hoy</span>
+              {stats.ticket > 0 && (
+                <span className="ml-2 text-white/35">ticket ${stats.ticket.toFixed(2)}</span>
+              )}
+            </p>
+            <p className="mt-1 text-[12px] text-white/35">
+              7 días · {stats.weekCount} pedidos · ${stats.weekUsd.toFixed(2)}
+              <span className="ml-2">{pedidos.length} en muestra</span>
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <StaffTotal
+              usdAmount={stats.todayUsd}
+              tasa={stats.todayBs ? usdVes : null}
+              storedBs={stats.todayBs || null}
+              usdClassName="font-display text-lg leading-none text-[var(--color-orange)] tabular-nums"
+              bsClassName="mt-0.5 text-[12px] font-semibold tabular-nums text-white/70"
+            />
+            <StaffIconButton
+              label="Recargar ventas"
+              disabled={refreshing || loading}
+              onClick={() => void load()}
+            >
+              <CariIcon name="refresh" size={17} className={refreshing ? "animate-spin" : undefined} />
+            </StaffIconButton>
+          </div>
+        </div>
+      </header>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="p-5">
-          <h3 className="font-display text-base uppercase tracking-tight text-white">Por estado</h3>
-          <ul className="mt-4 space-y-2">
-            {[...stats.byEstado.entries()]
-              .sort((a, b) => b[1] - a[1])
-              .map(([estado, n]) => (
-                <li key={estado} className="flex items-center justify-between text-sm">
-                  <span className="text-white/70">{ESTADO_LABELS[estado as PedidoEstado] || estado}</span>
-                  <span className="tabular-nums text-white">{n}</span>
-                </li>
-              ))}
-            {stats.byEstado.size === 0 && <li className="text-sm text-white/40">Sin datos</li>}
-          </ul>
-        </Card>
-        <Card className="p-5">
-          <h3 className="font-display text-base uppercase tracking-tight text-white">Top ítems (7 días)</h3>
-          <ul className="mt-4 space-y-2">
-            {stats.top.map((t) => (
-              <li key={t.title} className="flex items-center justify-between gap-3 text-sm">
-                <span className="truncate text-white/80">{t.title}</span>
-                <span className="shrink-0 tabular-nums text-white/60">
-                  {t.qty}× · {t.usd.toFixed(2)}$
-                </span>
-              </li>
-            ))}
-            {stats.top.length === 0 && <li className="text-sm text-white/40">Sin datos</li>}
-          </ul>
-        </Card>
-      </div>
-      <p className="text-[11px] text-white/35">
+      {loading ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[13px] text-white/40">
+          <Spinner /> Cargando ventas…
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden md:grid-cols-2">
+          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+              <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Por estado</h2>
+              <Badge tone="neutral">{estados.length}</Badge>
+            </div>
+            {estados.length === 0 ? (
+              <EmptyState
+                icon="bag"
+                title="Sin datos"
+                description="Cuando entren pedidos, el recuento por estado aparece acá."
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <ul className="cari-scroll-ghost min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
+                {estados.map(([estado, n]) => (
+                  <li key={estado}>
+                    <div className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
+                      <span className="min-w-0 truncate text-white/70">
+                        {ESTADO_LABELS[estado as PedidoEstado] || estado}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-white">{n}</span>
+                    </div>
+                    <div className="h-px bg-white/10">
+                      <div
+                        className="h-px bg-[var(--color-orange)]/70"
+                        style={{ width: stats.estadoMax ? `${(n / stats.estadoMax) * 100}%` : "0%" }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+              <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Top ítems</h2>
+              <Badge tone="neutral">7 días</Badge>
+            </div>
+            {stats.top.length === 0 ? (
+              <EmptyState
+                icon="bag"
+                title="Sin datos"
+                description="Los platos más pedidos de la semana se listan acá."
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                {stats.top.map((t) => (
+                  <li
+                    key={t.title}
+                    className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] py-2.5 text-[13px]"
+                  >
+                    <span className="min-w-0 truncate text-white/80">{t.title}</span>
+                    <span className="shrink-0 tabular-nums text-white/55">
+                      <span className="text-[var(--color-orange)]">{t.qty}×</span>
+                      <span className="ml-2">${t.usd.toFixed(2)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+
+      <p className="shrink-0 pt-2 text-[11px] text-white/35">
         Totales en USD · zona America/Caracas · excluye cancelados / no disponibles.
       </p>
     </div>

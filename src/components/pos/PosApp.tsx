@@ -21,10 +21,10 @@ const POLL_MS = 30_000;
 
 type View = "caja" | "web" | "cuentas";
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: "caja", label: "Nuevo pedido" },
-  { id: "web", label: "Pedidos web" },
-  { id: "cuentas", label: "Cuentas abiertas" },
+const VIEWS: { id: View; nav: string; label: string }[] = [
+  { id: "caja", nav: "Nuevo", label: "Nuevo pedido" },
+  { id: "web", nav: "Web", label: "Pedidos web" },
+  { id: "cuentas", nav: "Cuentas", label: "Cuentas abiertas" },
 ];
 
 const SCREEN_HINTS: Partial<Record<string, string>> = {
@@ -259,7 +259,7 @@ function Desk({ session }: { session: StaffSession }) {
   const navEntries: StaffNavEntry[] = [
     ...VIEWS.map((v) => ({
       kind: "link" as const,
-      item: { id: v.id, label: v.label, badge: counts[v.id] ?? undefined },
+      item: { id: v.id, label: v.nav, description: v.label, badge: counts[v.id] ?? undefined },
     })),
     ...(otherScreens.length
       ? [

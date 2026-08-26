@@ -1,4 +1,5 @@
 import {
+  forwardRef,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -31,42 +32,46 @@ export type StaffNavEntry =
 export type StaffUser = { email: string; roleLabel: string };
 
 const triggerClass =
-  "inline-flex min-h-8 items-center gap-1 rounded-full px-3 text-[12px] font-semibold tracking-[0.01em] transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+  "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold tracking-[0.01em] transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 
 const iconBtnClass =
   "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Compact circular control matching the public header search/bag buttons. */
-export function StaffIconButton({
-  label,
-  onClick,
-  pressed,
-  disabled = false,
-  className = "",
-  children,
-}: {
-  label: string;
-  onClick?: () => void;
-  /** When set, exposes `aria-pressed` for toggles (sound, etc.). */
-  pressed?: boolean;
-  disabled?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
+export const StaffIconButton = forwardRef<
+  HTMLButtonElement,
+  {
+    label: string;
+    onClick?: () => void;
+    /** When set, exposes `aria-pressed` for toggles (sound, etc.). */
+    pressed?: boolean;
+    expanded?: boolean;
+    hasPopup?: "dialog" | "menu" | "true";
+    disabled?: boolean;
+    className?: string;
+    children: ReactNode;
+  }
+>(function StaffIconButton(
+  { label, onClick, pressed, expanded, hasPopup, disabled = false, className = "", children },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
       aria-pressed={pressed}
+      aria-expanded={expanded}
+      aria-haspopup={hasPopup}
       disabled={disabled}
       className={`${iconBtnClass} ${className}`}
     >
       {children}
     </button>
   );
-}
+});
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -210,7 +215,7 @@ export function StaffHeader({
       )}
 
       <div className="staff-globalnav relative z-20 border-b border-[var(--color-border)]">
-        <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-3">
+        <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-3 overflow-hidden">
           <div className="flex min-w-0 items-center gap-2.5 md:flex-1">
             <a href="/" className="inline-flex items-center gap-2.5" aria-label="Cari Salty Food">
               <ScriptMark />
@@ -234,6 +239,8 @@ export function StaffHeader({
                   <button
                     key={entry.item.id}
                     type="button"
+                    title={entry.item.description}
+                    aria-label={entry.item.description || undefined}
                     aria-current={active ? "page" : undefined}
                     onClick={() => pick(entry.item)}
                     onPointerEnter={() => expanded && collapse()}
@@ -368,7 +375,7 @@ export function StaffHeader({
                         active ? "text-[var(--color-orange)]" : "text-white/85 hover:text-white"
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.description || item.label}</span>
                       {item.badge ? <CountBadge value={item.badge} /> : null}
                       {item.href && (
                         <span aria-hidden="true" className="text-[1rem] text-white/25">

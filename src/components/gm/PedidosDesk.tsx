@@ -4,8 +4,11 @@ import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
 import { deleteStaffPedido } from "../../lib/pos";
 import { formatVes, resolveBsTotal } from "../../lib/money";
-import { Badge, Card, EmptyState, Icon, IconButton, Spinner } from "./ui";
+import { Badge, Card, EmptyState, Spinner } from "./ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
+import { StaffIconButton } from "../staff/StaffHeader";
+import { StaffTotal } from "../staff/StaffTotal";
+import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 
 type PedidoRow = {
@@ -57,6 +60,20 @@ const TIPO_LABELS: Record<string, string> = {
   local: "En local",
 };
 
+/** Short labels for order-row badges; full `ESTADO_LABELS` stay in the filter sheet and toasts. */
+const ESTADO_CHIP: Record<PedidoEstado, string> = {
+  nuevo: "Nuevo",
+  disponible: "Disponible",
+  no_disponible: "No disp.",
+  esperando_pago: "Por pagar",
+  pago_en_revision: "Comprobante",
+  pagado: "Pagado",
+  en_preparacion: "Cocina",
+  listo: "Listo",
+  entregado: "Entregado",
+  cancelado: "Cancelado",
+};
+
 function caracasDate(d: string | Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Caracas",
@@ -100,7 +117,18 @@ function buildWaText(p: PedidoRow): string {
 }
 
 function todayCaracasEquals(fecha: string): boolean {
-  return fecha === caracasDate(new Date());
+  return caracasDate(fecha) === caracasDate(new Date());
+}
+
+function formatPedidoWhen(iso: string): string {
+  const d = new Date(iso);
+  const sameDay = todayCaracasEquals(iso);
+  return d.toLocaleString("es-VE", {
+    timeZone: "America/Caracas",
+    ...(sameDay ? {} : { day: "2-digit" as const, month: "short" as const }),
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function PedidosDesk({
@@ -122,6 +150,9 @@ export function PedidosDesk({
   const [openId, setOpenId] = useState<string | null>(null);
   const [changingId, setChangingId] = useState<string | null>(null);
   const [motivoDraft, setMotivoDraft] = useState<Record<string, string>>({});
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const filterDialogRef = useRef<HTMLDivElement | null>(null);
   const [soundOn, setSoundOn] = useState(() => {
     if (typeof window === "undefined") return true;
     return localStorage.getItem("cari-gm-sound") !== "0";
@@ -234,6 +265,24 @@ export function PedidosDesk({
     };
   }, [supabase, announceNew, playPing, success]);
 
+  useEffect(() => {
+    if (!filterOpen) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFilterOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    requestAnimationFrame(() => {
+      const selected = filterDialogRef.current?.querySelector<HTMLElement>("button[aria-current]");
+      const first = filterDialogRef.current?.querySelector<HTMLElement>("ul button");
+      (selected ?? first)?.focus();
+    });
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      (previous ?? filterTriggerRef.current)?.focus();
+    };
+  }, [filterOpen]);
+
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const p of pedidos) map.set(p.estado, (map.get(p.estado) || 0) + 1);
@@ -261,6 +310,14 @@ export function PedidosDesk({
   }, [filtered]);
 
   const nuevos = counts.get("nuevo") || 0;
+  const filtersActive = estadoFilter !== "todos" || soloHoy || onlyPending;
+  const filterHint = [
+    estadoFilter === "todos" ? null : ESTADO_CHIP[estadoFilter as PedidoEstado] ?? estadoFilter,
+    soloHoy ? "hoy" : null,
+    onlyPending ? "en curso" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   async function setEstado(p: PedidoRow, estado: PedidoEstado) {
     if (estado === p.estado) return;
@@ -325,252 +382,325 @@ export function PedidosDesk({
     `https://wa.me/${waNumber(p.telefono || "")}?text=${encodeURIComponent(buildWaText(p))}`;
 
   return (
-    <div className="space-y-5">
-      {/* Summary (A2) */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Visibles</p>
-          <p className="mt-1 font-display text-2xl text-white">{totals.count}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Nuevos</p>
-          <p className={`mt-1 font-display text-2xl ${nuevos ? "text-[var(--color-orange)]" : "text-white"}`}>{nuevos}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Total USD</p>
-          <p className="mt-1 font-display text-2xl text-white">{totals.usd.toFixed(2)}$</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Total Bs</p>
-          <p className="mt-1 font-display text-2xl text-white">{totals.vef ? `${formatVes(totals.vef)} Bs` : "—"}</p>
-        </Card>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {[{ id: "todos", label: `Todos` }, ...PEDIDO_ESTADOS.map((s) => ({ id: s, label: s }))].map((opt) => {
-            const active = estadoFilter === opt.id;
-            const n = opt.id === "todos" ? pedidos.length : counts.get(opt.id) || 0;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setEstadoFilter(opt.id)}
-                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
-                  active ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-white" : "border-white/10 bg-white/[0.03] text-white/55 hover:border-white/25 hover:text-white"
-                }`}
-              >
-                {opt.id === "todos" ? "Todos" : ESTADO_LABELS[opt.id as PedidoEstado]}
-                <span className={`text-[10px] ${active ? "text-[var(--color-orange)]" : "text-white/30"}`}>{n}</span>
-              </button>
-            );
-          })}
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <header className="shrink-0 pb-2.5">
+        <div className="flex items-end justify-between gap-3">
+          <p className="min-w-0 text-[13px] text-white/45">
+            <span className="font-display text-xl tabular-nums leading-none text-white">{totals.count}</span>
+            <span className="ml-1.5">visibles</span>
+            {nuevos > 0 && (
+              <span className="ml-2 text-[var(--color-orange)]">
+                {nuevos} {nuevos === 1 ? "nuevo" : "nuevos"}
+              </span>
+            )}
+            {filterHint && <span className="ml-2 text-white/35">{filterHint}</span>}
+          </p>
+          <div className="flex shrink-0 items-center gap-1">
+            <StaffTotal
+              usdAmount={totals.usd}
+              tasa={totals.vef ? usdVes : null}
+              storedBs={totals.vef || null}
+              usdClassName="font-display text-lg leading-none text-[var(--color-orange)] tabular-nums"
+              bsClassName="mt-0.5 text-[12px] font-semibold tabular-nums text-white/70"
+            />
+            <StaffIconButton
+              ref={filterTriggerRef}
+              label={filterHint ? `Filtros: ${filterHint}` : "Filtros"}
+              pressed={filtersActive}
+              expanded={filterOpen}
+              hasPopup="dialog"
+              onClick={() => setFilterOpen(!filterOpen)}
+            >
+              <CariMorphIcon from="grid" to="x" active={filterOpen} size={17} />
+            </StaffIconButton>
+            <StaffIconButton
+              label={soundOn ? "Silenciar avisos" : "Activar avisos"}
+              pressed={soundOn}
+              onClick={() => {
+                const next = !soundOn;
+                setSoundOn(next);
+                localStorage.setItem("cari-gm-sound", next ? "1" : "0");
+              }}
+            >
+              <CariMorphIcon from="volume" to="volumeOff" active={!soundOn} size={17} />
+            </StaffIconButton>
+            <StaffIconButton
+              label="Recargar pedidos"
+              disabled={refreshing}
+              onClick={() => void fetchPedidos()}
+            >
+              <CariIcon name="refresh" size={17} className={refreshing ? "animate-spin" : undefined} />
+            </StaffIconButton>
+          </div>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={soundOn}
-            onClick={() => {
-              const next = !soundOn;
-              setSoundOn(next);
-              localStorage.setItem("cari-gm-sound", next ? "1" : "0");
-            }}
-            className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[12px] font-medium transition ${
-              soundOn
-                ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-white"
-                : "border-white/10 bg-white/[0.03] text-white/55"
-            }`}
-          >
-            Sonido {soundOn ? "on" : "off"}
-          </button>
-          {refreshing && <Spinner />}
-          <IconButton label="Recargar pedidos" onClick={() => void fetchPedidos()}>
-            <Icon name="refresh" className="h-4 w-4" />
-          </IconButton>
-        </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setSoloHoy((v) => !v)}
-          aria-pressed={soloHoy}
-          className={`inline-flex items-center gap-2 border px-3 py-1.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
-            soloHoy ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-white" : "border-white/10 bg-white/[0.03] text-white/55 hover:border-white/25 hover:text-white"
-          }`}
-        >
-          <span
-            className={`h-3 w-3 rounded-full border ${soloHoy ? "border-[var(--color-orange)] bg-[var(--color-orange)]" : "border-white/30"}`}
-            aria-hidden="true"
-          />
-          Solo hoy
-        </button>
-        <button
-          type="button"
-          onClick={() => setOnlyPending((v) => !v)}
-          aria-pressed={onlyPending}
-          className={`inline-flex items-center gap-2 border px-3 py-1.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
-            onlyPending ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-white" : "border-white/10 bg-white/[0.03] text-white/55 hover:border-white/25 hover:text-white"
-          }`}
-        >
-          <span
-            className={`h-3 w-3 rounded-full border ${onlyPending ? "border-[var(--color-orange)] bg-[var(--color-orange)]" : "border-white/30"}`}
-            aria-hidden="true"
-          />
-          Solo en curso
-        </button>
-      </div>
+        {fail && (
+          <div className="mt-2.5 border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+            {fail} ·{" "}
+            <button
+              type="button"
+              onClick={() => void fetchPedidos()}
+              className="font-semibold text-white underline underline-offset-4 hover:opacity-70"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+      </header>
 
-      {fail && (
-        <div className="border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
-          {fail} ·{" "}
-          <button
-            type="button"
-            onClick={() => void fetchPedidos()}
-            className="font-semibold text-white underline underline-offset-4 hover:opacity-70"
-          >
-            Reintentar
-          </button>
-        </div>
-      )}
-
-      {/* List */}
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-white/40">
-          <Spinner /> Cargando pedidos…
-        </div>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon="info"
-          title="Sin pedidos"
-          description={estadoFilter !== "todos" || soloHoy ? "No hay pedidos con los filtros actuales." : "Todavía no hay pedidos."}
-        />
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((p) => {
-            const open = openId === p.id;
-            const lines = parseLines(p);
-            const usdTotal = pedidoTotalUsd(p);
-            const bsTotal = resolveBsTotal(usdTotal, usdVes, p.total_bs);
-            const isNuevo = p.estado === "nuevo";
-            return (
-              <Card key={p.id} className={`overflow-hidden ${isNuevo && !open ? "border-[var(--color-orange)]/30" : ""}`}>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:p-5">
-                  <button
-                    type="button"
-                    onClick={() => setOpenId(open ? null : p.id)}
-                    aria-expanded={open}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                  >
-                    <span className="font-display text-base text-white">{p.codigo}</span>
-                    <Badge tone={ESTADO_TONE[p.estado] || "neutral"}>{ESTADO_LABELS[p.estado as PedidoEstado] || p.estado}</Badge>
-                    <span className="text-[12px] text-white/40">{TIPO_LABELS[p.tipo ?? ""] ?? "Delivery"}</span>
-                  </button>
-                  <span className="text-[12px] text-white/45">
-                    {new Date(p.created_at).toLocaleString("es-VE", { timeZone: "America/Caracas" })}
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block font-semibold tabular-nums text-white">{usdTotal.toFixed(2)}$</span>
-                    {bsTotal != null && (
-                      <span className="mt-0.5 block text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">
-                        Bs {formatVes(bsTotal)}
-                      </span>
-                    )}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {p.telefono && (
-                      <a
-                        href={wa(p)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[12px] font-semibold text-emerald-200 transition hover:bg-emerald-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                      >
-                        <Icon name="check" className="h-3.5 w-3.5" />
-                        WhatsApp
-                      </a>
-                    )}
-                    {changingId === p.id && <Spinner />}
-                    <select
-                      aria-label={`Estado de ${p.codigo}`}
-                      value={p.estado}
-                      onChange={(e) => void setEstado(p, e.target.value as PedidoEstado)}
-                      className="border border-white/10 bg-black/40 px-2 py-1.5 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
-                    >
-                      {PEDIDO_ESTADOS.map((s) => (
-                        <option key={s} value={s}>
-                          {ESTADO_LABELS[s]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {open && (
-                  <div className="border-t border-white/10 bg-black/20 p-4 sm:p-5">
-                    {p.nombre_cliente && (
-                      <p className="text-sm text-white">
-                        <span className="text-white/40">Cliente: </span>
-                        {p.nombre_cliente}
-                        {p.telefono && <span className="ml-2 text-white/50">{p.telefono}</span>}
-                      </p>
-                    )}
-                    <ul className="mt-3 space-y-1.5">
-                      {lines.map((l, i) => (
-                        <li key={i} className="flex items-baseline justify-between gap-3 text-sm">
-                          <span className="text-white/80">
-                            {l.qty}× {l.title || l.id}
-                            {l.notes && <span className="ml-2 text-[12px] text-white/40">({l.notes})</span>}
-                          </span>
-                          <span className="shrink-0 text-white/70">{((l.price || 0) * (l.qty || 0)).toFixed(2)}$</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-3 grid gap-2 text-[12px] text-white/50 sm:grid-cols-2">
-                      {p.tipo === "delivery" && p.direccion && <p>Dirección: {p.direccion}</p>}
-                      {p.notas && <p>Notas: {p.notas}</p>}
-                      {p.pago_referencia && <p>Referencia: {p.pago_referencia}</p>}
-                      {p.motivo && <p className="text-amber-300">Motivo: {p.motivo}</p>}
-                      {bsTotal != null && (
-                        <p>
-                          Total a cobrar: Bs {formatVes(bsTotal)}
-                          {usdVes != null ? ` · BCV ${formatVes(usdVes)} Bs/USD` : p.tasa_usd_ves != null ? ` · BCV ${formatVes(p.tasa_usd_ves)} Bs/USD` : ""}
-                        </p>
-                      )}
-                    </div>
-                    <label className="mt-3 block max-w-md">
-                      <span className="text-[11px] uppercase tracking-[0.14em] text-white/35">
-                        Motivo (no disponible / cancelado)
-                      </span>
-                      <input
-                        value={motivoDraft[p.id] ?? p.motivo ?? ""}
-                        onChange={(e) => setMotivoDraft((m) => ({ ...m, [p.id]: e.target.value }))}
-                        placeholder="Ej. se agotó el pan…"
-                        className="mt-1.5 w-full border border-white/10 bg-black/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
-                      />
-                    </label>
-                    {p.comprobante_url && (
+      <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+        {loading ? (
+          <div className="flex h-full min-h-[12rem] items-center justify-center gap-2 text-[13px] text-white/40">
+            <Spinner /> Cargando pedidos…
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex h-full min-h-[12rem] items-center justify-center">
+            <EmptyState
+              icon="bag"
+              title="Sin pedidos"
+              description={
+                estadoFilter !== "todos" || soloHoy || onlyPending
+                  ? "No hay pedidos con los filtros actuales."
+                  : "Todavía no hay pedidos."
+              }
+              className="w-full max-w-md"
+            />
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {filtered.map((p) => {
+              const open = openId === p.id;
+              const lines = parseLines(p);
+              const usdTotal = pedidoTotalUsd(p);
+              const bsTotal = resolveBsTotal(usdTotal, usdVes, p.total_bs);
+              const isNuevo = p.estado === "nuevo";
+              return (
+                <li key={p.id}>
+                  <Card className={`overflow-hidden ${isNuevo && !open ? "border-[var(--color-orange)]/30" : ""}`}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                       <button
                         type="button"
-                        onClick={() => void openComprobante(p)}
-                        className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-sky-300 underline underline-offset-4 hover:opacity-70"
+                        onClick={() => setOpenId(open ? null : p.id)}
+                        aria-expanded={open}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                       >
-                        <Icon name="image" className="h-3.5 w-3.5" />
-                        Ver comprobante
+                        <span className="font-display text-[15px] uppercase leading-none tracking-tight text-white">
+                          {p.codigo}
+                        </span>
+                        <Badge tone={ESTADO_TONE[p.estado] || "neutral"}>
+                          {ESTADO_CHIP[p.estado as PedidoEstado] || p.estado}
+                        </Badge>
+                        <span className="text-[12px] text-white/40">{TIPO_LABELS[p.tipo ?? ""] ?? "Delivery"}</span>
                       </button>
-                    )}
-                    <div className="mt-4 max-w-md">
-                      <ConfirmDeletePedido
-                        codigo={p.codigo}
-                        busy={changingId === p.id}
-                        onDelete={() => void borrar(p)}
+                      <span className="inline-flex items-center gap-1 text-[12px] tabular-nums text-white/40">
+                        <CariIcon name="clock" size={13} />
+                        {formatPedidoWhen(p.created_at)}
+                      </span>
+                      <StaffTotal
+                        usdAmount={usdTotal}
+                        tasa={usdVes}
+                        storedBs={p.total_bs}
+                        usdClassName="font-display text-base leading-none text-[var(--color-orange)] tabular-nums"
+                        bsClassName="mt-0.5 text-[12px] font-semibold tabular-nums text-white/70"
                       />
+                      <div className="flex items-center gap-1">
+                        {p.telefono && (
+                          <a
+                            href={wa(p)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`WhatsApp ${p.codigo}`}
+                            title="WhatsApp"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                          >
+                            <CariIcon name="chat" size={16} />
+                          </a>
+                        )}
+                        {changingId === p.id && <Spinner />}
+                        <select
+                          aria-label={`Estado de ${p.codigo}`}
+                          value={p.estado}
+                          onChange={(e) => void setEstado(p, e.target.value as PedidoEstado)}
+                          className="h-8 max-w-[10rem] border border-white/10 bg-black/40 px-2 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                        >
+                          {PEDIDO_ESTADOS.map((s) => (
+                            <option key={s} value={s}>
+                              {ESTADO_LABELS[s]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
-                  </div>
+
+                    {open && (
+                      <div className="border-t border-white/10 bg-black/20 p-3.5">
+                        {p.nombre_cliente && (
+                          <p className="text-[14px] text-white">
+                            {p.nombre_cliente}
+                            {p.telefono && <span className="ml-2 text-white/50">{p.telefono}</span>}
+                          </p>
+                        )}
+                        <ul className="mt-2.5 space-y-1 text-[13px]">
+                          {lines.map((l, i) => (
+                            <li key={i} className="flex items-baseline justify-between gap-3">
+                              <span className="min-w-0 text-white/70">
+                                <span className="text-[var(--color-orange)]">{l.qty}×</span> {l.title || l.id}
+                                {l.notes && <span className="ml-2 text-[12px] text-white/40">({l.notes})</span>}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-white/50">
+                                ${((l.price || 0) * (l.qty || 0)).toFixed(2)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="mt-3 grid gap-1.5 text-[12px] text-white/50 sm:grid-cols-2">
+                          {p.tipo === "delivery" && p.direccion && <p>Dirección: {p.direccion}</p>}
+                          {p.notas && <p>Notas: {p.notas}</p>}
+                          {p.pago_referencia && <p>Referencia: {p.pago_referencia}</p>}
+                          {p.motivo && <p className="text-amber-300">Motivo: {p.motivo}</p>}
+                          {bsTotal != null && (
+                            <p>
+                              Total a cobrar: Bs {formatVes(bsTotal)}
+                              {usdVes != null
+                                ? ` · BCV ${formatVes(usdVes)} Bs/USD`
+                                : p.tasa_usd_ves != null
+                                  ? ` · BCV ${formatVes(p.tasa_usd_ves)} Bs/USD`
+                                  : ""}
+                            </p>
+                          )}
+                        </div>
+                        <label className="mt-3 block max-w-md">
+                          <span className="text-[11px] uppercase tracking-[0.12em] text-white/35">
+                            Motivo (no disponible / cancelado)
+                          </span>
+                          <input
+                            value={motivoDraft[p.id] ?? p.motivo ?? ""}
+                            onChange={(e) => setMotivoDraft((m) => ({ ...m, [p.id]: e.target.value }))}
+                            placeholder="Ej. se agotó el pan…"
+                            className="mt-1.5 w-full border border-white/10 bg-black/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                          />
+                        </label>
+                        {p.comprobante_url && (
+                          <button
+                            type="button"
+                            onClick={() => void openComprobante(p)}
+                            className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-sky-300 underline underline-offset-4 hover:opacity-70"
+                          >
+                            <CariIcon name="image" size={14} />
+                            Ver comprobante
+                          </button>
+                        )}
+                        <div className="mt-4 max-w-md">
+                          <ConfirmDeletePedido
+                            codigo={p.codigo}
+                            busy={changingId === p.id}
+                            onDelete={() => void borrar(p)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {filterOpen && (
+        <div
+          ref={filterDialogRef}
+          className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filtros de pedidos"
+        >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Cerrar filtros"
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setFilterOpen(false)}
+          />
+          <div className="relative w-full max-w-sm border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[22rem]">
+            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <p className="text-[13px] font-semibold">Filtros</p>
+              <div className="flex items-center gap-1">
+                {filtersActive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEstadoFilter("todos");
+                      setSoloHoy(false);
+                      setOnlyPending(false);
+                    }}
+                    className="px-2 text-[12px] font-semibold text-white/50 transition hover:text-white"
+                  >
+                    Limpiar
+                  </button>
                 )}
-              </Card>
-            );
-          })}
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(false)}
+                  aria-label="Cerrar"
+                  className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white"
+                >
+                  <CariIcon name="x" size={16} />
+                </button>
+              </div>
+            </header>
+            <ul className="cari-scroll-ghost max-h-[min(28rem,70svh)] overflow-y-auto overscroll-contain">
+              {[{ id: "todos" as const }, ...PEDIDO_ESTADOS.map((id) => ({ id }))].map((opt) => {
+                const selected = estadoFilter === opt.id;
+                const n = opt.id === "todos" ? pedidos.length : counts.get(opt.id) || 0;
+                const label = opt.id === "todos" ? "Todos" : ESTADO_LABELS[opt.id];
+                return (
+                  <li key={opt.id}>
+                    <button
+                      type="button"
+                      aria-current={selected ? "true" : undefined}
+                      onClick={() => setEstadoFilter(opt.id)}
+                      className={`flex w-full items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 text-left transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-orange)] ${
+                        selected ? "text-[var(--color-orange)]" : "text-white/85"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold">{label}</span>
+                      <span className="text-[12px] tabular-nums text-white/35">{n}</span>
+                      {selected ? <CariIcon name="check" size={16} /> : <span className="w-4" aria-hidden="true" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 p-3">
+              <button
+                type="button"
+                aria-pressed={soloHoy}
+                onClick={() => setSoloHoy((v) => !v)}
+                className={`flex h-10 items-center justify-center gap-1.5 text-[12px] font-semibold transition ${
+                  soloHoy
+                    ? "bg-[var(--color-orange)] text-black"
+                    : "border border-white/12 bg-white/[0.03] text-white/60 hover:text-white"
+                }`}
+              >
+                <CariIcon name="calendar" size={15} />
+                Hoy
+              </button>
+              <button
+                type="button"
+                aria-pressed={onlyPending}
+                onClick={() => setOnlyPending((v) => !v)}
+                className={`flex h-10 items-center justify-center gap-1.5 text-[12px] font-semibold transition ${
+                  onlyPending
+                    ? "bg-[var(--color-orange)] text-black"
+                    : "border border-white/12 bg-white/[0.03] text-white/60 hover:text-white"
+                }`}
+              >
+                <CariIcon name="clock" size={15} />
+                En curso
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

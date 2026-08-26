@@ -2509,17 +2509,15 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
             );
           })()}
 
-          {tab !== "menu" && tab !== "promos" && tab !== "equipo" && tab !== "media" && tab !== "reseñas" && tab !== "contenido" && (
-          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 pr-3">
-
-          {/* PEDIDOS */}
           {tab === "pedidos" && supabase && (
-            <PedidosDesk supabase={supabase} success={success} error={error} />
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+              <PedidosDesk supabase={supabase} success={success} error={error} />
+            </div>
           )}
-
-          {/* VENTAS */}
-          {tab === "ventas" && supabase && <SalesDashboard supabase={supabase} />}
-          </div>
+          {tab === "ventas" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+              <SalesDashboard supabase={supabase} />
+            </div>
           )}
         </main>
       </div>
