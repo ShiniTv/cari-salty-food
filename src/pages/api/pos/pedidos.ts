@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { getActiveDiscountPct, getAllItemsForPricing, getDeliveryZonaById } from "../../../lib/catalog";
 import { generatePedidoCodigo, getClientIp, recalculatePedido } from "../../../lib/orders";
-import { initialEstadoForPos, posPedidoRequestSchema } from "../../../lib/pos";
+import { initialEstadoForPos, posPedidoRequestSchema, deletePedidoRequestSchema } from "../../../lib/pos";
 import { authorizeStaff } from "../../../lib/staffAuth";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../../lib/rates";
@@ -167,6 +167,80 @@ export const POST: APIRoute = async ({ request }) => {
     );
   } catch (err) {
     logError("api.pos.pedidos.post", err);
+    return new Response(JSON.stringify({ ok: false, error: "Error interno" }), { status: 500, headers });
+  }
+};
+
+export const DELETE: APIRoute = async ({ request }) => {
+  const headers = { "Content-Type": "application/json" };
+
+  try {
+    const auth = await authorizeStaff(request, ["gm", "recepcion"]);
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ ok: false, error: auth.error }), {
+        status: auth.status,
+        headers,
+      });
+    }
+
+    if (!(await checkRateLimitDurable(`pos-del:${auth.userId}`, 30, 60_000))) {
+      return new Response(JSON.stringify({ ok: false, error: "Demasiados intentos. Probá en un minuto." }), {
+        status: 429,
+        headers,
+      });
+    }
+
+    const parsed = deletePedidoRequestSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return new Response(JSON.stringify({ ok: false, error: "Código inválido" }), { status: 400, headers });
+    }
+    const { codigo } = parsed.data;
+
+    const supabase = createServiceClient();
+    if (!supabase) {
+      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+        status: 503,
+        headers,
+      });
+    }
+
+    const { data: pedido, error: readErr } = await supabase
+      .from("pedidos")
+      .select("id, codigo, comprobante_url")
+      .eq("codigo", codigo)
+      .maybeSingle();
+
+    if (readErr) {
+      logError("api.pos.pedidos.delete.read", readErr, { codigo, userId: auth.userId });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos borrar el pedido." }), {
+        status: 502,
+        headers,
+      });
+    }
+    if (!pedido) {
+      return new Response(JSON.stringify({ ok: false, error: "Pedido no encontrado" }), { status: 404, headers });
+    }
+
+    if (pedido.comprobante_url) {
+      const { error: storageErr } = await supabase.storage.from("payment-proofs").remove([pedido.comprobante_url]);
+      if (storageErr) {
+        logWarn("api.pos.pedidos.delete.proof", storageErr.message, { codigo, userId: auth.userId });
+      }
+    }
+
+    const { error: delErr } = await supabase.from("pedidos").delete().eq("id", pedido.id);
+    if (delErr) {
+      logError("api.pos.pedidos.delete", delErr, { codigo, userId: auth.userId });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos borrar el pedido." }), {
+        status: 502,
+        headers,
+      });
+    }
+
+    logWarn("api.pos.pedidos.deleted", codigo, { userId: auth.userId, email: auth.email });
+    return new Response(JSON.stringify({ ok: true, codigo }), { status: 200, headers });
+  } catch (err) {
+    logError("api.pos.pedidos.delete", err);
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), { status: 500, headers });
   }
 };

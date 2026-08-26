@@ -100,3 +100,8 @@ export function allowedEstadoTransitions(role: StaffRole, from: PedidoEstado): P
 export function canSetEstado(role: StaffRole, from: PedidoEstado, to: PedidoEstado): boolean {
   return allowedEstadoTransitions(role, from).includes(to);
 }
+
+/** Caja and GM can wipe a mistaken/duplicate order. Kitchen never can. */
+export function canDeletePedido(role: StaffRole): boolean {
+  return role === "gm" || role === "recepcion";
+}

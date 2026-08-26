@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cartLineSchema, type PedidoEstado } from "./orders";
+import { isValidPedidoCodigo } from "./portalPrivacy";
 
 export const POS_TIPOS = ["local", "pickup", "delivery"] as const;
 export type PosTipo = (typeof POS_TIPOS)[number];
@@ -54,6 +55,14 @@ export const posPedidoRequestSchema = z
 
 export type PosPedidoRequest = z.infer<typeof posPedidoRequestSchema>;
 
+export const deletePedidoRequestSchema = z.object({
+  codigo: z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .refine((value) => isValidPedidoCodigo(value), "Código inválido"),
+});
+
 /**
  * Where a counter order starts.
  *
@@ -71,4 +80,27 @@ export function initialEstadoForPos(tipo: PosTipo, cobrado: boolean): PedidoEsta
 export function isCuentaAbierta(estado: PedidoEstado, canal: string): boolean {
   if (canal !== "pos") return false;
   return estado === "en_preparacion" || estado === "listo" || estado === "esperando_pago";
+}
+
+export async function deleteStaffPedido(
+  token: string,
+  codigo: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch("/api/pos/pedidos", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ codigo }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (!res.ok || !json?.ok) {
+      return { ok: false, error: json?.error || `Error ${res.status}` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Sin conexión con el servidor" };
+  }
 }

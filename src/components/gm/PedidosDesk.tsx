@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
+import { deleteStaffPedido } from "../../lib/pos";
 import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, Icon, IconButton, Spinner } from "./ui";
+import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 
 type PedidoRow = {
   id: string;
@@ -282,6 +284,26 @@ export function PedidosDesk({
     success(`${p.codigo} → ${ESTADO_LABELS[estado]}`);
   }
 
+  async function borrar(p: PedidoRow) {
+    setChangingId(p.id);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setChangingId(null);
+      error("Sesión expirada. Volvé a entrar.");
+      return;
+    }
+    const result = await deleteStaffPedido(token, p.codigo);
+    setChangingId(null);
+    if (!result.ok) {
+      error(`No se pudo eliminar ${p.codigo}: ${result.error}`);
+      return;
+    }
+    setPedidos((prev) => prev.filter((x) => x.id !== p.id));
+    if (openId === p.id) setOpenId(null);
+    success(`${p.codigo} eliminado`);
+  }
+
   async function openComprobante(p: PedidoRow) {
     if (!p.comprobante_url) return;
     if (signed[p.id]) {
@@ -528,6 +550,13 @@ export function PedidosDesk({
                         Ver comprobante
                       </button>
                     )}
+                    <div className="mt-4 max-w-md">
+                      <ConfirmDeletePedido
+                        codigo={p.codigo}
+                        busy={changingId === p.id}
+                        onDelete={() => void borrar(p)}
+                      />
+                    </div>
                   </div>
                 )}
               </Card>

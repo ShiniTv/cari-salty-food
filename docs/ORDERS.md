@@ -76,6 +76,19 @@ Errores: `400` código inválido · `404` no encontrado · `503` sin service.
 - Sube al bucket **privado** `payment-proofs` (solo lectura GM) y pasa el pedido a `pago_en_revision`.
 - Rate limit: 10/min por IP.
 
+### `DELETE /api/pos/pedidos` — borrar un pedido (caja / GM)
+
+Para cargas erróneas o duplicadas. El navegador no borra la fila: manda el JWT del empleado y el código.
+
+**Request** (`application/json`): `{ "codigo": "CARI-A3F2" }`
+
+- Solo `gm` y `recepcion` (cocina recibe 403).
+- Rate limit 30/min por usuario.
+- Si hay comprobante en `payment-proofs`, se intenta borrar también.
+- 404 si el código no existe · 503 sin service role.
+
+La UI está en **Cuentas abiertas**, **Pedidos web** y el escritorio de pedidos del GM. Hay que confirmar dos veces (`Eliminar` → `Sí, borrar`).
+
 ## 3. WhatsApp
 
 `buildWhatsAppUrl(lines, opts)` genera `https://wa.me/<número>?text=…` con el detalle del pedido,

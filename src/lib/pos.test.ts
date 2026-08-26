@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialEstadoForPos, isCuentaAbierta, posPedidoRequestSchema } from "./pos";
+import { initialEstadoForPos, isCuentaAbierta, posPedidoRequestSchema, deletePedidoRequestSchema } from "./pos";
 
 const line = { id: "burger-clasica", qty: 2 };
 
@@ -100,5 +100,18 @@ describe("posPedidoRequestSchema", () => {
     expect(parsed.success).toBe(true);
     // The price survives parsing but recalculatePedido ignores it and reads the catalog.
     if (parsed.success) expect(parsed.data.items_json[0].price).toBe(0.01);
+  });
+});
+
+describe("deletePedidoRequestSchema", () => {
+  it("normalizes a valid code", () => {
+    const parsed = deletePedidoRequestSchema.safeParse({ codigo: " cari-a3f2 " });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.codigo).toBe("CARI-A3F2");
+  });
+
+  it("rejects anything that is not a pedido code", () => {
+    expect(deletePedidoRequestSchema.safeParse({ codigo: "HACK" }).success).toBe(false);
+    expect(deletePedidoRequestSchema.safeParse({}).success).toBe(false);
   });
 });

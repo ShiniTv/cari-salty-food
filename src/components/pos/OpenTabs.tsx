@@ -3,6 +3,7 @@ import { METODOS_PAGO, METODO_PAGO_LABELS, TIPO_LABELS, type MetodoPago } from "
 import { ESTADO_LABELS } from "../../lib/orders";
 import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
+import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 
@@ -15,11 +16,13 @@ export function OpenTabs({
   now,
   busyId,
   onCobrar,
+  onDelete,
 }: {
   pedidos: PosPedidoRow[];
   now: number;
   busyId: string | null;
   onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
+  onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   if (pedidos.length === 0) {
     return (
@@ -44,6 +47,7 @@ export function OpenTabs({
             now={now}
             busy={busyId === pedido.id}
             onCobrar={onCobrar}
+            onDelete={onDelete}
           />
         ))}
       </div>
@@ -56,11 +60,13 @@ function TabCard({
   now,
   busy,
   onCobrar,
+  onDelete,
 }: {
   pedido: PosPedidoRow;
   now: number;
   busy: boolean;
   onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
+  onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [picking, setPicking] = useState(false);
   const lines = pedidoLines(pedido);
@@ -135,16 +141,19 @@ function TabCard({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={`Cobrar ${pedido.codigo}`}
-            onClick={() => setPicking(true)}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--color-orange)] py-2.5 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-          >
-            {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
-            Cobrar
-          </button>
+          <div className="mt-3 space-y-2">
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={`Cobrar ${pedido.codigo}`}
+              onClick={() => setPicking(true)}
+              className="flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--color-orange)] py-2.5 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+            >
+              {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
+              Cobrar
+            </button>
+            <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={() => onDelete(pedido)} />
+          </div>
         )}
       </div>
     </Card>

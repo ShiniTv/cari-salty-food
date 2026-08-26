@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PedidoEstado } from "../../lib/orders";
-import { isCuentaAbierta, type MetodoPago } from "../../lib/pos";
+import { isCuentaAbierta, deleteStaffPedido, type MetodoPago } from "../../lib/pos";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
 import { Spinner } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
@@ -207,6 +207,27 @@ function Desk({ session }: { session: StaffSession }) {
     [supabase],
   );
 
+  const borrar = useCallback(
+    async (pedido: PosPedidoRow) => {
+      setBusyId(pedido.id);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setError("Sesión expirada. Volvé a entrar.");
+        setBusyId(null);
+        return;
+      }
+      const result = await deleteStaffPedido(token, pedido.codigo);
+      if (!result.ok) setError(result.error);
+      else {
+        setPedidos((prev) => prev.filter((p) => p.id !== pedido.id));
+        setFlash(`${pedido.codigo} eliminado`);
+      }
+      setBusyId(null);
+    },
+    [supabase],
+  );
+
   const signProof = useCallback(
     async (pedido: PosPedidoRow) => {
       if (!pedido.comprobante_url) return null;
@@ -320,13 +341,14 @@ function Desk({ session }: { session: StaffSession }) {
               busyId={busyId}
               onEstado={setEstado}
               onProof={signProof}
+              onDelete={borrar}
             />
           </div>
         )}
 
         {view === "cuentas" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
-            <OpenTabs pedidos={cuentas} now={now} busyId={busyId} onCobrar={cobrar} />
+            <OpenTabs pedidos={cuentas} now={now} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
           </div>
         )}
       </main>

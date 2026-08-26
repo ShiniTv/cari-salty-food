@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   allowedEstadoTransitions,
   canAccessRoute,
+  canDeletePedido,
   canSetEstado,
   homeRouteForRole,
   parseStaffRole,
@@ -65,5 +66,17 @@ describe("allowedEstadoTransitions", () => {
 
   it("gives viewer nothing", () => {
     expect(allowedEstadoTransitions("viewer", "nuevo")).toEqual([]);
+  });
+});
+
+describe("canDeletePedido", () => {
+  it("lets the counter and GM wipe a mistaken order", () => {
+    expect(canDeletePedido("gm")).toBe(true);
+    expect(canDeletePedido("recepcion")).toBe(true);
+  });
+
+  it("never lets the kitchen delete", () => {
+    expect(canDeletePedido("cocina")).toBe(false);
+    expect(canDeletePedido("viewer")).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { TIPO_LABELS } from "../../lib/pos";
 import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
+import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 
@@ -31,12 +32,14 @@ export function WebOrders({
   busyId,
   onEstado,
   onProof,
+  onDelete,
 }: {
   pedidos: PosPedidoRow[];
   now: number;
   busyId: string | null;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
+  onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   if (pedidos.length === 0) {
     return (
@@ -62,6 +65,7 @@ export function WebOrders({
             busy={busyId === pedido.id}
             onEstado={onEstado}
             onProof={onProof}
+            onDelete={onDelete}
           />
         ))}
       </div>
@@ -75,12 +79,14 @@ function WebCard({
   busy,
   onEstado,
   onProof,
+  onDelete,
 }: {
   pedido: PosPedidoRow;
   now: number;
   busy: boolean;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
+  onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -224,6 +230,9 @@ function WebCard({
             </button>
           </div>
         )}
+        <div className="mt-2">
+          <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={() => onDelete(pedido)} />
+        </div>
       </div>
     </Card>
   );

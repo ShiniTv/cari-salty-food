@@ -8,10 +8,10 @@ import { test, expect, type Page } from "@playwright/test";
  * credentials are needed beyond the ones the GM suite already requires:
  *   GM_TEST_EMAIL / GM_TEST_PASSWORD
  *
- * This writes a REAL order to the database — there is no delete policy on
- * `pedidos` on purpose (orders are an audit trail). So the order is cancelled in
- * cleanup, which keeps it out of the revenue totals, and it is tagged as `E2E`
- * so it is recognizable in the table.
+ * This writes a REAL order to the database. Cleanup deletes it via
+ * `DELETE /api/pos/pedidos` (gm/recepcion only) so the run does not leave
+ * a cancelled stub in the table. It is tagged as `E2E` so it is recognizable
+ * if delete fails.
  */
 
 const EMAIL = process.env.GM_TEST_EMAIL;
@@ -112,7 +112,7 @@ test.describe("Staff circuit", () => {
         timeout: 20000,
       });
     } finally {
-      if (codigo) await cancelOrder(page, codigo);
+      if (codigo) await deleteOrder(page, codigo);
     }
   });
 });
@@ -129,21 +129,28 @@ async function staffLogin(page: Page, route: "/pos" | "/cocina") {
 }
 
 /**
- * Cancelling is the only cleanup available: `pedidos` has no delete policy, and
- * cancelled orders are excluded from the sales totals. Done from the GM desk,
- * which is the one screen that can set any state.
+ * Hard-delete from the GM desk: same API the cashier uses for mistaken tickets.
  */
-async function cancelOrder(page: Page, codigo: string) {
+async function deleteOrder(page: Page, codigo: string) {
   await page.goto("/gm");
   await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toBeVisible({ timeout: 20000 });
-  // The sidebar button carries a pending-orders badge, so match on the prefix.
   await page.getByRole("button", { name: /^Pedidos/ }).first().click();
 
   const row = page.getByRole("button", { name: new RegExp(codigo) }).first();
   await expect(row).toBeVisible({ timeout: 20000 });
   await row.click();
 
-  await page.getByLabel(/^Motivo/).fill("Pedido de prueba automatizada (E2E)");
-  await page.getByLabel(`Estado de ${codigo}`).selectOption("cancelado");
-  await expect(page.getByLabel(`Estado de ${codigo}`)).toHaveValue("cancelado", { timeout: 20000 });
+  await page.getByRole("button", { name: `Eliminar pedido ${codigo}` }).click();
+  const deleted = page.waitForResponse(
+    (r) => r.url().includes("/api/pos/pedidos") && r.request().method() === "DELETE",
+    { timeout: 20000 },
+  );
+  await page.getByRole("button", { name: `Confirmar borrar ${codigo}` }).click();
+  const res = await deleted;
+  test.skip(
+    res.status() === 503,
+    "Sin SUPABASE_SERVICE_ROLE_KEY en el entorno: el server no puede borrar pedidos.",
+  );
+  expect(res.ok(), `DELETE /api/pos/pedidos falló: ${res.status()}`).toBe(true);
+  await expect(page.getByRole("button", { name: new RegExp(codigo) })).toHaveCount(0, { timeout: 20000 });
 }
