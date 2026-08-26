@@ -19,7 +19,13 @@ import {
   Spinner,
   Toggle,
 } from "./ui";
-import { StaffHeader, StaffHero, type StaffNavEntry } from "../staff/StaffHeader";
+import {
+  CariIcon,
+  StaffHeader,
+  StaffHero,
+  StaffIconButton,
+  type StaffNavEntry,
+} from "../staff/StaffHeader";
 import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
@@ -1324,30 +1330,22 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           <>
             {lastSavedAt !== null && (
               <span
-                className="hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
+                className="mr-1 hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
                 title={`Última acción guardada ${new Date(lastSavedAt).toLocaleTimeString("es")}`}
               >
                 <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
                 Guardado
               </span>
             )}
-            <button
-              type="button"
+            <StaffIconButton
+              label="Buscar en el panel (Ctrl+K)"
               onClick={() => setPaletteOpen(true)}
-              aria-label="Buscar en el panel (Ctrl+K)"
-              title="Buscar (Ctrl+K)"
-              className="inline-flex h-8 items-center gap-2 border border-white/12 bg-white/[0.04] px-2.5 text-[12px] text-white/60 transition hover:border-white/30 hover:text-white"
             >
-              <Icon name="search" className="h-4 w-4" />
-              <span className="hidden lg:inline">Buscar</span>
-              <kbd className="hidden border border-white/15 px-1 text-[10px] text-white/35 xl:inline">⌘K</kbd>
-            </button>
-            <PillButton
-              onClick={logout}
-              className="min-h-8 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-semibold text-white/80 hover:bg-white/10"
-            >
-              Salir
-            </PillButton>
+              <CariIcon name="search" size={17} />
+            </StaffIconButton>
+            <StaffIconButton label="Salir" onClick={logout}>
+              <CariIcon name="logout" size={17} />
+            </StaffIconButton>
           </>
         }
       />

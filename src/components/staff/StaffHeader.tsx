@@ -7,13 +7,12 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { CariMorphIcon } from "../ui/CariIcon";
-import { ScriptLogo } from "../gm/ui";
+import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 
 /**
  * Staff chrome that mirrors the public `Header.astro`: frosted hairline bar,
- * logo left, centered nav, actions right. Sections that don't fit as flat links
- * live in an Apple-style flyout that expands under the bar.
+ * script logo left, centered nav, icon actions right. Sections that don't fit
+ * as flat links live in an Apple-style flyout that expands under the bar.
  */
 
 export type StaffNavItem = {
@@ -33,6 +32,41 @@ export type StaffUser = { email: string; roleLabel: string };
 
 const triggerClass =
   "inline-flex min-h-8 items-center gap-1 rounded-full px-3 text-[12px] font-semibold tracking-[0.01em] transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+
+const iconBtnClass =
+  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40";
+
+/** Compact circular control matching the public header search/bag buttons. */
+export function StaffIconButton({
+  label,
+  onClick,
+  pressed,
+  disabled = false,
+  className = "",
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  /** When set, exposes `aria-pressed` for toggles (sound, etc.). */
+  pressed?: boolean;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      className={`${iconBtnClass} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -63,6 +97,17 @@ function CountBadge({ value }: { value: number }) {
   );
 }
 
+function ScriptMark({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`font-script text-[1.4rem] leading-none text-[var(--color-orange)] transition-opacity duration-[var(--duration-base)] hover:opacity-70 ${className}`}
+      aria-hidden="true"
+    >
+      cari
+    </span>
+  );
+}
+
 export function StaffHeader({
   eyebrow,
   nav = [],
@@ -76,7 +121,7 @@ export function StaffHeader({
   nav?: StaffNavEntry[];
   activeId?: string;
   onSelect?: (id: string) => void;
-  /** Right slot: sound toggle, search, "Salir". */
+  /** Right slot: sound, search, logout — prefer `StaffIconButton`s. */
   actions?: ReactNode;
   user?: StaffUser;
 }) {
@@ -161,11 +206,11 @@ export function StaffHeader({
         />
       )}
 
-      <div className="relative z-20 border-b border-[var(--color-border)] bg-[var(--color-header)] backdrop-blur-xl backdrop-saturate-150">
+      <div className="staff-globalnav relative z-20 border-b border-[var(--color-border)]">
         <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5 md:flex-1">
-            <a href="/" className="flex items-center gap-2.5" aria-label="Cari Salty Food">
-              <ScriptLogo size="text-[1.35rem]" />
+            <a href="/" className="inline-flex items-center gap-2.5" aria-label="Cari Salty Food">
+              <ScriptMark />
               <span className="font-display text-[11px] uppercase tracking-[0.2em] text-white/45">
                 {eyebrow}
               </span>
@@ -222,9 +267,12 @@ export function StaffHeader({
             })}
           </nav>
 
-          <div className="flex items-center gap-2 md:flex-1 md:justify-end">
+          <div className="flex items-center gap-0.5 md:flex-1 md:justify-end">
             {user && (
-              <span className="hidden max-w-56 truncate text-[12px] text-white/35 xl:inline" title={user.email}>
+              <span
+                className="mr-1.5 hidden max-w-48 truncate text-[11px] text-white/35 xl:inline"
+                title={user.email}
+              >
                 {user.roleLabel} · {user.email}
               </span>
             )}
@@ -235,9 +283,9 @@ export function StaffHeader({
                 onClick={() => setSheetOpen((o) => !o)}
                 aria-expanded={sheetOpen}
                 aria-label={sheetOpen ? "Cerrar menú" : "Abrir menú"}
-                className="relative z-[70] -mr-1 inline-flex h-9 w-9 items-center justify-center text-[var(--color-muted)] transition hover:text-white md:hidden"
+                className={`relative z-[70] md:hidden ${iconBtnClass}`}
               >
-                <CariMorphIcon from="menu" to="x" active={sheetOpen} size={18} />
+                <CariMorphIcon from="menu" to="x" active={sheetOpen} size={17} />
               </button>
             )}
           </div>
@@ -422,3 +470,6 @@ export function StaffHero({
     </section>
   );
 }
+
+/** Re-export for callers that build header actions without importing CariIcon. */
+export { CariIcon, CariMorphIcon };

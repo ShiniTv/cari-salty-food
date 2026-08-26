@@ -2,9 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PedidoEstado } from "../../lib/orders";
 import { isCuentaAbierta, type MetodoPago } from "../../lib/pos";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
-import { PillButton, Spinner, Toggle } from "../gm/ui";
+import { Spinner } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
-import { StaffHeader, StaffHero, type StaffNavEntry } from "../staff/StaffHeader";
+import {
+  CariMorphIcon,
+  CariIcon,
+  StaffHeader,
+  StaffHero,
+  StaffIconButton,
+  type StaffNavEntry,
+} from "../staff/StaffHeader";
 import { Register } from "./Register";
 import { OpenTabs } from "./OpenTabs";
 import { WEB_INBOX_ESTADOS, WebOrders } from "./WebOrders";
@@ -270,16 +277,16 @@ function Desk({ session }: { session: StaffSession }) {
         user={{ email: user.email ?? "", roleLabel: ROLE_LABELS[role] }}
         actions={
           <>
-            <label className="flex items-center gap-2 text-[12px] text-white/45">
-              <Toggle checked={soundOn} onChange={() => setSoundOn((s) => !s)} label="Aviso sonoro" />
-              <span className="hidden sm:inline">Sonido</span>
-            </label>
-            <PillButton
-              onClick={() => void logout()}
-              className="min-h-8 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-semibold text-white/80 hover:bg-white/10"
+            <StaffIconButton
+              label={soundOn ? "Silenciar avisos" : "Activar avisos"}
+              pressed={soundOn}
+              onClick={() => setSoundOn((s) => !s)}
             >
-              Salir
-            </PillButton>
+              <CariMorphIcon from="volume" to="volumeOff" active={!soundOn} size={17} />
+            </StaffIconButton>
+            <StaffIconButton label="Salir" onClick={() => void logout()}>
+              <CariIcon name="logout" size={17} />
+            </StaffIconButton>
           </>
         }
       />

@@ -15,6 +15,7 @@ import {
   Home,
   Image,
   Info,
+  LogOut,
   MapPin,
   Menu,
   MessageCircle,
@@ -30,6 +31,8 @@ import {
   Trash2,
   Truck,
   Upload,
+  Volume2,
+  VolumeX,
   X,
   Zap,
   ZoomIn,
@@ -65,6 +68,9 @@ export const CARI_ICONS = {
   zoom: ZoomIn,
   calendar: Calendar,
   info: Info,
+  volume: Volume2,
+  volumeOff: VolumeX,
+  logout: LogOut,
 } as const satisfies Record<string, IconNode>;
 
 export type CariIconName = keyof typeof CARI_ICONS;
@@ -79,6 +85,7 @@ export function CariIcon({
   strokeWidth = DEFAULT_STROKE,
   spring = "snappy",
   className,
+  reducedMotion = "user",
   ...rest
 }: {
   name: CariIconName;
@@ -86,13 +93,15 @@ export function CariIcon({
   strokeWidth?: number;
   spring?: MorphProps["spring"];
   className?: string;
-} & Omit<MorphProps, "icon" | "size" | "strokeWidth" | "spring" | "className">) {
+  reducedMotion?: MorphProps["reducedMotion"];
+} & Omit<MorphProps, "icon" | "from" | "to" | "size" | "strokeWidth" | "spring" | "className" | "reducedMotion">) {
   return (
     <MorphIcon
       icon={CARI_ICONS[name]}
       size={size}
       strokeWidth={strokeWidth}
       spring={spring}
+      reducedMotion={reducedMotion}
       className={className}
       aria-hidden
       {...rest}
@@ -100,7 +109,7 @@ export function CariIcon({
   );
 }
 
-/** Morph between two named system icons (e.g. menu ↔ close, plus ↔ check). */
+/** Morph between two named system icons (e.g. menu ↔ close, volume ↔ mute). */
 export function CariMorphIcon({
   from,
   to,
@@ -109,6 +118,7 @@ export function CariMorphIcon({
   strokeWidth = DEFAULT_STROKE,
   spring = "snappy",
   className,
+  reducedMotion = "user",
   ...rest
 }: {
   from: CariIconName;
@@ -118,13 +128,15 @@ export function CariMorphIcon({
   strokeWidth?: number;
   spring?: MorphProps["spring"];
   className?: string;
-} & Omit<MorphProps, "icon" | "size" | "strokeWidth" | "spring" | "className">) {
+  reducedMotion?: MorphProps["reducedMotion"];
+} & Omit<MorphProps, "icon" | "from" | "to" | "size" | "strokeWidth" | "spring" | "className" | "reducedMotion">) {
   return (
     <MorphIcon
       icon={active ? CARI_ICONS[to] : CARI_ICONS[from]}
       size={size}
       strokeWidth={strokeWidth}
       spring={spring}
+      reducedMotion={reducedMotion}
       className={className}
       aria-hidden
       {...rest}

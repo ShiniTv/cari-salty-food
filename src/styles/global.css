@@ -276,6 +276,16 @@ select {
 }
 
 /* ------------------------------------------------------------------ */
+/* Staff top bar (mirrors public #globalnav glass)                     */
+/* ------------------------------------------------------------------ */
+
+.staff-globalnav {
+  background-color: var(--color-header);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* ------------------------------------------------------------------ */
 /* Staff nav flyout (Apple-style expand under the top bar)             */
 /* ------------------------------------------------------------------ */
 
