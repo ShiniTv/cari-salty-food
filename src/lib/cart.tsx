@@ -68,12 +68,12 @@ export const cartStore = {
         removed.push(line.title || line.id);
         continue;
       }
-      next.push({
-        ...line,
-        title: row.title,
-        price: row.price,
-        image: row.image || line.image,
-      });
+          next.push({
+            ...line,
+            title: row.title,
+            price: row.price,
+            image: row.image || line.image,
+          });
     }
     lines = next;
     emit();

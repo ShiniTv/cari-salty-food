@@ -71,26 +71,29 @@ type ResenaRow = {
   created_at: string;
 };
 
-function toLocalItems(rows: {
-  id: string;
-  categoria: string;
-  titulo: string;
-  descripcion: string | null;
-  imagen_url: string | null;
-  media_id?: string | null;
-  precio: number;
-  disponible: boolean;
-  orden: number;
-  destacado: boolean;
-  nuevo: boolean;
-}[]): MenuItem[] {
+function toLocalItems(
+  rows: {
+    id: string;
+    categoria: string;
+    titulo: string;
+    descripcion: string | null;
+    imagen_url: string | null;
+    media_id?: string | null;
+    precio: number;
+    disponible: boolean;
+    orden: number;
+    destacado: boolean;
+    nuevo: boolean;
+  }[],
+  mediaUrlById?: Map<string, string>,
+): MenuItem[] {
   return rows.map((r) => ({
     id: r.id,
     category: r.categoria as MenuItem["category"],
     title: r.titulo,
     description: r.descripcion || "",
     price: Number(r.precio),
-    image: r.imagen_url || undefined,
+    image: (r.media_id && mediaUrlById?.get(r.media_id)) || r.imagen_url || undefined,
     mediaId: r.media_id || undefined,
     disponible: r.disponible,
     orden: r.orden,
@@ -404,7 +407,10 @@ export function GmApp() {
           .order("created_at", { ascending: false }),
       ]);
 
-      if (remoteItems?.length) setItems(toLocalItems(remoteItems));
+      if (remoteItems?.length) {
+        const mediaUrlById = new Map((remoteMedia || []).map((m) => [m.id, m.public_url]));
+        setItems(toLocalItems(remoteItems, mediaUrlById));
+      }
       if (remoteContent?.length) {
         const pagoDefaults: ContentRow[] = [
           { section_key: "pago", field_key: "titular", value_text: "Cari Salty Food" },

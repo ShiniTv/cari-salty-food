@@ -5,7 +5,9 @@ import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } fro
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
-import { CariIcon } from "../ui/CariIcon";
+import { useUsdVesRate } from "../../lib/useUsdVesRate";
+import { Spinner } from "../gm/ui";
+import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 export { AddToCartButton } from "./AddToCartButton";
 
 type CatalogItem = {
@@ -26,19 +28,17 @@ function setLenisLocked(locked: boolean) {
   else lenis.start?.();
 }
 
-function Spinner() {
-  return (
-    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
-      <path d="M12 2a10 10 0 0 1 9.5 6.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 const fieldBase =
-  "mt-1.5 w-full rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] px-4 py-3 text-[15px] text-[var(--color-white)] placeholder:text-[var(--color-muted)] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
-const fieldOk = `${fieldBase} border border-transparent`;
+  "mt-1 w-full bg-[var(--color-bg-elevated)] px-3 py-2 text-[13px] text-[var(--color-white)] placeholder:text-white/35 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+const fieldOk = `${fieldBase} border border-white/10`;
 const fieldError = `${fieldBase} border border-red-400/70`;
+const qtyBtn =
+  "inline-flex h-7 w-7 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+const iconBtn =
+  "inline-flex h-8 w-8 shrink-0 items-center justify-center text-white/45 transition hover:text-white active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+const kicker = "text-[10px] font-medium uppercase tracking-[0.16em] text-white/35";
+const ctaClass =
+  "flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
 
 type SuccessState = {
   codigo: string;
@@ -72,7 +72,8 @@ export function CartTicket() {
   const [leaving, setLeaving] = useState<string | null>(null);
   const [lastRemoved, setLastRemoved] = useState<CartLine | null>(null);
   const [copied, setCopied] = useState(false);
-  const [usdVes, setUsdVes] = useState<number | null>(null);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
+  const usdVes = useUsdVesRate();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -80,6 +81,7 @@ export function CartTicket() {
   const telefonoRef = useRef<HTMLInputElement>(null);
   const direccionRef = useRef<HTMLInputElement>(null);
   const undoRef = useRef<number | undefined>(undefined);
+  const justAddedRef = useRef<number | undefined>(undefined);
   const titleId = useId();
   const errorId = useId();
   const nombreErrId = useId();
@@ -146,23 +148,6 @@ export function CartTicket() {
     const onOpen = () => setOpen(true);
     window.addEventListener("cari:cart-open", onOpen);
     return () => window.removeEventListener("cari:cart-open", onOpen);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const ctrl = new AbortController();
-    const timeout = window.setTimeout(() => ctrl.abort(), 15_000);
-    fetch("/api/tasa", { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d?.ok && typeof d.tasa === "number" && d.tasa > 0) setUsdVes(d.tasa);
-      })
-      .catch(() => {})
-      .finally(() => window.clearTimeout(timeout));
-    return () => {
-      cancelled = true;
-      ctrl.abort();
-    };
   }, []);
 
   useEffect(() => {
@@ -253,6 +238,14 @@ export function CartTicket() {
     add(lastRemoved);
     setLastRemoved(null);
     window.clearTimeout(undoRef.current);
+  }
+
+  function addSuggestion(item: MenuItem) {
+    add(itemToCartLine(item));
+    setJustAdded(item.id);
+    window.clearTimeout(justAddedRef.current);
+    justAddedRef.current = window.setTimeout(() => setJustAdded(null), 1100);
+    window.dispatchEvent(new CustomEvent("cari:cart-added", { detail: { title: item.title } }));
   }
 
   async function sendOrder() {
@@ -383,10 +376,10 @@ export function CartTicket() {
             type="button"
             onClick={() => setOpen(true)}
             aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
-            className="group fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 rounded-[var(--radius-bar)] bg-[var(--color-surface)]/90 py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-border)] pointer-fine:backdrop-blur-xl transition-all duration-300 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
+            className="group fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 bg-[var(--color-surface)]/90 py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-white/10 pointer-fine:backdrop-blur-xl transition duration-[var(--duration-fast)] hover:ring-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
           >
             <span className="relative flex items-center justify-center">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black text-white">
+              <span className="flex h-10 w-10 items-center justify-center bg-black text-white">
                 <CariIcon name="bag" size={20} />
               </span>
               <span
@@ -406,7 +399,7 @@ export function CartTicket() {
 
             <span
               key={total}
-              className="cari-pop flex items-center gap-1 rounded-[var(--radius-md)] bg-[var(--color-orange)] px-3.5 py-2 text-[14px] font-bold tabular-nums text-black transition-colors group-hover:bg-[var(--color-orange-soft)]"
+              className="cari-pop flex items-center gap-1 bg-[var(--color-orange)] px-3.5 py-2 text-[14px] font-semibold tabular-nums text-black transition-colors group-hover:bg-[var(--color-orange-soft)]"
             >
               {formatPrice(total)}
             </span>
@@ -427,82 +420,50 @@ export function CartTicket() {
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={serverError ? errorId : undefined}
-            className="cari-sheet flex max-h-[min(92svh,720px)] w-full max-w-md flex-col overflow-hidden rounded-t-[var(--radius-xl)] bg-[var(--color-surface)] shadow-[0_24px_80px_rgba(0,0,0,0.55)] sm:h-full sm:max-h-none sm:rounded-l-[var(--radius-xl)] sm:rounded-t-none"
+            className="cari-sheet flex h-[min(92svh,100%)] w-full max-w-md flex-col overflow-hidden bg-[var(--color-bg)] ring-1 ring-white/10 sm:h-full sm:max-h-none"
           >
-            <span
-              className="mx-auto mt-2.5 block h-1 w-10 shrink-0 rounded-full bg-[var(--color-border)] sm:hidden"
-              aria-hidden="true"
-            />
-            <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-4 pt-5">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--color-orange)]">
-                  {success ? "Listo" : "Carrito"}
-                </p>
-                <h2 id={titleId} className="mt-1.5 font-display text-[1.5rem] uppercase leading-none tracking-tight text-[var(--color-white)]">
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-5">
+              <div className="min-w-0">
+                <h2
+                  id={titleId}
+                  className="font-display text-[1.35rem] uppercase leading-none tracking-tight text-white"
+                >
                   {success ? "Pedido listo" : "Tu pedido"}
                 </h2>
+                {!success && count > 0 && (
+                  <p className="mt-1 text-[12px] text-white/40">
+                    {count} {count === 1 ? "ítem" : "ítems"}
+                    <span className="text-white/25"> · </span>
+                    {step === 1 ? "Armá el pedido" : step === 2 ? "Tus datos" : "Confirmar"}
+                  </p>
+                )}
               </div>
-              <button
-                ref={closeBtnRef}
-                type="button"
-                aria-label="Cerrar"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:bg-[var(--color-border)] hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                onClick={closeSheet}
-              >
-                ×
+              <button ref={closeBtnRef} type="button" aria-label="Cerrar" className={iconBtn} onClick={closeSheet}>
+                <CariIcon name="x" size={17} />
               </button>
-            </div>
-
-            {!success && count > 0 && (
-              <div className="shrink-0 px-6 pb-4" aria-hidden="true">
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3].map((s) => (
-                    <span
-                      key={s}
-                      className={`flex-1 rounded-full transition-colors duration-500 ${
-                        step >= s ? "h-1 bg-[var(--color-orange)]" : "h-0.5 bg-[var(--color-border)]"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-muted)]">
-                  {step === 1 ? "1 · Tu pedido" : step === 2 ? "2 · Tus datos" : "3 · Confirmar"}
-                </p>
-              </div>
-            )}
+            </header>
 
             {success ? (
-              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1" data-lenis-prevent>                <div className="flex flex-col items-center text-center">
+              <div className="cari-scroll-ghost flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-5" data-lenis-prevent>
+                <div className="flex flex-col items-center text-center">
                   <span className="cari-check">
-                    <svg viewBox="0 0 24 24">
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M8 12.5l2.8 2.8L16.5 9" />
-                    </svg>
+                    <CariIcon name="check" size={28} className="text-black" />
                   </span>
-                  <h3 className="mt-4 text-[17px] font-semibold text-[var(--color-white)]">Pedido confirmado</h3>
+                  <h3 className="mt-4 text-[15px] font-semibold text-[var(--color-white)]">Pedido confirmado</h3>
                   <p className="mt-1 text-[13px] text-[var(--color-muted)]">
                     Guardá el código y compartí tu enlace para el seguimiento.
                   </p>
 
-                  <div className="mt-5 w-full rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] px-5 py-5">
+                  <div className="mt-5 w-full bg-[var(--color-bg-elevated)] px-5 py-5">
                     <div className="flex items-center justify-center gap-2">
-                      <span className="text-[12px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
-                        Código
-                      </span>
+                      <span className={kicker}>Código</span>
                       <button
                         type="button"
                         onClick={copyCode}
-                        className="inline-flex items-center gap-1 rounded-full bg-[var(--color-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-muted)] transition hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                        className="inline-flex items-center gap-1 border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-white/50 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                       >
-                        {copied ? (
-                          <>
-                            <span aria-hidden="true">✓</span> Copiado
-                          </>
-                        ) : (
-                          <>
-                            <CariIcon name="copy" size={14} /> Copiar
-                          </>
-                        )}
+                        <CariMorphIcon from="copy" to="check" active={copied} size={14} />
+                        {copied ? "Copiado" : "Copiar"}
                       </button>
                     </div>
                     <p className="mt-2 font-display text-[2.25rem] leading-none tracking-wide text-[var(--color-orange)]">
@@ -516,7 +477,7 @@ export function CartTicket() {
                     </p>
                   </div>
 
-                  <div className="mt-3 w-full space-y-1.5 rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] px-5 py-4 text-left text-[13px]">
+                  <div className="mt-3 w-full space-y-1.5 bg-[var(--color-bg-elevated)] px-5 py-4 text-left text-[13px]">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-[var(--color-muted)]">Modalidad</span>
                       <span className="font-medium text-[var(--color-white)]">
@@ -550,15 +511,17 @@ export function CartTicket() {
                   <button
                     type="button"
                     onClick={goToPortal}
-                    className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[15px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    className={ctaClass}
                   >
-                    Ver mi pedido <span aria-hidden="true">›</span>
+                    <CariIcon name="bag" size={16} />
+                    Ver mi pedido
                   </button>
                   <button
                     type="button"
                     onClick={notifyWhatsApp}
-                    className="flex min-h-11 w-full items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-border)] text-[14px] font-medium text-[var(--color-white)] transition hover:bg-[var(--color-bg-elevated)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    className="flex min-h-10 w-full items-center justify-center gap-2 border border-white/12 text-[13px] font-medium text-white transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                   >
+                    <CariIcon name="chat" size={15} />
                     Avisar por WhatsApp
                   </button>
                   <button
@@ -571,17 +534,17 @@ export function CartTicket() {
                 </div>
               </div>
             ) : count === 0 ? (
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
-                <span className="flex h-16 w-16 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] text-[var(--color-muted)] ring-1 ring-[var(--color-border)]">
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center sm:px-5">
+                <span className="text-white/15">
                   <CariIcon name="bag" size={28} />
                 </span>
-                <p className="mt-4 text-[15px] font-medium text-[var(--color-white)]">Tu pedido está vacío</p>
-                <p className="mt-1 max-w-[16rem] text-[13px] leading-relaxed text-[var(--color-muted)]">
+                <p className="mt-3 text-[15px] font-medium text-[var(--color-white)]">Tu pedido está vacío</p>
+                <p className="mt-1 max-w-[16rem] text-[13px] leading-relaxed text-white/45">
                   Agregá algo rico del menú y lo armamos acá.
                 </p>
                 <a
                   href="/menu"
-                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-6 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                  className={`${ctaClass} mt-5 min-h-11 w-auto px-6`}
                 >
                   Ver el menú
                 </a>
@@ -589,77 +552,80 @@ export function CartTicket() {
             ) : (
               <>
                 <div
-                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 [-ms-overflow-style:none] [scrollbar-width:thin] [scrollbar-color:rgba(128,128,128,0.35)_transparent]"
+                  className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5"
                   data-lenis-prevent
                 >
-                  <ul className="divide-y divide-[var(--color-border)]">
+                  <ul className="pt-1.5">
                     {lines.map((line) => {
                       const key = `${line.id}|${line.notes || ""}`;
-                      const rawImg = line.image || getItemById(line.id)?.image;
+                      const live = catalogPool.find((c) => c.id === line.id);
+                      const rawImg = live?.image || line.image || getItemById(line.id)?.image;
                       const img = resolveMediaSrc(rawImg);
                       return (
-                        <li key={key} className={`cari-row ${leaving === key ? "cari-row-leave" : ""} flex items-center gap-3 py-3.5 first:pt-1`}>
-                          {img ? (
-                            <img
-                              src={img}
-                              alt=""
-                              loading="lazy"
-                              className="h-14 w-14 shrink-0 rounded-xl object-cover bg-[var(--color-bg-elevated)] ring-1 ring-[var(--color-border)]"
-                            />
-                          ) : (
-                            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--color-bg-elevated)] text-[var(--color-muted)] ring-1 ring-[var(--color-border)]">
-                              <CariIcon name="bag" size={20} />
-                            </span>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <p className="truncate text-[15px] font-medium text-[var(--color-white)]">
+                        <li
+                          key={key}
+                          className={`cari-row ${leaving === key ? "cari-row-leave" : ""} border-b border-white/[0.06] py-1.5 last:border-0`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {img ? (
+                              <img
+                                src={img}
+                                alt=""
+                                loading="lazy"
+                                className="h-10 w-10 shrink-0 object-cover bg-[var(--color-bg-elevated)]"
+                              />
+                            ) : (
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-white/[0.04] text-white/35">
+                                <CariIcon name="bag" size={16} />
+                              </span>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[14px] font-medium leading-snug text-white">
                                 {line.title}
-                                {line.notes ? <span className="text-[var(--color-muted)]"> · {line.notes}</span> : null}
+                                {line.notes ? <span className="text-white/40"> · {line.notes}</span> : null}
                               </p>
-                              <p className="shrink-0 text-[14px] font-semibold tabular-nums text-[var(--color-white)]">
-                                {formatPrice(line.price * line.qty)}
+                              <p className="mt-0.5 text-[11px] tabular-nums text-white/40">
+                                {formatPrice(line.price)} c/u
                               </p>
                             </div>
-                            <p className="mt-0.5 text-[12px] text-[var(--color-muted)]">{formatPrice(line.price)} c/u</p>
-                            <div className="mt-2 flex items-center gap-3">
-                              <div
-                                className="inline-flex items-center rounded-[var(--radius-cta)] bg-[var(--color-border)] p-0.5"
-                                role="group"
-                                aria-label={`Cantidad ${line.title}`}
-                              >
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <div className="flex items-center gap-0.5" role="group" aria-label={`Cantidad ${line.title}`}>
                                 <button
                                   type="button"
-                                  className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-cta)] text-sm text-[var(--color-muted)] transition hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                  className={qtyBtn}
                                   onClick={() => {
                                     if (line.qty === 1) removeLine(line);
                                     else setQty(line.id, line.qty - 1, line.notes || "");
                                   }}
                                   aria-label={`Menos ${line.title}`}
                                 >
-                                  −
+                                  <CariIcon name="minus" size={12} />
                                 </button>
                                 <span
                                   key={line.qty}
-                                  className="cari-pop min-w-6 text-center text-[13px] font-medium tabular-nums text-[var(--color-white)]"
+                                  className="cari-pop w-4 text-center text-[12px] font-semibold tabular-nums text-white"
                                 >
                                   {line.qty}
                                 </span>
                                 <button
                                   type="button"
-                                  className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-cta)] text-sm text-[var(--color-muted)] transition hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                  className={qtyBtn}
                                   onClick={() => setQty(line.id, line.qty + 1, line.notes || "")}
                                   aria-label={`Más ${line.title}`}
                                 >
-                                  +
+                                  <CariIcon name="plus" size={12} />
                                 </button>
                               </div>
+                              <span className="w-[3.4rem] text-right font-display text-[14px] leading-none tabular-nums text-white">
+                                {formatPrice(line.price * line.qty)}
+                              </span>
                               <button
                                 type="button"
-                                className="ml-1 text-[12px] font-medium text-[var(--color-muted)] transition hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                className="inline-flex h-7 w-7 items-center justify-center text-white/35 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                                 onClick={() => removeLine(line)}
+                                aria-label={`Quitar ${line.title}`}
                               >
-                                Quitar
+                                <CariIcon name="trash" size={13} />
                               </button>
                             </div>
                           </div>
@@ -669,49 +635,40 @@ export function CartTicket() {
                   </ul>
 
                   {suggestions.length > 0 && (
-                    <section className="mt-2 border-t border-[var(--color-border)] py-4">
-                      <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--color-muted)]">
-                        Te puede gustar
-                      </h3>
-                      <ul className="mt-2.5 grid grid-cols-3 gap-2">
+                    <section className="border-t border-white/10 py-2">
+                      <h3 className={kicker}>Te puede gustar</h3>
+                      <ul className="mt-1.5">
                         {suggestions.map((s) => {
-                          const rawImg = s.image || getItemById(s.id)?.image;
+                          const live = catalogPool.find((c) => c.id === s.id);
+                          const rawImg = live?.image || s.image || getItemById(s.id)?.image;
                           const img = resolveMediaSrc(rawImg);
+                          const added = justAdded === s.id;
                           return (
-                            <li key={s.id} className="group flex flex-col rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] p-2.5 ring-1 ring-[var(--color-border)] transition hover:ring-[var(--color-orange)]/40">
+                            <li key={s.id} className="flex items-center gap-2 py-0.5">
                               {img ? (
                                 <img
                                   src={img}
                                   alt=""
                                   loading="lazy"
-                                  className="aspect-square w-full rounded-[var(--radius-sm)] object-cover"
+                                  className="h-7 w-7 shrink-0 object-cover"
                                 />
                               ) : (
-                                <span className="flex aspect-square w-full items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-border)] text-[var(--color-muted)]">
-                                  <CariIcon name="bag" size={20} />
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-white/[0.04] text-white/30">
+                                  <CariIcon name="bag" size={12} />
                                 </span>
                               )}
-                              <p className="mt-2 line-clamp-2 min-h-8 text-[12px] font-medium leading-tight text-[var(--color-white)]">
-                                {s.title}
-                              </p>
-                              <div className="mt-auto flex items-center justify-between pt-1.5">
-                                <span className="text-[12px] font-semibold tabular-nums text-[var(--color-orange)]">
-                                  {formatPrice(s.price)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    add(itemToCartLine(s));
-                                    window.dispatchEvent(
-                                      new CustomEvent("cari:cart-added", { detail: { title: s.title } }),
-                                    );
-                                  }}
-                                  aria-label={`Agregar ${s.title}`}
-                                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-orange)] text-sm font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                                >
-                                  +
-                                </button>
-                              </div>
+                              <p className="min-w-0 flex-1 truncate text-[12px] text-white/70">{s.title}</p>
+                              <span className="shrink-0 text-[12px] tabular-nums text-white/45">
+                                {formatPrice(s.price)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => addSuggestion(s)}
+                                aria-label={`Agregar ${s.title}`}
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center bg-[var(--color-orange)] text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                              >
+                                <CariMorphIcon from="plus" to="check" active={added} size={13} />
+                              </button>
                             </li>
                           );
                         })}
@@ -719,44 +676,37 @@ export function CartTicket() {
                     </section>
                   )}
 
-                  <div className="mt-1 space-y-4 border-t border-[var(--color-border)] pb-6 pt-4">
+                  <div className="space-y-3 border-t border-white/10 pb-4 pt-2">
                     <section>
-                      <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--color-muted)]">
-                        Modalidad
-                      </h3>
-                      <div
-                        className="mt-2 grid grid-cols-2 gap-1 rounded-[var(--radius-cta)] bg-[var(--color-border)] p-1"
-                        role="group"
-                        aria-label="Modalidad de pedido"
-                      >
+                      <h3 className={kicker}>Modalidad</h3>
+                      <div className="mt-1.5 grid grid-cols-2 gap-px bg-white/10" role="group" aria-label="Modalidad de pedido">
                         <button
                           type="button"
                           onClick={() => setTipo("delivery")}
-                          className={`min-h-9 rounded-[var(--radius-cta)] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                          aria-pressed={tipo === "delivery"}
+                          className={`flex h-8 items-center justify-center gap-1.5 text-[12px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
                             tipo === "delivery"
-                              ? "bg-[var(--color-orange)] text-black shadow-[var(--shadow-cta)]"
-                              : "text-[var(--color-muted)] hover:text-[var(--color-white)]"
+                              ? "bg-[var(--color-orange)] text-black"
+                              : "bg-[var(--color-bg)] text-white/55 hover:text-white"
                           }`}
                         >
+                          <CariMorphIcon from="truck" to="check" active={tipo === "delivery"} size={14} />
                           Delivery
                         </button>
                         <button
                           type="button"
                           onClick={() => setTipo("pickup")}
-                          className={`min-h-9 rounded-[var(--radius-cta)] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                          aria-pressed={tipo === "pickup"}
+                          className={`flex h-8 items-center justify-center gap-1.5 text-[12px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
                             tipo === "pickup"
-                              ? "bg-[var(--color-orange)] text-black shadow-[var(--shadow-cta)]"
-                              : "text-[var(--color-muted)] hover:text-[var(--color-white)]"
+                              ? "bg-[var(--color-orange)] text-black"
+                              : "bg-[var(--color-bg)] text-white/55 hover:text-white"
                           }`}
                         >
+                          <CariMorphIcon from="home" to="check" active={tipo === "pickup"} size={14} />
                           Pick-up
                         </button>
                       </div>
-                      <p className="mt-2 text-[11px] text-[var(--color-muted)]">
-                        {tipo === "delivery"
-                          ? "Te lo llevamos hasta la puerta."
-                          : "Pasás a retirarlo por el local."}
-                      </p>
                       {tipo === "delivery" && zonas.length > 0 && (
                         <label className="mt-3 block">
                           <span className="text-[12px] font-medium text-[var(--color-muted)]">Zona de delivery</span>
@@ -784,9 +734,7 @@ export function CartTicket() {
                     </section>
 
                     <section>
-                      <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--color-muted)]">
-                        Tus datos
-                      </h3>
+                      <h3 className={kicker}>Tus datos</h3>
                       <label className="mt-2 block">
                         <span className="text-[12px] font-medium text-[var(--color-muted)]">Nombre</span>
                         <input
@@ -856,9 +804,7 @@ export function CartTicket() {
                     </section>
 
                     <section>
-                      <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--color-muted)]">
-                        Notas
-                      </h3>
+                      <h3 className={kicker}>Notas</h3>
                       <label className="mt-2 block">
                         <span className="sr-only">Notas</span>
                         <textarea
@@ -875,17 +821,17 @@ export function CartTicket() {
                       El local confirma disponibilidad y te muestra cómo pagar en tu enlace de pedido.
                     </p>
                     {shopOpen && !shopOpen.open && (
-                      <p className="rounded-[var(--radius-md)] bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200" role="status">
+                      <p className="bg-amber-500/10 px-3 py-2 text-[13px] text-amber-200" role="status">
                         {shopOpen.label}. Horario: {shopOpen.hours}.
                       </p>
                     )}
                     {staleNotice && (
-                      <p className="rounded-[var(--radius-md)] bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200" role="status">
+                      <p className="bg-amber-500/10 px-3 py-2 text-[13px] text-amber-200" role="status">
                         {staleNotice}
                       </p>
                     )}
                     {serverError && (
-                      <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] px-4 py-3">
+                      <div className="space-y-2 bg-[var(--color-bg-elevated)] px-3 py-2">
                         <p id={errorId} role="alert" className="text-[13px] text-red-400">
                           {serverError}
                         </p>
@@ -901,38 +847,33 @@ export function CartTicket() {
                   </div>
                 </div>
 
-                <div className="shrink-0 bg-[var(--color-surface)] px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-                  <div className="mb-3 h-px bg-gradient-to-r from-transparent via-[var(--color-border)] to-transparent" />
-                  <div className="mb-3 space-y-1 text-[12px] text-[var(--color-muted)]">
-                    <div className="flex justify-between gap-3">
-                      <span>
-                        {count} {count === 1 ? "ítem" : "ítems"}
-                      </span>
-                      <span className="tabular-nums text-[var(--color-white)]">{formatPrice(total)}</span>
+                <div className="shrink-0 border-t border-white/10 bg-[var(--color-bg)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
+                  {(descuento > 0 || costoEnvio > 0) && (
+                    <div className="mb-2 space-y-0.5 text-[11px] text-white/40">
+                      {descuento > 0 && (
+                        <div className="flex justify-between gap-3 text-emerald-300/90">
+                          <span>Promo −{descuentoPct}%</span>
+                          <span className="tabular-nums">−{formatPrice(descuento)}</span>
+                        </div>
+                      )}
+                      {costoEnvio > 0 && (
+                        <div className="flex justify-between gap-3">
+                          <span>Envío</span>
+                          <span className="tabular-nums text-white/70">{formatPrice(costoEnvio)}</span>
+                        </div>
+                      )}
                     </div>
-                    {descuento > 0 && (
-                      <div className="flex justify-between gap-3 text-emerald-300/90">
-                        <span>Promo −{descuentoPct}%</span>
-                        <span className="tabular-nums">−{formatPrice(descuento)}</span>
-                      </div>
-                    )}
-                    {costoEnvio > 0 && (
-                      <div className="flex justify-between gap-3">
-                        <span>Envío</span>
-                        <span className="tabular-nums text-[var(--color-white)]">{formatPrice(costoEnvio)}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="mb-4 flex items-end justify-between gap-3">
+                  )}
+                  <div className="mb-2.5 flex items-end justify-between gap-3">
                     <div>
-                      <p className="text-[12px] text-[var(--color-muted)]">Total</p>
+                      <p className={kicker}>Total</p>
                       {usdVes != null && (
-                        <p className="mt-1 text-[12px] tabular-nums text-[var(--color-muted)]">
-                          ≈ {formatVes(toVes(grandTotal, usdVes))} Bs
+                        <p className="mt-1 text-[12px] tabular-nums text-white/50">
+                          Bs {formatVes(toVes(grandTotal, usdVes))}
                         </p>
                       )}
                     </div>
-                    <p key={grandTotal} className="cari-pop font-display text-[1.75rem] leading-none tabular-nums text-[var(--color-white)]">
+                    <p key={grandTotal} className="cari-pop font-display text-[1.65rem] leading-none tabular-nums text-[var(--color-orange)]">
                       {formatPrice(grandTotal)}
                     </p>
                   </div>
@@ -940,17 +881,20 @@ export function CartTicket() {
                     type="button"
                     disabled={sending || count === 0 || Boolean(shopOpen && !shopOpen.open)}
                     onClick={sendOrder}
-                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[15px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className={ctaClass}
                   >
                     {sending ? (
                       <>
                         <Spinner /> Creando pedido…
                       </>
                     ) : (
-                      "Confirmar pedido"
+                      <>
+                        <CariIcon name="check" size={16} />
+                        Confirmar pedido
+                      </>
                     )}
                   </button>
-                  <p className="mt-2.5 text-center text-[11px] text-[var(--color-muted)]">
+                  <p className="mt-2 text-center text-[10px] leading-relaxed text-white/30">
                     Recibís un código y enlace de seguimiento
                   </p>
                 </div>
@@ -966,7 +910,7 @@ export function CartTicket() {
           <button
             type="button"
             onClick={undoRemove}
-            className="shrink-0 rounded-[var(--radius-cta)] bg-[var(--color-border)] px-3 py-1.5 text-[13px] font-semibold text-[var(--color-white)] transition hover:bg-[var(--color-bg-elevated)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+            className="shrink-0 border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
           >
             Deshacer
           </button>
@@ -974,9 +918,9 @@ export function CartTicket() {
             type="button"
             aria-label="Descartar aviso"
             onClick={() => setLastRemoved(null)}
-            className="shrink-0 flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-[var(--color-muted)] transition hover:text-[var(--color-white)]"
           >
-            ×
+            <CariIcon name="x" size={15} />
           </button>
         </div>
       )}
@@ -1016,32 +960,10 @@ export function CartTicket() {
           justify-content: center;
           width: 3.5rem;
           height: 3.5rem;
-          border-radius: 9999px;
+          border-radius: 0;
           background: var(--color-orange);
-          box-shadow: var(--shadow-cta);
         }
-        .cari-check svg { width: 1.75rem; height: 1.75rem; overflow: visible; }
-        .cari-check circle {
-          fill: none;
-          stroke: #000;
-          stroke-width: 2;
-          stroke-dasharray: 64;
-          stroke-dashoffset: 64;
-          animation: cari-draw 0.45s var(--ease-out) 0.1s forwards;
-        }
-        .cari-check path {
-          fill: none;
-          stroke: #000;
-          stroke-width: 2.5;
-          stroke-linecap: round;
-          stroke-linejoin: round;
-          stroke-dasharray: 24;
-          stroke-dashoffset: 24;
-          animation: cari-draw 0.3s var(--ease-out) 0.45s forwards;
-        }
-        @keyframes cari-draw {
-          to { stroke-dashoffset: 0; }
-        }
+        .cari-check svg { overflow: visible; }
 
         .cari-undo {
           position: fixed;
@@ -1053,7 +975,7 @@ export function CartTicket() {
           gap: 0.5rem;
           max-width: min(92vw, 24rem);
           transform: translate(-50%, 0);
-          border-radius: var(--radius-cta);
+          border-radius: 0;
           background: var(--color-surface);
           border: 1px solid var(--color-border);
           box-shadow: var(--shadow-raised);
@@ -1071,8 +993,6 @@ export function CartTicket() {
           .cari-pop,
           .cari-overlay,
           .cari-sheet,
-          .cari-check circle,
-          .cari-check path,
           .cari-undo {
             animation: none;
           }

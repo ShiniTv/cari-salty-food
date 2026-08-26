@@ -82,6 +82,18 @@ const FALLBACK_RESENAS: Resena[] = [
   },
 ];
 
+/** Prefer the photo attached in GM (`media_id`) over stale local `/media/…` placeholders. */
+export function resolveItemImage(row: {
+  imagen_url?: string | null;
+  media_assets?: unknown;
+}): string | undefined {
+  const embedded = row.media_assets;
+  const fromMedia = Array.isArray(embedded)
+    ? (embedded[0] as { public_url?: string } | undefined)?.public_url
+    : (embedded as { public_url?: string } | null)?.public_url;
+  return fromMedia || row.imagen_url || undefined;
+}
+
 function rowToItem(r: {
   id: string;
   categoria: string;
@@ -89,6 +101,7 @@ function rowToItem(r: {
   descripcion: string | null;
   imagen_url: string | null;
   media_id?: string | null;
+  media_assets?: unknown;
   precio: number | string;
   disponible: boolean;
   orden: number;
@@ -102,7 +115,7 @@ function rowToItem(r: {
     title: r.titulo,
     description: r.descripcion || "",
     price: Number(r.precio),
-    image: r.imagen_url || undefined,
+    image: resolveItemImage(r),
     mediaId: r.media_id || undefined,
     disponible: r.disponible,
     orden: r.orden,
@@ -123,7 +136,7 @@ export async function getCatalog(): Promise<{ categories: MenuCategory[]; items:
   try {
     const [{ data: cats }, { data: items }] = await Promise.all([
       client.from("categorias").select("*").order("orden"),
-      client.from("items").select("*").order("orden"),
+      client.from("items").select("*, media_assets(public_url)").order("orden"),
     ]);
 
     if (!cats?.length || !items?.length) {
@@ -169,7 +182,9 @@ export async function getAllItemsForPricing(): Promise<
     }));
   }
 
-  const { data } = await client.from("items").select("id, titulo, precio, disponible, imagen_url");
+  const { data } = await client
+    .from("items")
+    .select("id, titulo, precio, disponible, imagen_url, media_assets(public_url)");
   if (!data?.length) {
     return MENU_ITEMS.map((i) => ({
       id: i.id,
@@ -184,7 +199,7 @@ export async function getAllItemsForPricing(): Promise<
     titulo: r.titulo,
     precio: Number(r.precio),
     disponible: r.disponible,
-    imagen_url: r.imagen_url || null,
+    imagen_url: resolveItemImage(r) || null,
   }));
 }
 
