@@ -22,7 +22,6 @@ import {
 import {
   CariIcon,
   StaffHeader,
-  StaffHero,
   StaffIconButton,
   type StaffNavEntry,
 } from "../staff/StaffHeader";
@@ -104,6 +103,9 @@ function toLocalItems(rows: {
 /* Tabs                                                                */
 /* ------------------------------------------------------------------ */
 
+const compactField =
+  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none";
+
 const SITE_PHOTOS: { key: string; label: string; apartado: string; fallback: string }[] = [
   { key: "hero_bg", label: "Fondo del hero", apartado: "Inicio", fallback: "/media/hero-bg.png" },
   { key: "nosotros_hero", label: "Hero nosotros", apartado: "Nosotros", fallback: "/media/burger-duo.jpg" },
@@ -135,6 +137,18 @@ const CAT_TAGLINES: Record<string, string> = {
   bebidas: "Bien frías",
 };
 
+const CONTENT_LABELS: Record<string, string> = {
+  "contacto.horarios": "Horarios (contacto)",
+  "contacto.zonas_delivery": "Zonas de delivery",
+  "ops.horario": "Horario del checkout",
+  "home.tagline": "Tagline del home",
+  "home.slogan": "Slogan",
+  "pago.titular": "Titular",
+  "pago.pago_movil": "Pago móvil",
+  "pago.banco": "Banco",
+  "pago.instrucciones": "Instrucciones de pago",
+};
+
 function promoStatus(p: PromoRow): { label: string; tone: "green" | "blue" | "red" | "neutral" } {
   if (!p.activo) return { label: "Inactiva", tone: "neutral" };
   const now = Date.now();
@@ -143,13 +157,91 @@ function promoStatus(p: PromoRow): { label: string; tone: "green" | "blue" | "re
   return { label: "Activa", tone: "green" };
 }
 
+function formatPromoRange(p: { starts_at: string | null; ends_at: string | null }): string {
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleDateString("es", { day: "2-digit", month: "short" });
+  const from = p.starts_at ? fmt(p.starts_at) : null;
+  const to = p.ends_at ? fmt(p.ends_at) : null;
+  if (from && to) return `${from} – ${to}`;
+  if (from) return `desde ${from}`;
+  if (to) return `hasta ${to}`;
+  return "Sin fechas";
+}
+
+function PromoBannerPreview({
+  titulo,
+  copy,
+  descuento,
+}: {
+  titulo: string;
+  copy: string;
+  descuento: number;
+}) {
+  return (
+    <div className="flex flex-col bg-[var(--color-orange)] px-3 py-3 text-center text-black">
+      <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-black/55">Promo</span>
+      <p className="font-display mt-1 text-[13px] uppercase leading-none tracking-tight">
+        {titulo || "Título de la promo"}
+      </p>
+      {copy ? <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-black/65">{copy}</p> : null}
+      {descuento > 0 ? (
+        <p className="font-display mt-1.5 text-[15px] leading-none">-{descuento}%</p>
+      ) : null}
+      <span className="mt-2 inline-flex h-7 items-center justify-center self-center bg-black px-3 text-[10px] font-semibold uppercase tracking-wide text-white">
+        Pedir ahora
+      </span>
+    </div>
+  );
+}
+
+function StarPick({
+  value,
+  onChange,
+  label,
+  size = 15,
+}: {
+  value: number;
+  onChange?: (n: number) => void;
+  label: string;
+  size?: number;
+}) {
+  const n = Math.min(5, Math.max(1, value || 5));
+  return (
+    <div role={onChange ? "group" : "img"} aria-label={label} className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((i) => {
+        const filled = i <= n;
+        const cls = filled ? "text-[var(--color-orange)]" : "text-white/20";
+        if (!onChange) {
+          return (
+            <span key={i} className={cls} aria-hidden="true">
+              <CariIcon name="star" size={size} />
+            </span>
+          );
+        }
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onChange(i)}
+            aria-label={`${i} ${i === 1 ? "estrella" : "estrellas"}`}
+            aria-pressed={i === n}
+            className={`${cls} transition hover:text-[var(--color-orange)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]`}
+          >
+            <CariIcon name="star" size={size} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Panel skeleton (initial load)                                       */
 /* ------------------------------------------------------------------ */
 
 function PanelSkeleton() {
   return (
-    <div className="flex min-h-svh flex-1 flex-col text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white">
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--color-bg)]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-[52px] w-[var(--container)] items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -248,7 +340,6 @@ export function GmApp() {
   });
 
   // UX state
-  const [search, setSearch] = useState("");
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [editItem, setEditItem] = useState<EditableItem | null>(null);
   const [editPromo, setEditPromo] = useState<PromoRow | null>(null);
@@ -261,7 +352,16 @@ export function GmApp() {
   const [itemErrors, setItemErrors] = useState<{ titulo?: string; precio?: string }>({});
   const [promoErrors, setPromoErrors] = useState<{ titulo?: string }>({});
   const [resenaErrors, setResenaErrors] = useState<{ autor?: string; texto?: string }>({});
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogCategory, setCatalogCategory] = useState("burgers");
+  const [catalogCatOpen, setCatalogCatOpen] = useState(false);
+  const [mediaSearch, setMediaSearch] = useState("");
+  const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaDragOver, setMediaDragOver] = useState(false);
   const newTitleRef = useRef<HTMLInputElement>(null);
+  const catalogCatTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const catalogCatDialogRef = useRef<HTMLDivElement | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const { toasts, dismiss, success, error } = useToasts();
 
   useEffect(() => {
@@ -425,6 +525,63 @@ export function GmApp() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!catalogCatOpen) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCatalogCatOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    requestAnimationFrame(() => {
+      const selected = catalogCatDialogRef.current?.querySelector<HTMLElement>("button[aria-current]");
+      const firstCat = catalogCatDialogRef.current?.querySelector<HTMLElement>("ul button");
+      (selected ?? firstCat)?.focus();
+    });
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      (previous ?? catalogCatTriggerRef.current)?.focus();
+    };
+  }, [catalogCatOpen]);
+
+  useEffect(() => {
+    if (!zoomMedia) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setZoomMedia(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [zoomMedia]);
+
+  const catalogCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of items) {
+      counts[item.category] = (counts[item.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [items]);
+
+  const catalogSections = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return CATEGORIES.map((cat) => {
+      const list = items
+        .filter((i) => i.category === cat.id)
+        .filter((i) => (q ? i.title.toLowerCase().includes(q) : true))
+        .sort((a, b) => a.orden - b.orden);
+      return { cat, list, total: items.filter((i) => i.category === cat.id).length };
+    }).filter((section) => {
+      if (q) return section.list.length > 0;
+      return section.cat.id === catalogCategory;
+    });
+  }, [items, catalogSearch, catalogCategory]);
+
+  const activeCatalogCategory = CATEGORIES.find((c) => c.id === catalogCategory) ?? CATEGORIES[0];
+
+  const mediaVisible = useMemo(() => {
+    const q = mediaSearch.trim().toLowerCase();
+    if (!q) return media;
+    return media.filter((m) => (m.alt || m.path).toLowerCase().includes(q));
+  }, [media, mediaSearch]);
+
   async function login(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
@@ -527,6 +684,8 @@ export function GmApp() {
       return;
     }
     success(`Ítem creado: ${newItem.titulo}`);
+    setCatalogCategory(newItem.categoria);
+    setCatalogSearch("");
     setNewItem({ id: "", titulo: "", categoria: "burgers", precio: 5, descripcion: "", imagen: "" });
     await loadAll();
   }
@@ -675,6 +834,17 @@ export function GmApp() {
     }
     success("Archivo subido");
     await loadAll();
+  }
+
+  async function handleMediaFiles(files: FileList | File[]) {
+    const list = Array.from(files);
+    if (!list.length) return;
+    setMediaUploading(true);
+    try {
+      for (const file of list) await uploadMedia(file);
+    } finally {
+      setMediaUploading(false);
+    }
   }
 
   function askDeleteMedia(row: MediaRow) {
@@ -1148,6 +1318,21 @@ export function GmApp() {
     else success("Textos guardados");
   }
 
+  function setContentValue(section: string, field: string, value: string) {
+    setContent((prev) => {
+      const next = [...prev];
+      const idx = next.findIndex((r) => r.section_key === section && r.field_key === field);
+      const row = { section_key: section, field_key: field, value_text: value };
+      if (idx >= 0) next[idx] = row;
+      else next.push(row);
+      return next;
+    });
+  }
+
+  function contentValue(section: string, field: string, fallback = "") {
+    return content.find((r) => r.section_key === section && r.field_key === field)?.value_text ?? fallback;
+  }
+
   /* -------------------------------------------------------------- */
   /* States                                                          */
   /* -------------------------------------------------------------- */
@@ -1289,10 +1474,6 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
   }
 
   /* ---------------- MAIN PANEL ---------------- */
-  const q = search.trim().toLowerCase();
-  const matchItem = (i: MenuItem) =>
-    !q || i.title.toLowerCase().includes(q) || i.description.toLowerCase().includes(q);
-
   const navEntries: StaffNavEntry[] = [
     ...TAB_GROUPS.map((group) => ({
       kind: "group" as const,
@@ -1319,7 +1500,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
   ];
 
   return (
-    <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
         eyebrow="GM"
         nav={navEntries}
@@ -1350,44 +1531,15 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
         }
       />
 
-      <StaffHero
-        eyebrow="Panel de administración"
-        title={
-          <>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <main className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+          <h1 className="sr-only">
             {activeTab.label}
-            {refreshing && <Spinner className="ml-3 mb-1 align-middle" />}
-          </>
-        }
-        subtitle={activeTab.description}
-        actions={
-          <>
-            {tab === "menu" && (
-              <div className="relative w-full sm:w-64">
-                <Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar ítem…"
-                  aria-label="Buscar ítem"
-                  className="w-full border border-white/10 bg-black/40 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
-                />
-              </div>
-            )}
-            {tab === "media" && (
-              <IconButton label="Recargar librería" onClick={() => void loadAll()}>
-                <Icon name="refresh" className="h-4 w-4" />
-              </IconButton>
-            )}
-          </>
-        }
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main className="flex-1 pb-16 pt-7">
-          <div className="mx-auto w-[var(--container)]">
+            {refreshing ? " · actualizando" : ""}
+          </h1>
 
           {loadError && (
-            <div className="mb-5 flex items-center justify-between gap-3 border border-red-400/30 bg-red-500/10 px-4 py-3">
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-3 border border-red-400/30 bg-red-500/10 px-4 py-3">
               <p className="text-sm text-red-200" role="alert">
                 Error de carga: {loadError}
               </p>
@@ -1403,15 +1555,15 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
           {/* MENU */}
           {tab === "menu" && (
-            <div className="space-y-10">
-              <Card className="p-5 sm:p-6">
-                <div className="mb-5 border-b border-white/10 pb-4">
-                  <h2 className="font-display text-lg uppercase tracking-tight text-white">Nuevo ítem</h2>
-                  <p className="mt-1 text-xs text-white/40">Creá un producto y mirá el resultado en vivo</p>
+            <div className="staff-split">
+              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+              <Card className="p-3">
+                <div className="mb-3 border-b border-white/10 pb-2">
+                  <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nuevo ítem</h2>
+                  <p className="mt-0.5 text-[11px] text-white/40">Creá un producto y mirá el resultado en vivo</p>
                 </div>
-                <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-                  <form onSubmit={createItem} className="grid gap-4 sm:grid-cols-2">
-                    <div>
+                <form onSubmit={createItem} className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
                       <input
                         ref={newTitleRef}
                         placeholder="Título"
@@ -1422,7 +1574,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                           setNewItem({ ...newItem, titulo: e.target.value });
                           if (itemErrors.titulo) setItemErrors((p) => ({ ...p, titulo: undefined }));
                         }}
-                        className={inputClass}
+                        className={compactField}
                       />
                       {itemErrors.titulo && <p className="mt-1 text-xs text-red-300">{itemErrors.titulo}</p>}
                     </div>
@@ -1430,19 +1582,8 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                       placeholder="ID (slug)"
                       value={newItem.id}
                       onChange={(e) => setNewItem({ ...newItem, id: e.target.value })}
-                      className={inputClass}
+                      className={compactField}
                     />
-                    <select
-                      value={newItem.categoria}
-                      onChange={(e) => setNewItem({ ...newItem, categoria: e.target.value })}
-                      className={inputClass}
-                    >
-                      {CATEGORIES.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </select>
                     <div>
                       <input
                         type="number"
@@ -1454,31 +1595,42 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                           setNewItem({ ...newItem, precio: Number(e.target.value) });
                           if (itemErrors.precio) setItemErrors((p) => ({ ...p, precio: undefined }));
                         }}
-                        className={inputClass}
+                        className={compactField}
                       />
                       {itemErrors.precio && <p className="mt-1 text-xs text-red-300">{itemErrors.precio}</p>}
                     </div>
+                    <select
+                      value={newItem.categoria}
+                      onChange={(e) => setNewItem({ ...newItem, categoria: e.target.value })}
+                      className={`${compactField} col-span-2`}
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre}
+                        </option>
+                      ))}
+                    </select>
                     <textarea
                       placeholder="Descripción"
                       value={newItem.descripcion}
                       onChange={(e) => setNewItem({ ...newItem, descripcion: e.target.value })}
-                      className={`${inputClass} sm:col-span-2`}
+                      className={`${compactField} col-span-2`}
                       rows={2}
                     />
                     <button
                       type="submit"
                       aria-label="Crear ítem"
                       title="Crear ítem"
-                      className="inline-flex h-12 items-center justify-center gap-2 bg-[var(--color-orange)] px-6 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:col-span-2"
+                      className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                     >
-                      <Icon name="plus" className="h-4 w-4" />
+                      <CariIcon name="plus" size={15} />
                       Crear ítem
                     </button>
                   </form>
 
-                  <div className="lg:sticky lg:top-[72px]">
-                    <div className="mb-3 flex items-center justify-between">
-                      <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/35">
+                  <div className="mt-3 border-t border-white/10 pt-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="font-display text-[10px] uppercase tracking-[0.14em] text-white/35">
                         Vista previa
                       </p>
                       <Segmented
@@ -1491,151 +1643,411 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                         ]}
                       />
                     </div>
-                    <div className={`mx-auto border border-white/10 bg-[var(--color-bg)] transition-all duration-300 ${previewMode === "mobile" ? "max-w-[300px]" : ""}`}>
+                    <div className={`border border-white/10 bg-[var(--color-bg)] ${previewMode === "mobile" ? "mx-auto max-w-[11rem]" : ""}`}>
                       <PhotoPicker
                         image={newItem.imagen || undefined}
                         alt={newItem.titulo || "nuevo ítem"}
                         onChange={(f) => void previewItemPhoto(f)}
-                        className="aspect-[4/3] w-full"
+                        className="aspect-[16/9] w-full"
                       />
-                      <div className="p-4">
-                        <p className="text-[15px] font-semibold leading-tight text-white">
+                      <div className="px-2.5 py-2">
+                        <p className="truncate text-[13px] font-semibold leading-tight text-white">
                           {newItem.titulo || "Nombre del ítem"}
                         </p>
-                        <p className="mt-0.5 text-[11px] uppercase tracking-wider text-white/30">
+                        <p className="mt-0.5 truncate text-[10px] uppercase tracking-wider text-white/30">
                           {CATEGORIES.find((c) => c.id === newItem.categoria)?.nombre || "Categoría"}
                         </p>
-                        {newItem.descripcion && (
-                          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-white/45">
-                            {newItem.descripcion}
-                          </p>
-                        )}
-                        <div className="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3">
-                          <span className="text-sm font-semibold text-[var(--color-orange)]">${newItem.precio}</span>
-                          <span className="text-[11px] uppercase tracking-wider text-emerald-300/80">Disponible</span>
+                        <div className="mt-1.5 flex items-center justify-between">
+                          <span className="text-[13px] font-semibold text-[var(--color-orange)]">${newItem.precio}</span>
+                          <span className="text-[10px] uppercase tracking-wider text-emerald-300/80">Disponible</span>
                         </div>
                       </div>
                     </div>
                   </div>
-                </div>
               </Card>
+              </div>
 
-              {CATEGORIES.map((cat) => {
-                const list = items
-                  .filter((i) => i.category === cat.id && matchItem(i))
-                  .sort((a, b) => a.orden - b.orden);
-                if (!list.length) return null;
-                const total = items.filter((i) => i.category === cat.id).length;
+              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              <div className="flex shrink-0 items-center gap-2">
+                <label className="relative min-w-0 flex-1">
+                  <span className="sr-only">Buscar ítem</span>
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/35">
+                    <CariIcon name="search" size={16} />
+                  </span>
+                  <input
+                    type="search"
+                    value={catalogSearch}
+                    onChange={(e) => setCatalogSearch(e.target.value)}
+                    placeholder="Buscar ítem…"
+                    className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
+                  />
+                  {catalogSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCatalogSearch("")}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute inset-y-0 right-0.5 flex w-9 items-center justify-center text-white/40 transition hover:text-white"
+                    >
+                      <CariIcon name="x" size={15} />
+                    </button>
+                  )}
+                </label>
+                <button
+                  ref={catalogCatTriggerRef}
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={catalogCatOpen}
+                  aria-label={`Categoría: ${activeCatalogCategory.nombre}`}
+                  title={activeCatalogCategory.nombre}
+                  onClick={() => setCatalogCatOpen(true)}
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center border border-white/10 bg-[var(--color-panel)] text-white/70 transition hover:border-white/25 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                >
+                  <CariIcon name="grid" size={17} />
+                </button>
+              </div>
+
+              {catalogSections.length === 0 || catalogSections.every((s) => s.list.length === 0) ? (
+                <div className="mt-2 min-h-0 flex-1">
+                  <EmptyState
+                    icon="search"
+                    title="Sin ítems"
+                    description="Probá otra categoría o limpiá la búsqueda."
+                  />
+                </div>
+              ) : (
+              <div className="cari-scroll-ghost mt-2 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-3">
+
+              {catalogSections.map(({ cat, list, total }) => {
                 return (
                   <section key={cat.id}>
-                    <div className="flex items-end justify-between border-b border-white/10 pb-3">
-                      <h2 className="font-display text-[1.4rem] uppercase tracking-tight text-white">{cat.nombre}</h2>
-                      <span className="text-[11px] uppercase tracking-[0.14em] text-white/30">
-                        {q ? `${list.length} / ${total} ítems` : `${total} ítems`}
+                    <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                      <h2 className="font-display text-[13px] uppercase tracking-tight text-white">{cat.nombre}</h2>
+                      <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                        {catalogSearch.trim() ? `${list.length} de ${total}` : `${total} ítems`}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                    <ul className="border border-white/10">
                       {list.map((item) => (
-                        <div key={item.id} className="group relative flex flex-col border border-white/10 bg-[var(--color-bg)] p-3 sm:p-4">
-                          <div className="relative">
+                        <li key={item.id} className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-1.5 last:border-b-0 sm:flex-nowrap sm:gap-2.5">
+                          <div className="relative shrink-0">
                             <PhotoPicker
                               image={item.image}
                               alt={item.title}
                               onChange={(f) => void changeItemPhoto(item, f)}
-                              className="aspect-[4/3] w-full"
+                              className="h-11 w-11"
                             />
-                            <div className="absolute left-2 top-2 flex flex-col gap-1">
-                              {item.disponible === false && <Badge tone="red">No disp.</Badge>}
-                              {item.destacado && <Badge tone="orange">Destacado</Badge>}
-                              {item.nuevo && <Badge tone="blue">Nuevo</Badge>}
-                            </div>
                             {savingIds.has(item.id) && (
-                              <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center bg-black/70">
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/70">
                                 <Spinner />
                               </span>
                             )}
                           </div>
-                          <div className="mt-4 min-w-0 flex-1">
-                            <input
-                              className="w-full bg-transparent text-[15px] font-semibold leading-tight text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                              value={item.title}
-                              onChange={(e) =>
-                                setItems((prev) =>
-                                  prev.map((i) => (i.id === item.id ? { ...i, title: e.target.value } : i)),
-                                )
-                              }
-                              onBlur={(e) => saveItemPatch(item, { title: e.target.value })}
-                            />
-                            <div className="mt-2 flex items-center gap-2">
-                              <div className="relative">
-                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-white/35">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold leading-tight text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                value={item.title}
+                                onChange={(e) =>
+                                  setItems((prev) =>
+                                    prev.map((i) => (i.id === item.id ? { ...i, title: e.target.value } : i)),
+                                  )
+                                }
+                                onBlur={(e) => saveItemPatch(item, { title: e.target.value })}
+                              />
+                              {item.disponible === false && <Badge tone="red">No disp.</Badge>}
+                              {item.destacado && <Badge tone="orange">Dest.</Badge>}
+                              {item.nuevo && <Badge tone="blue">Nuevo</Badge>}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-2">
+                              <label className="relative">
+                                <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] text-white/35">
                                   $
                                 </span>
                                 <input
                                   type="number"
                                   step="0.1"
-                                  className="w-20 border border-white/10 bg-black/40 py-1.5 pl-6 pr-2 text-sm text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                                  aria-label={`Precio de ${item.title}`}
+                                  className="h-7 w-[4.25rem] border border-white/10 bg-black/40 pl-4 pr-1 text-[12px] tabular-nums text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
                                   value={item.price}
                                   onChange={(e) => saveItemPatch(item, { price: Number(e.target.value) })}
                                 />
-                              </div>
-                              <span className="ml-auto text-[10px] uppercase tracking-wider text-white/25">
-                                #{item.orden}
-                              </span>
+                              </label>
+                              <span className="text-[10px] tabular-nums text-white/25">#{item.orden}</span>
                             </div>
                           </div>
-                          <div className="mt-4 border-t border-white/[0.07] pt-3">
-                            <div className="flex items-center justify-between">
-                              <Toggle
-                                checked={item.disponible !== false}
-                                label={`Disponible: ${item.title}`}
-                                onChange={() => saveItemPatch(item, { disponible: item.disponible === false })}
-                              />
-                              <div className="flex items-center gap-1">
-                                <IconButton size="sm" label="Mover arriba" onClick={() => void moveItem(item, "up")}>
-                                  <Icon name="up" className="h-3.5 w-3.5" />
-                                </IconButton>
-                                <IconButton size="sm" label="Mover abajo" onClick={() => void moveItem(item, "down")}>
-                                  <Icon name="down" className="h-3.5 w-3.5" />
-                                </IconButton>
-                                <IconButton size="sm" label="Editar ítem" onClick={() => setEditItem(toEditable(item))}>
-                                  <Icon name="edit" className="h-3.5 w-3.5" />
-                                </IconButton>
-                              </div>
-                            </div>
-                            <div className="mt-2 flex items-center justify-end gap-1">
-                              <IconButton size="sm" label="Duplicar ítem" onClick={() => void duplicateItem(item)}>
-                                <Icon name="copy" className="h-3.5 w-3.5" />
-                              </IconButton>
-                              <IconButton
-                                size="sm"
-                                label={item.destacado ? "Quitar destacado" : "Destacar"}
-                                variant={item.destacado ? "primary" : "ghost"}
-                                onClick={() => saveItemPatch(item, { destacado: !item.destacado })}
-                              >
-                                <Icon name="star" className="h-3.5 w-3.5" />
-                              </IconButton>
-                              <IconButton size="sm" label="Eliminar ítem" variant="danger" onClick={() => askDeleteItem(item)}>
-                                <Icon name="trash" className="h-3.5 w-3.5" />
-                              </IconButton>
-                            </div>
+                          <Toggle
+                            checked={item.disponible !== false}
+                            label={`Disponible: ${item.title}`}
+                            onChange={() => saveItemPatch(item, { disponible: item.disponible === false })}
+                          />
+                          <div className="flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
+                            <IconButton size="sm" label="Mover arriba" onClick={() => void moveItem(item, "up")}>
+                              <Icon name="up" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton size="sm" label="Mover abajo" onClick={() => void moveItem(item, "down")}>
+                              <Icon name="down" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton size="sm" label="Editar ítem" onClick={() => setEditItem(toEditable(item))}>
+                              <Icon name="edit" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton size="sm" label="Duplicar ítem" onClick={() => void duplicateItem(item)}>
+                              <Icon name="copy" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton
+                              size="sm"
+                              label={item.destacado ? "Quitar destacado" : "Destacar"}
+                              variant={item.destacado ? "primary" : "ghost"}
+                              onClick={() => saveItemPatch(item, { destacado: !item.destacado })}
+                            >
+                              <Icon name="star" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton size="sm" label="Eliminar ítem" variant="danger" onClick={() => askDeleteItem(item)}>
+                              <Icon name="trash" className="h-3.5 w-3.5" />
+                            </IconButton>
                           </div>
-                        </div>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </section>
                 );
               })}
+              </div>
+              )}
+
+              {catalogCatOpen && (
+                <div
+                  ref={catalogCatDialogRef}
+                  className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Categorías"
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label="Cerrar categorías"
+                    className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+                    onClick={() => setCatalogCatOpen(false)}
+                  />
+                  <div className="relative w-full max-w-sm border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[22rem]">
+                    <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                      <p className="text-[13px] font-semibold">Categorías</p>
+                      <button
+                        type="button"
+                        onClick={() => setCatalogCatOpen(false)}
+                        aria-label="Cerrar"
+                        className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white"
+                      >
+                        <CariIcon name="x" size={16} />
+                      </button>
+                    </header>
+                    <ul className="cari-scroll-ghost max-h-[min(28rem,70svh)] overflow-y-auto overscroll-contain">
+                      {CATEGORIES.map((c) => {
+                        const selected = c.id === catalogCategory;
+                        const count = catalogCategoryCounts[c.id] ?? 0;
+                        return (
+                          <li key={c.id}>
+                            <button
+                              type="button"
+                              aria-current={selected ? "true" : undefined}
+                              onClick={() => {
+                                setCatalogCategory(c.id);
+                                setCatalogSearch("");
+                                setCatalogCatOpen(false);
+                              }}
+                              className={`flex w-full items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 text-left transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-orange)] ${
+                                selected ? "text-[var(--color-orange)]" : "text-white/85"
+                              }`}
+                            >
+                              <span className="min-w-0 flex-1 text-[15px] font-semibold">{c.nombre}</span>
+                              <span className="text-[12px] tabular-nums text-white/35">{count}</span>
+                              {selected ? <CariIcon name="check" size={16} /> : <span className="w-4" aria-hidden="true" />}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </div>
+              )}
+              </div>
             </div>
           )}
 
-          {/* PEDIDOS */}
-          {tab === "pedidos" && supabase && (
-            <PedidosDesk supabase={supabase} success={success} error={error} />
-          )}
+          {/* PROMOS */}
+          {tab === "promos" && (
+            <div className="staff-split">
+              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+                <Card className="p-3">
+                  <div className="mb-3 border-b border-white/10 pb-2">
+                    <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva promo</h2>
+                    <p className="mt-0.5 text-[11px] text-white/40">Banner en vivo para la portada</p>
+                  </div>
+                  <form onSubmit={savePromo} className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
+                      <input
+                        required
+                        aria-invalid={!!promoErrors.titulo}
+                        placeholder="Título"
+                        value={newPromo.titulo}
+                        onChange={(e) => {
+                          setNewPromo({ ...newPromo, titulo: e.target.value });
+                          if (promoErrors.titulo) setPromoErrors({});
+                        }}
+                        className={compactField}
+                      />
+                      {promoErrors.titulo && <p className="mt-1 text-xs text-red-300">{promoErrors.titulo}</p>}
+                    </div>
+                    <textarea
+                      placeholder="Copy (opcional)"
+                      value={newPromo.copy}
+                      onChange={(e) => setNewPromo({ ...newPromo, copy: e.target.value })}
+                      className={`${compactField} col-span-2`}
+                      rows={2}
+                    />
+                    <label className="col-span-2 block min-w-0">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                        <CariIcon name="calendar" size={12} />
+                        Desde
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={newPromo.starts_at}
+                        onChange={(e) => setNewPromo({ ...newPromo, starts_at: e.target.value })}
+                        className={`${compactField} min-w-0 [color-scheme:dark]`}
+                      />
+                    </label>
+                    <label className="col-span-2 block min-w-0">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                        <CariIcon name="calendar" size={12} />
+                        Hasta
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={newPromo.ends_at}
+                        onChange={(e) => setNewPromo({ ...newPromo, ends_at: e.target.value })}
+                        className={`${compactField} min-w-0 [color-scheme:dark]`}
+                      />
+                    </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-white/35">
+                        %
+                      </span>
+                      <input
+                        type="number"
+                        placeholder="Off"
+                        aria-label="Descuento porcentual"
+                        value={newPromo.descuento_pct}
+                        onChange={(e) => setNewPromo({ ...newPromo, descuento_pct: Number(e.target.value) })}
+                        className={`${compactField} pl-6`}
+                      />
+                    </div>
+                    <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3">
+                      <span className="text-[12px] text-white/60">Activa</span>
+                      <Toggle
+                        checked={newPromo.activo}
+                        label="Promo activa"
+                        onChange={() => setNewPromo({ ...newPromo, activo: !newPromo.activo })}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      aria-label="Crear promo"
+                      title="Crear promo"
+                      className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    >
+                      <CariIcon name="plus" size={15} />
+                      Crear promo
+                    </button>
+                  </form>
 
-          {/* VENTAS */}
-          {tab === "ventas" && supabase && <SalesDashboard supabase={supabase} />}
+                  <div className="mt-3 border-t border-white/10 pt-3">
+                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-white/35">
+                      Vista previa
+                    </p>
+                    <PromoBannerPreview
+                      titulo={newPromo.titulo}
+                      copy={newPromo.copy}
+                      descuento={newPromo.descuento_pct}
+                    />
+                  </div>
+                </Card>
+              </div>
+
+              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+                <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
+                  <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Promos</h2>
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                    {promos.length} {promos.length === 1 ? "ítem" : "ítems"}
+                  </span>
+                </div>
+                {promos.length === 0 ? (
+                  <div className="min-h-0 flex-1">
+                    <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+                      <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                        <CariIcon name="sparkle" size={18} />
+                      </span>
+                      <p className="mt-3 text-[13px] font-semibold text-white">Sin promos todavía</p>
+                      <p className="mt-1 text-[12px] text-white/40">Creá una a la izquierda para el banner de portada.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain border border-white/10 pr-3">
+                    {promos.map((p) => {
+                      const st = promoStatus(p);
+                      return (
+                        <li
+                          key={p.id}
+                          className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-1.5 last:border-b-0 sm:flex-nowrap sm:gap-2.5"
+                        >
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-[var(--color-orange)] text-black">
+                            {p.descuento_pct ? (
+                              <span className="font-display text-[11px] leading-none">-{p.descuento_pct}%</span>
+                            ) : (
+                              <CariIcon name="sparkle" size={16} />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-[13px] font-semibold leading-tight text-white">{p.titulo}</p>
+                              <Badge tone={st.tone}>{st.label}</Badge>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-white/40">
+                              {p.copy || formatPromoRange(p)}
+                            </p>
+                            {p.copy ? (
+                              <p className="mt-0.5 flex items-center gap-1 text-[10px] tabular-nums text-white/25">
+                                <CariIcon name="calendar" size={11} />
+                                {formatPromoRange(p)}
+                              </p>
+                            ) : null}
+                          </div>
+                          <Toggle
+                            checked={p.activo}
+                            label={`Activa: ${p.titulo}`}
+                            onChange={() => void togglePromo(p)}
+                          />
+                          <div className="flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
+                            <IconButton size="sm" label="Editar promo" onClick={() => setEditPromo(p)}>
+                              <Icon name="edit" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton
+                              size="sm"
+                              label="Eliminar promo"
+                              variant="danger"
+                              onClick={() => askDeletePromo(p)}
+                            >
+                              <Icon name="trash" className="h-3.5 w-3.5" />
+                            </IconButton>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* EQUIPO */}
           {tab === "equipo" && supabase && (
@@ -1649,575 +2061,502 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
           {/* MEDIA */}
           {tab === "media" && (
-            <div className="space-y-6">
-              <label className="flex cursor-pointer flex-col items-center justify-center border border-dashed border-white/20 bg-white/[0.03] p-10 text-center transition hover:border-white/35 hover:bg-white/[0.05]">
-                <span className="flex h-12 w-12 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
-                  <Icon name="upload" className="h-5 w-5" />
-                </span>
-                <span className="mt-3 font-semibold text-white">Subir foto o video</span>
-                <span className="mt-1 text-sm text-white/50">JPG, PNG, WebP, AVIF, MP4 — máx 50MB</span>
-                <input
-                  type="file"
-                  accept="image/*,video/mp4,video/webm"
-                  className="mt-4 text-sm text-white/60 file:mr-3 file:border-0 file:bg-[var(--color-orange)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-black"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void uploadMedia(f);
-                  }}
-                />
-              </label>
-              {media.length === 0 ? (
-                <EmptyState
-                  icon="image"
-                  title="Sin archivos todavía"
-                  description="Subí tu primera foto o video para usar en el menú y en las promos."
-                />
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                  {media.map((m) => (
-                    <Card key={m.id} className="overflow-hidden">
-                      {m.kind === "image" ? (
-                        <button
-                          type="button"
-                          onClick={() => setZoomMedia(m)}
-                          className="group relative block w-full"
-                          aria-label={`Ver en grande: ${m.alt || m.path}`}
-                          title="Ver en grande"
-                        >
-                          <img src={m.public_url} alt={m.alt || ""} className="aspect-video w-full object-cover transition group-hover:opacity-80" />
-                          <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center bg-black/60 text-white/80 opacity-0 transition group-hover:opacity-100">
-                            <Icon name="zoom" className="h-4 w-4" />
-                          </span>
-                        </button>
-                      ) : (
-                        <video src={m.public_url} className="aspect-video w-full object-cover" controls muted />
-                      )}
-                      <div className="flex items-center justify-between gap-2 p-3">
-                        <p className="truncate text-xs text-white/55">{m.alt || m.path}</p>
-                        <IconButton label="Eliminar archivo" variant="danger" onClick={() => askDeleteMedia(m)}>
-                          <Icon name="trash" className="h-4 w-4" />
-                        </IconButton>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+            <div className="staff-split">
+              <div className="min-h-0">
+                <Card className="flex h-full min-h-0 flex-col p-3">
+                  <div className="mb-3 border-b border-white/10 pb-2">
+                    <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Subir archivo</h2>
+                    <p className="mt-0.5 text-[11px] text-white/40">JPG, PNG, WebP, AVIF o MP4 · máx 50MB</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={mediaUploading}
+                    onClick={() => mediaInputRef.current?.click()}
+                    onDragEnter={(e) => {
+                      e.preventDefault();
+                      setMediaDragOver(true);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setMediaDragOver(true);
+                    }}
+                    onDragLeave={() => setMediaDragOver(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setMediaDragOver(false);
+                      if (e.dataTransfer.files.length) void handleMediaFiles(e.dataTransfer.files);
+                    }}
+                    className={`flex min-h-0 flex-1 flex-col items-center justify-center border border-dashed px-3 py-6 text-center transition ${
+                      mediaDragOver
+                        ? "border-[var(--color-orange)]/70 bg-[var(--color-orange)]/10"
+                        : "border-white/15 bg-white/[0.03] hover:border-white/30 hover:bg-white/[0.05]"
+                    } disabled:opacity-60`}
+                  >
+                    <span className="flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                      {mediaUploading ? <Spinner /> : <CariIcon name="upload" size={18} />}
+                    </span>
+                    <span className="mt-3 font-display text-[13px] uppercase tracking-tight text-white">
+                      {mediaUploading ? "Subiendo…" : "Soltá o elegí"}
+                    </span>
+                    <span className="mt-1 text-[11px] text-white/40">Foto o video para el menú y el sitio</span>
+                  </button>
+                  <input
+                    ref={mediaInputRef}
+                    type="file"
+                    accept="image/*,video/mp4,video/webm"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.length) void handleMediaFiles(e.target.files);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </Card>
+              </div>
 
-          {/* PROMOS */}
-          {tab === "promos" && (
-            <div className="space-y-8">
-              <Card id="nueva-promo" className="p-5 sm:p-6 scroll-mt-[72px]">
-                <div className="mb-5 border-b border-white/10 pb-4">
-                  <h2 className="font-display text-lg uppercase tracking-tight text-[var(--color-orange)]">Nueva promo</h2>
-                  <p className="mt-1 text-xs text-white/40">Mirá cómo se verá el banner en la web</p>
-                </div>
-                <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-                  <form onSubmit={savePromo} className="space-y-4">
-                    <div>
-                      <input
-                        required
-                        aria-invalid={!!promoErrors.titulo}
-                        placeholder="Título de la promo"
-                        value={newPromo.titulo}
-                        onChange={(e) => {
-                          setNewPromo({ ...newPromo, titulo: e.target.value });
-                          if (promoErrors.titulo) setPromoErrors({});
-                        }}
-                        className={inputClass}
-                      />
-                      {promoErrors.titulo && <p className="mt-1 text-xs text-red-300">{promoErrors.titulo}</p>}
-                    </div>
-                    <textarea
-                      placeholder="Copy (opcional)"
-                      value={newPromo.copy}
-                      onChange={(e) => setNewPromo({ ...newPromo, copy: e.target.value })}
-                      className={inputClass}
-                      rows={2}
+              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+                <div className="flex shrink-0 items-center gap-2">
+                  <label className="relative min-w-0 flex-1">
+                    <span className="sr-only">Buscar archivo</span>
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/35">
+                      <CariIcon name="search" size={16} />
+                    </span>
+                    <input
+                      type="search"
+                      value={mediaSearch}
+                      onChange={(e) => setMediaSearch(e.target.value)}
+                      placeholder="Buscar archivo…"
+                      className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
                     />
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="block">
-                        <span className={labelClass}>Desde</span>
-                        <input
-                          type="datetime-local"
-                          value={newPromo.starts_at}
-                          onChange={(e) => setNewPromo({ ...newPromo, starts_at: e.target.value })}
-                          className={`${inputClass} mt-1.5`}
-                        />
-                      </label>
-                      <label className="block">
-                        <span className={labelClass}>Hasta</span>
-                        <input
-                          type="datetime-local"
-                          value={newPromo.ends_at}
-                          onChange={(e) => setNewPromo({ ...newPromo, ends_at: e.target.value })}
-                          className={`${inputClass} mt-1.5`}
-                        />
-                      </label>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-4">
-                      <div className="relative">
-                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-white/35">
-                          %
-                        </span>
-                        <input
-                          type="number"
-                          placeholder="Descuento"
-                          value={newPromo.descuento_pct}
-                          onChange={(e) => setNewPromo({ ...newPromo, descuento_pct: Number(e.target.value) })}
-                          className="w-32 pl-7"
-                        />
-                      </div>
-                      <label className="flex items-center gap-2.5 text-sm text-white/70">
-                        <Toggle
-                          checked={newPromo.activo}
-                          label="Promo activa"
-                          onChange={() => setNewPromo({ ...newPromo, activo: !newPromo.activo })}
-                        />
-                        Activa
-                      </label>
+                    {mediaSearch && (
                       <button
-                        type="submit"
-                        aria-label="Crear promo"
-                        title="Crear promo"
-                        className="ml-auto inline-flex h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                        type="button"
+                        onClick={() => setMediaSearch("")}
+                        aria-label="Limpiar búsqueda"
+                        className="absolute inset-y-0 right-0.5 flex w-9 items-center justify-center text-white/40 transition hover:text-white"
                       >
-                        <Icon name="plus" className="h-4 w-4" />
-                        Crear
+                        <CariIcon name="x" size={15} />
                       </button>
-                    </div>
-                  </form>
+                    )}
+                  </label>
+                  <span className="shrink-0 text-[10px] uppercase tracking-[0.14em] text-white/30">
+                    {mediaVisible.length} {mediaVisible.length === 1 ? "archivo" : "archivos"}
+                  </span>
+                </div>
 
-                  <div className="lg:sticky lg:top-[72px]">
-                    <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.14em] text-white/35">
-                      Vista previa
-                    </p>
-                    <div className="flex min-h-[12rem] flex-col items-center justify-center bg-[var(--color-orange)] px-6 py-12 text-center text-black">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70">Promo</span>
-                      <p className="font-display mt-2 text-[1.6rem] uppercase leading-none tracking-tight">
-                        {newPromo.titulo || "Título de la promo"}
-                      </p>
-                      {newPromo.copy && <p className="mx-auto mt-3 max-w-sm text-sm text-black/70">{newPromo.copy}</p>}
-                      {newPromo.descuento_pct > 0 && (
-                        <p className="font-display mt-2 text-2xl">{newPromo.descuento_pct}% off</p>
-                      )}
-                      <span className="mt-6 inline-block bg-black px-6 py-3 text-sm font-semibold text-white">
-                        Pedir ahora
+                {mediaVisible.length === 0 ? (
+                  <div className="mt-2 min-h-0 flex-1">
+                    <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+                      <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                        <CariIcon name="image" size={18} />
                       </span>
+                      <p className="mt-3 text-[13px] font-semibold text-white">
+                        {media.length === 0 ? "Sin archivos todavía" : "Sin coincidencias"}
+                      </p>
+                      <p className="mt-1 text-[12px] text-white/40">
+                        {media.length === 0
+                          ? "Subí una foto o video a la izquierda."
+                          : "Probá otro nombre o limpiá la búsqueda."}
+                      </p>
                     </div>
                   </div>
-                </div>
-              </Card>
-
-              {promos.length === 0 ? (
-                <EmptyState
-                  icon="star"
-                  title="Sin promos todavía"
-                  description="Creá tu primera promo para mostrarla como banner en la portada del sitio."
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById("nueva-promo")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                      className="inline-flex h-10 items-center gap-2 bg-[var(--color-orange)] px-4 text-sm font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
-                    >
-                      <Icon name="plus" className="h-4 w-4" />
-                      Crear promo
-                    </button>
-                  }
-                />
-              ) : (
-                <div className="space-y-3">
-                  {promos.map((p) => {
-                    const st = promoStatus(p);
-                    return (
-                      <Card key={p.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold text-white">{p.titulo}</p>
-                            <Badge tone={st.tone}>{st.label}</Badge>
+                ) : (
+                  <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pr-3 sm:grid-cols-3 lg:grid-cols-4">
+                    {mediaVisible.map((m) => {
+                      const label = (m.alt || m.path).split("/").pop() || m.path;
+                      return (
+                        <article key={m.id} className="group relative border border-white/10 bg-[var(--color-panel)]">
+                          {m.kind === "image" ? (
+                            <button
+                              type="button"
+                              onClick={() => setZoomMedia(m)}
+                              className="block w-full"
+                              aria-label={`Ver en grande: ${label}`}
+                              title="Ver en grande"
+                            >
+                              <img src={m.public_url} alt={m.alt || ""} className="aspect-square w-full object-cover" />
+                            </button>
+                          ) : (
+                            <video src={m.public_url} className="aspect-square w-full object-cover" muted playsInline />
+                          )}
+                          <div className="flex items-center gap-1 border-t border-white/[0.06] px-1.5 py-1">
+                            <p className="min-w-0 flex-1 truncate text-[10px] text-white/45">{label}</p>
+                            <IconButton size="sm" label="Eliminar archivo" variant="danger" onClick={() => askDeleteMedia(m)}>
+                              <Icon name="trash" className="h-3.5 w-3.5" />
+                            </IconButton>
                           </div>
-                          {p.copy && <p className="mt-0.5 text-sm text-white/55">{p.copy}</p>}
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/45">
-                            {p.descuento_pct != null && (
-                              <span className="font-semibold text-[var(--color-orange)]">{p.descuento_pct}% off</span>
-                            )}
-                            {p.starts_at && <span>desde {new Date(p.starts_at).toLocaleDateString("es")}</span>}
-                            {p.ends_at && <span>hasta {new Date(p.ends_at).toLocaleDateString("es")}</span>}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <div className="flex items-center gap-2">
-                            <Toggle
-                              checked={p.activo}
-                              label={`Activa: ${p.titulo}`}
-                              onChange={() => togglePromo(p)}
-                            />
-                            <span className="text-[11px] uppercase tracking-wider text-white/45">
-                              {p.activo ? "Activa" : "Inactiva"}
+                          {m.kind === "image" && (
+                            <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center bg-black/65 text-white/80 opacity-0 transition group-hover:opacity-100">
+                              <CariIcon name="zoom" size={13} />
                             </span>
-                          </div>
-                          <IconButton label="Editar promo" onClick={() => setEditPromo(p)}>
-                            <Icon name="edit" className="h-4 w-4" />
-                          </IconButton>
-                          <IconButton label="Eliminar promo" variant="danger" onClick={() => askDeletePromo(p)}>
-                            <Icon name="trash" />
-                          </IconButton>
-                        </div>
-                      </Card>
-                    );
-                  })}
-                </div>
-              )}
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {/* RESEÑAS */}
           {tab === "reseñas" && (
-            <div className="space-y-8">
-              <Card id="nueva-resena" className="p-5 sm:p-6 scroll-mt-[72px]">
-                <div className="mb-5 border-b border-white/10 pb-4">
-                  <h2 className="font-display text-lg uppercase tracking-tight text-[var(--color-orange)]">Nueva reseña</h2>
-                  <p className="mt-1 text-xs text-white/40">Se muestra en la home en la sección «Calificación»</p>
-                </div>
-                <form onSubmit={createResena} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
+            <div className="staff-split">
+              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+                <Card className="p-3">
+                  <div className="mb-3 border-b border-white/10 pb-2">
+                    <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva reseña</h2>
+                    <p className="mt-0.5 text-[11px] text-white/40">Va a la sección Calificación de la home</p>
+                  </div>
+                  <form onSubmit={createResena} className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
                       <input
                         required
                         aria-invalid={!!resenaErrors.autor}
-                        placeholder="Autor (nombre o @handle)"
+                        placeholder="Autor o @handle"
                         value={newResena.autor}
                         onChange={(e) => {
                           setNewResena({ ...newResena, autor: e.target.value });
                           if (resenaErrors.autor) setResenaErrors({});
                         }}
-                        className={inputClass}
+                        className={compactField}
                       />
                       {resenaErrors.autor && <p className="mt-1 text-xs text-red-300">{resenaErrors.autor}</p>}
                     </div>
-                    <label className="block">
-                      <span className={labelClass}>Estrellas</span>
-                      <select
+                    <div className="col-span-2 flex items-center justify-between border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+                      <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">Estrellas</span>
+                      <StarPick
                         value={newResena.estrellas}
-                        onChange={(e) => setNewResena({ ...newResena, estrellas: Number(e.target.value) })}
-                        className={`${inputClass} mt-1.5`}
-                      >
-                        {[5, 4, 3, 2, 1].map((n) => (
-                          <option key={n} value={n}>
-                            {"★".repeat(n)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <div>
-                    <textarea
-                      required
-                      aria-invalid={!!resenaErrors.texto}
-                      placeholder="Texto de la reseña"
-                      value={newResena.texto}
-                      onChange={(e) => {
-                        setNewResena({ ...newResena, texto: e.target.value });
-                        if (resenaErrors.texto) setResenaErrors({});
-                      }}
-                      className={inputClass}
-                      rows={3}
-                    />
-                    {resenaErrors.texto && <p className="mt-1 text-xs text-red-300">{resenaErrors.texto}</p>}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-5">
-                    <label className="flex items-center gap-2.5 text-sm text-white/70">
+                        label="Estrellas de la reseña"
+                        onChange={(n) => setNewResena({ ...newResena, estrellas: n })}
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <textarea
+                        required
+                        aria-invalid={!!resenaErrors.texto}
+                        placeholder="Texto de la reseña"
+                        value={newResena.texto}
+                        onChange={(e) => {
+                          setNewResena({ ...newResena, texto: e.target.value });
+                          if (resenaErrors.texto) setResenaErrors({});
+                        }}
+                        className={compactField}
+                        rows={3}
+                      />
+                      {resenaErrors.texto && <p className="mt-1 text-xs text-red-300">{resenaErrors.texto}</p>}
+                    </div>
+                    <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+                      <span className="text-[12px] text-white/60">Destacada</span>
                       <Toggle
                         checked={newResena.destacado}
                         label="Destacada"
                         onChange={() => setNewResena({ ...newResena, destacado: !newResena.destacado })}
                       />
-                      Destacada
                     </label>
-                    <label className="flex items-center gap-2.5 text-sm text-white/70">
+                    <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+                      <span className="text-[12px] text-white/60">Visible</span>
                       <Toggle
                         checked={newResena.activo}
                         label="Visible"
                         onChange={() => setNewResena({ ...newResena, activo: !newResena.activo })}
                       />
-                      Visible
                     </label>
                     <button
                       type="submit"
                       aria-label="Crear reseña"
                       title="Crear reseña"
-                      className="ml-auto inline-flex h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                      className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                     >
-                      <Icon name="plus" className="h-4 w-4" />
-                      Crear
-                    </button>
-                  </div>
-                </form>
-              </Card>
-
-              {resenas.length === 0 ? (
-                <EmptyState
-                  icon="star"
-                  title="Sin reseñas todavía"
-                  description="Creá tu primera reseña para sumar prueba social en la home."
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById("nueva-resena")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                      className="inline-flex h-10 items-center gap-2 bg-[var(--color-orange)] px-4 text-sm font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
-                    >
-                      <Icon name="plus" className="h-4 w-4" />
+                      <CariIcon name="plus" size={15} />
                       Crear reseña
                     </button>
-                  }
-                />
-              ) : (
-                <div className="space-y-3">
-                  {resenas.map((r) => (
-                    <Card key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-                      <div className="min-w-0 max-w-2xl">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm tracking-wider text-[var(--color-orange)]" aria-label={`${r.estrellas} de 5 estrellas`}>
-                            {"★".repeat(Math.min(5, Math.max(1, r.estrellas)))}
-                          </span>
-                          <p className="font-semibold text-white">{r.autor}</p>
-                          {r.destacado && <Badge tone="orange">Destacada</Badge>}
-                          {!r.activo && <Badge tone="neutral">Oculta</Badge>}
-                        </div>
-                        <p className="mt-1 text-sm leading-relaxed text-white/55">{r.texto}</p>
+                  </form>
+                  <div className="mt-3 border-t border-white/10 pt-3">
+                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-white/35">Vista previa</p>
+                    <div className="border border-white/10 bg-[var(--color-bg)]/40 px-2.5 py-2">
+                      <div className="flex items-center gap-1.5">
+                        <StarPick value={newResena.estrellas} label={`${newResena.estrellas} de 5`} size={12} />
+                        <p className="truncate text-[13px] font-semibold text-white">{newResena.autor || "@cliente"}</p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-4">
-                        <label className="flex items-center gap-2">
-                          <Toggle
-                            checked={r.destacado}
-                            label={`Destacada: ${r.autor}`}
-                            onChange={() => toggleResenaDestacado(r)}
-                          />
-                          <span className="text-[11px] uppercase tracking-wider text-white/45">Destacada</span>
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <Toggle
-                            checked={r.activo}
-                            label={`Visible: ${r.autor}`}
-                            onChange={() => toggleResenaActivo(r)}
-                          />
-                          <span className="text-[11px] uppercase tracking-wider text-white/45">
-                            {r.activo ? "Visible" : "Oculta"}
-                          </span>
-                        </label>
-                        <IconButton label="Editar reseña" onClick={() => setEditResena(r)}>
-                          <Icon name="edit" className="h-4 w-4" />
-                        </IconButton>
-                        <IconButton label="Eliminar reseña" variant="danger" onClick={() => askDeleteResena(r)}>
-                          <Icon name="trash" />
-                        </IconButton>
-                      </div>
-                    </Card>
-                  ))}
+                      <p className="mt-1 line-clamp-3 text-[11px] leading-snug text-white/50">
+                        {newResena.texto || "El comentario se ve acá, como en la home."}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+
+              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+                <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
+                  <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Reseñas</h2>
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                    {resenas.length} {resenas.length === 1 ? "ítem" : "ítems"}
+                  </span>
                 </div>
-              )}
+                {resenas.length === 0 ? (
+                  <div className="min-h-0 flex-1">
+                    <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+                      <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                        <CariIcon name="star" size={18} />
+                      </span>
+                      <p className="mt-3 text-[13px] font-semibold text-white">Sin reseñas todavía</p>
+                      <p className="mt-1 text-[12px] text-white/40">Creá una a la izquierda para la home.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain border border-white/10 pr-3">
+                    {resenas.map((r) => (
+                      <li
+                        key={r.id}
+                        className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-1.5 last:border-b-0 sm:flex-nowrap sm:gap-2.5"
+                      >
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                          <span className="font-display text-[13px] leading-none">
+                            {(r.autor || "?").replace(/^@/, "").slice(0, 1).toUpperCase()}
+                          </span>
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StarPick value={r.estrellas} label={`${r.estrellas} de 5 estrellas`} size={12} />
+                            <p className="truncate text-[13px] font-semibold leading-tight text-white">{r.autor}</p>
+                            {r.destacado && <Badge tone="orange">Dest.</Badge>}
+                            {!r.activo && <Badge tone="neutral">Oculta</Badge>}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-white/45">{r.texto}</p>
+                        </div>
+                        <Toggle
+                          checked={r.destacado}
+                          label={`Destacada: ${r.autor}`}
+                          onChange={() => void toggleResenaDestacado(r)}
+                        />
+                        <Toggle
+                          checked={r.activo}
+                          label={`Visible: ${r.autor}`}
+                          onChange={() => void toggleResenaActivo(r)}
+                        />
+                        <div className="flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
+                          <IconButton size="sm" label="Editar reseña" onClick={() => setEditResena(r)}>
+                            <Icon name="edit" className="h-3.5 w-3.5" />
+                          </IconButton>
+                          <IconButton size="sm" label="Eliminar reseña" variant="danger" onClick={() => askDeleteResena(r)}>
+                            <Icon name="trash" className="h-3.5 w-3.5" />
+                          </IconButton>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           )}
 
           {/* CONTENIDO */}
-          {tab === "contenido" && (
-            <div className="space-y-8">
-              <Card className="p-5 sm:p-6">
-                <div className="mb-5 border-b border-white/10 pb-4">
-                  <h2 className="font-display text-lg uppercase tracking-tight text-white">Fotos de las categorías · Inicio</h2>
-                  <p className="mt-1 text-xs text-white/40">
-                    Elegí una foto y mirá la vista previa tal como se ve en Inicio. Se publica recién al guardar.
+          {tab === "contenido" && (() => {
+            const pendingCatCount = Object.values(pendingCatPhotos).filter(Boolean).length;
+            const cerrado = contentValue("ops", "cerrado") === "1";
+            const textRows = content.filter(
+              (row) => row.section_key !== "media" && row.section_key !== "ops",
+            );
+            return (
+            <div className="staff-split staff-split-wide">
+              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+                <Card className="p-3">
+                  <div className="mb-3 border-b border-white/10 pb-2">
+                    <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Operación</h2>
+                    <p className="mt-0.5 text-[11px] text-white/40">Cierre manual y horario del checkout</p>
+                  </div>
+                  <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+                    <span className="text-[12px] text-white/60">{cerrado ? "Cerrado ahora" : "Abierto (horario)"}</span>
+                    <Toggle
+                      checked={cerrado}
+                      label={cerrado ? "Cerrado ahora" : "Abierto (según horario)"}
+                      onChange={() => setContentValue("ops", "cerrado", cerrado ? "0" : "1")}
+                    />
+                  </label>
+                  <label className="mt-2 block min-w-0">
+                    <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <CariIcon name="clock" size={12} />
+                      Horario
+                    </span>
+                    <input
+                      className={compactField}
+                      placeholder="Mo-Su 17:00-23:00"
+                      value={contentValue("ops", "horario", "Mo-Su 17:00-23:00")}
+                      onChange={(e) => setContentValue("ops", "horario", e.target.value)}
+                    />
+                  </label>
+                  <p className="mt-2 text-[11px] leading-snug text-white/35">
+                    Se publica al guardar los textos. Formato: Mo-Su 17:00-23:00
                   </p>
-                </div>
-                <div className="mx-auto grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {[...categories]
-                    .sort((a, b) => a.orden - b.orden)
-                    .map((cat, i) => {
-                      const pending = pendingCatPhotos[cat.id];
-                      const big = i === 0;
-                      const display =
-                        pending?.previewUrl ||
-                        sitePhotoValue(`cat_${cat.id}`, CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg");
+                </Card>
+
+                <Card className="mt-3 p-3">
+                  <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                    <div>
+                      <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Textos</h2>
+                      <p className="mt-0.5 text-[11px] text-white/40">Home, contacto y pago</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void saveContent()}
+                      aria-label="Guardar textos"
+                      title="Guardar textos"
+                      className="inline-flex h-9 items-center justify-center gap-1.5 bg-[var(--color-orange)] px-3 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    >
+                      <CariIcon name="check" size={15} />
+                      Guardar
+                    </button>
+                  </div>
+                  <div className="grid gap-2">
+                    {textRows.map((row) => {
+                      const key = `${row.section_key}.${row.field_key}`;
                       return (
-                        <div
-                          key={cat.id}
-                          className={`relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] ${
-                            big ? "min-h-[220px] sm:col-span-2 sm:row-span-2 sm:min-h-[300px]" : "min-h-[130px] sm:min-h-[150px]"
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => catInputRefs.current[cat.id]?.click()}
-                            className="group absolute inset-0 block w-full text-left"
-                            aria-label={`Cambiar foto de ${cat.nombre}`}
-                          >
-                            <img src={display} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                            <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-                            <span className="absolute inset-0 bg-[var(--color-orange)]/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-                            <span className="absolute inset-x-0 bottom-0 p-3">
-                              <span className="block text-[9px] font-bold uppercase tracking-[0.2em] text-[var(--color-orange)]">
-                                {CAT_TAGLINES[cat.id] || "Imperdible"}
-                              </span>
-                              <span className="font-display mt-0.5 block text-sm uppercase leading-tight text-white">
-                                {cat.nombre}
-                              </span>
-                            </span>
-                            <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-[var(--radius-sm)] bg-black/40 text-white opacity-0 transition group-hover:opacity-100">
-                              <Icon name="camera" className="h-3.5 w-3.5" />
-                            </span>
-                            {pending && (
-                              <span className="absolute left-2 top-2">
-                                <Badge tone="orange">Cambios</Badge>
-                              </span>
-                            )}
-                          </button>
-                          <input
-                            ref={(el) => {
-                              catInputRefs.current[cat.id] = el;
-                            }}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) stageCatPhoto(cat.id, f);
-                              e.currentTarget.value = "";
-                            }}
+                        <label key={key} className="block min-w-0">
+                          <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                            {CONTENT_LABELS[key] || key}
+                          </span>
+                          <textarea
+                            className={compactField}
+                            rows={row.field_key === "instrucciones" ? 3 : 2}
+                            value={row.value_text || ""}
+                            onChange={(e) => setContentValue(row.section_key, row.field_key, e.target.value)}
                           />
-                        </div>
+                        </label>
                       );
                     })}
-                </div>
-                {(() => {
-                  const pendingCount = Object.values(pendingCatPhotos).filter(Boolean).length;
-                  return (
-                    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
-                      <p className="mr-auto text-xs text-white/40">
-                        {pendingCount === 0
-                          ? "Sin cambios pendientes"
-                          : `${pendingCount} cambio${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"} de guardar`}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={discardCatPhotoChanges}
-                        disabled={pendingCount === 0 || catSaving}
-                        className="inline-flex h-11 items-center justify-center gap-2 border border-white/15 px-5 text-sm font-semibold text-white/70 transition hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Descartar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void saveCategoryPhotos()}
-                        disabled={pendingCount === 0 || catSaving}
-                        className="inline-flex h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {catSaving ? <Spinner /> : <Icon name="check" className="h-4 w-4" />}
-                        {catSaving ? "Guardando…" : "Guardar cambios"}
-                      </button>
-                    </div>
-                  );
-                })()}
-              </Card>
-
-              <Card className="p-5 sm:p-6">
-                <div className="mb-5 border-b border-white/10 pb-4">
-                  <h2 className="font-display text-lg uppercase tracking-tight text-white">Fotos del sitio</h2>
-                  <p className="mt-1 text-xs text-white/40">Tocá cada foto para reemplazarla. Se guardan automáticamente.</p>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {SITE_PHOTOS.map((slot) => (
-                    <div key={slot.key} className="border border-white/10 bg-[var(--color-bg)] p-3">
-                      <PhotoPicker
-                        image={sitePhotoValue(slot.key, slot.fallback)}
-                        alt={`${slot.apartado} · ${slot.label}`}
-                        onChange={(f) => void changeSitePhoto(slot.key, f)}
-                        className="aspect-[4/3] w-full"
-                      />
-                      <p className="mt-2.5 text-sm font-semibold text-white">{slot.label}</p>
-                      <p className="text-[11px] uppercase tracking-wider text-white/30">{slot.apartado}</p>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-
-              <Card className="p-5 sm:p-6">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-lg uppercase tracking-tight text-white">Operación</h2>
-                    <p className="mt-1 text-xs text-white/40">
-                      Cierre manual y horario que bloquea el checkout online.
-                    </p>
                   </div>
-                  <Toggle
-                    checked={content.find((r) => r.section_key === "ops" && r.field_key === "cerrado")?.value_text === "1"}
-                    label={
-                      content.find((r) => r.section_key === "ops" && r.field_key === "cerrado")?.value_text === "1"
-                        ? "Cerrado ahora"
-                        : "Abierto (según horario)"
-                    }
-                    onChange={() => {
-                      setContent((prev) => {
-                        const next = [...prev];
-                        const idx = next.findIndex((r) => r.section_key === "ops" && r.field_key === "cerrado");
-                        const cur = idx >= 0 ? next[idx].value_text === "1" : false;
-                        const row = { section_key: "ops", field_key: "cerrado", value_text: cur ? "0" : "1" };
-                        if (idx >= 0) next[idx] = row;
-                        else next.push(row);
-                        return next;
-                      });
-                    }}
-                  />
-                </div>
-                <p className="text-[12px] text-white/45">
-                  Guardá los textos abajo para publicar el cierre / horario (
-                  <code className="text-white/60">ops.horario</code> formato{" "}
-                  <code className="text-white/60">Mo-Su 17:00-23:00</code>).
-                </p>
-              </Card>
+                </Card>
+              </div>
 
-              <Card className="p-5 sm:p-6">
-                <div className="mb-5 flex items-center justify-between">
-                  <h2 className="font-display text-lg uppercase tracking-tight text-white">Textos del sitio</h2>
-                  <button
-                    type="button"
-                    onClick={() => void saveContent()}
-                    aria-label="Guardar textos"
-                    title="Guardar textos"
-                    className="inline-flex h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                  >
-                    <Icon name="check" className="h-4 w-4" />
-                    Guardar
-                  </button>
+              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+                <div className="mb-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Categorías · Inicio</h2>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                      {pendingCatCount === 0
+                        ? "Sin cambios"
+                        : `${pendingCatCount} pendiente${pendingCatCount === 1 ? "" : "s"}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={discardCatPhotoChanges}
+                      disabled={pendingCatCount === 0 || catSaving}
+                      className="inline-flex h-8 items-center border border-white/15 px-2.5 text-[12px] font-medium text-white/70 transition hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Descartar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void saveCategoryPhotos()}
+                      disabled={pendingCatCount === 0 || catSaving}
+                      className="inline-flex h-8 items-center gap-1.5 bg-[var(--color-orange)] px-2.5 text-[12px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {catSaving ? <Spinner /> : <CariIcon name="check" size={13} />}
+                      {catSaving ? "Guardando…" : "Guardar"}
+                    </button>
+                  </div>
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {content
-                    .filter((row) => row.section_key !== "media")
-                    .map((row, idx) => (
-                      <label key={`${row.section_key}.${row.field_key}`} className="block">
-                        <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]">
-                          {row.section_key}.{row.field_key}
-                        </span>
-                        <textarea
-                          className={`${inputClass} mt-1.5`}
-                          rows={2}
-                          value={row.value_text || ""}
-                          onChange={(e) => {
-                            const next = [...content];
-                            const realIdx = next.findIndex(
-                              (r) => r.section_key === row.section_key && r.field_key === row.field_key,
-                            );
-                            if (realIdx >= 0) next[realIdx] = { ...row, value_text: e.target.value };
-                            setContent(next);
-                          }}
+
+                <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3">
+                  <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+                    {[...categories]
+                      .sort((a, b) => a.orden - b.orden)
+                      .map((cat, i) => {
+                        const pending = pendingCatPhotos[cat.id];
+                        const big = i === 0;
+                        const display =
+                          pending?.previewUrl ||
+                          sitePhotoValue(`cat_${cat.id}`, CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg");
+                        return (
+                          <div
+                            key={cat.id}
+                            className={`relative overflow-hidden bg-[var(--color-tile)] ${
+                              big ? "min-h-[160px] sm:col-span-2 sm:row-span-2 sm:min-h-[200px]" : "min-h-[88px] sm:min-h-[96px]"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => catInputRefs.current[cat.id]?.click()}
+                              className="group absolute inset-0 block w-full text-left"
+                              aria-label={`Cambiar foto de ${cat.nombre}`}
+                            >
+                              <img src={display} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                              <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                              <span className="absolute inset-x-0 bottom-0 p-2">
+                                <span className="block text-[8px] font-bold uppercase tracking-[0.18em] text-[var(--color-orange)]">
+                                  {CAT_TAGLINES[cat.id] || "Imperdible"}
+                                </span>
+                                <span className="font-display mt-0.5 block text-[12px] uppercase leading-tight text-white">
+                                  {cat.nombre}
+                                </span>
+                              </span>
+                              <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center bg-black/55 text-white opacity-0 transition group-hover:opacity-100">
+                                <CariIcon name="camera" size={13} />
+                              </span>
+                              {pending && (
+                                <span className="absolute left-1.5 top-1.5">
+                                  <Badge tone="orange">Cambios</Badge>
+                                </span>
+                              )}
+                            </button>
+                            <input
+                              ref={(el) => {
+                                catInputRefs.current[cat.id] = el;
+                              }}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) stageCatPhoto(cat.id, f);
+                                e.currentTarget.value = "";
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  <div className="mb-1.5 mt-4 flex items-baseline justify-between gap-3">
+                    <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Fotos del sitio</h2>
+                    <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                      {SITE_PHOTOS.length} {SITE_PHOTOS.length === 1 ? "slot" : "slots"}
+                    </span>
+                  </div>
+                  <p className="mb-2 text-[11px] text-white/40">Tocá una foto para reemplazarla. Se guarda al instante.</p>
+                  <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+                    {SITE_PHOTOS.map((slot) => (
+                      <article key={slot.key} className="min-w-0">
+                        <PhotoPicker
+                          image={sitePhotoValue(slot.key, slot.fallback)}
+                          alt={`${slot.apartado} · ${slot.label}`}
+                          onChange={(f) => void changeSitePhoto(slot.key, f)}
+                          className="aspect-[4/3] w-full"
                         />
-                      </label>
+                        <p className="mt-1.5 truncate text-[12px] font-semibold leading-tight text-white">{slot.label}</p>
+                        <p className="text-[10px] uppercase tracking-[0.12em] text-white/30">{slot.apartado}</p>
+                      </article>
                     ))}
+                  </div>
                 </div>
-              </Card>
+              </div>
             </div>
+            );
+          })()}
+
+          {tab !== "menu" && tab !== "promos" && tab !== "equipo" && tab !== "media" && tab !== "reseñas" && tab !== "contenido" && (
+          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 pr-3">
+
+          {/* PEDIDOS */}
+          {tab === "pedidos" && supabase && (
+            <PedidosDesk supabase={supabase} success={success} error={error} />
           )}
+
+          {/* VENTAS */}
+          {tab === "ventas" && supabase && <SalesDashboard supabase={supabase} />}
           </div>
+          )}
         </main>
       </div>
 
@@ -2250,7 +2589,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
       {zoomMedia && (
         <div
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/90 p-6"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/90 p-4"
           onClick={() => setZoomMedia(null)}
           role="dialog"
           aria-modal="true"
@@ -2267,7 +2606,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
             aria-label="Cerrar imagen"
             className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center border border-white/15 bg-black/50 text-white/70 transition hover:text-white"
           >
-            <Icon name="x" className="h-5 w-5" />
+            <CariIcon name="x" size={18} />
           </button>
         </div>
       )}
@@ -2300,21 +2639,18 @@ function PromoEditModal({
   const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Editar promo ${promo.titulo}`}>
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="font-display text-lg uppercase tracking-tight text-white">Editar promo</h3>
-            <p className="mt-1 text-xs text-white/40">{promo.id}</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar edición" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
-            <Icon name="x" className="h-5 w-5" />
+    <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Editar promo ${promo.titulo}`}>
+      <button type="button" tabIndex={-1} aria-label="Cerrar edición" className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative flex max-h-[90svh] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[28rem]">
+        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+          <h3 className="font-display text-[13px] uppercase tracking-tight text-white">Editar promo</h3>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
+            <CariIcon name="x" size={16} />
           </button>
-        </div>
+        </header>
 
         <form
-          className="mt-5 space-y-4"
+          className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-3"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
@@ -2325,48 +2661,46 @@ function PromoEditModal({
             }
           }}
         >
-          <label className="block">
-            <span className={labelClass}>Título</span>
-            <input required className={`${inputClass} mt-1.5`} value={draft.titulo} onChange={(e) => set("titulo", e.target.value)} />
+          <div className="col-span-2">
+            <input required placeholder="Título" className={compactField} value={draft.titulo} onChange={(e) => set("titulo", e.target.value)} />
+          </div>
+          <textarea rows={2} placeholder="Copy (opcional)" className={`${compactField} col-span-2`} value={draft.copy} onChange={(e) => set("copy", e.target.value)} />
+          <div className="relative">
+            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-white/35">%</span>
+            <input type="number" aria-label="Descuento porcentual" className={`${compactField} pl-6`} value={draft.descuento_pct} onChange={(e) => set("descuento_pct", Number(e.target.value))} />
+          </div>
+          <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3">
+            <span className="text-[12px] text-white/60">Activa</span>
+            <Toggle checked={draft.activo} label="Activa" onChange={() => set("activo", !draft.activo)} />
           </label>
-          <label className="block">
-            <span className={labelClass}>Copy</span>
-            <textarea rows={2} className={`${inputClass} mt-1.5`} value={draft.copy} onChange={(e) => set("copy", e.target.value)} />
+          <label className="col-span-2 block min-w-0">
+            <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+              <CariIcon name="calendar" size={12} />
+              Desde
+            </span>
+            <input type="datetime-local" className={`${compactField} min-w-0 [color-scheme:dark]`} value={draft.starts_at} onChange={(e) => set("starts_at", e.target.value)} />
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block">
-              <span className={labelClass}>Descuento (%)</span>
-              <input type="number" className={`${inputClass} mt-1.5`} value={draft.descuento_pct} onChange={(e) => set("descuento_pct", Number(e.target.value))} />
-            </label>
-            <label className="flex items-end justify-between gap-3 border border-white/10 bg-black/30 px-3.5 py-3">
-              <span className="text-sm text-white/70">Activa</span>
-              <Toggle checked={draft.activo} label="Activa" onChange={() => set("activo", !draft.activo)} />
-            </label>
+          <label className="col-span-2 block min-w-0">
+            <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+              <CariIcon name="calendar" size={12} />
+              Hasta
+            </span>
+            <input type="datetime-local" className={`${compactField} min-w-0 [color-scheme:dark]`} value={draft.ends_at} onChange={(e) => set("ends_at", e.target.value)} />
+          </label>
+          <div className="col-span-2 mt-1">
+            <PromoBannerPreview titulo={draft.titulo} copy={draft.copy} descuento={draft.descuento_pct} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block">
-              <span className={labelClass}>Desde</span>
-              <input type="datetime-local" className={`${inputClass} mt-1.5`} value={draft.starts_at} onChange={(e) => set("starts_at", e.target.value)} />
-            </label>
-            <label className="block">
-              <span className={labelClass}>Hasta</span>
-              <input type="datetime-local" className={`${inputClass} mt-1.5`} value={draft.ends_at} onChange={(e) => set("ends_at", e.target.value)} />
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="inline-flex h-11 items-center justify-center border border-white/15 bg-white/[0.04] px-4 text-sm font-medium text-white/80 transition hover:bg-white/10">
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-11 min-w-[8rem] items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
-            >
-              {busy && <Spinner />}
-              Guardar
-            </button>
-          </div>
+          <button type="button" onClick={onClose} className="inline-flex h-9 items-center justify-center border border-white/15 bg-white/[0.04] px-4 text-[13px] font-medium text-white/80 transition hover:bg-white/10">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
+          >
+            {busy && <Spinner />}
+            Guardar
+          </button>
         </form>
       </div>
     </div>
@@ -2396,22 +2730,27 @@ function ReviewEditModal({
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Editar reseña de ${resena.autor}`}>
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="font-display text-lg uppercase tracking-tight text-white">Editar reseña</h3>
-            <p className="mt-1 text-xs text-white/40">{resena.id}</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar edición" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
-            <Icon name="x" className="h-5 w-5" />
+    <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Editar reseña de ${resena.autor}`}>
+      <button type="button" tabIndex={-1} aria-label="Cerrar edición" className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative flex max-h-[90svh] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[28rem]">
+        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+          <h3 className="font-display text-[13px] uppercase tracking-tight text-white">Editar reseña</h3>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
+            <CariIcon name="x" size={16} />
           </button>
-        </div>
+        </header>
 
         <form
-          className="mt-5 space-y-4"
+          className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-3"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
@@ -2422,48 +2761,53 @@ function ReviewEditModal({
             }
           }}
         >
-          <label className="block">
-            <span className={labelClass}>Autor</span>
-            <input required className={`${inputClass} mt-1.5`} value={draft.autor} onChange={(e) => set("autor", e.target.value)} />
-          </label>
-          <label className="block">
-            <span className={labelClass}>Texto</span>
-            <textarea required rows={4} className={`${inputClass} mt-1.5`} value={draft.texto} onChange={(e) => set("texto", e.target.value)} />
-          </label>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="block">
-              <span className={labelClass}>Estrellas</span>
-              <select className={`${inputClass} mt-1.5`} value={draft.estrellas} onChange={(e) => set("estrellas", Number(e.target.value))}>
-                {[5, 4, 3, 2, 1].map((n) => (
-                  <option key={n} value={n}>
-                    {"★".repeat(n)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center justify-between gap-3 border border-white/10 bg-black/30 px-3.5 py-3">
-              <span className="text-sm text-white/70">Destacada</span>
-              <Toggle checked={draft.destacado} label="Destacada" onChange={() => set("destacado", !draft.destacado)} />
-            </label>
-            <label className="flex items-center justify-between gap-3 border border-white/10 bg-black/30 px-3.5 py-3">
-              <span className="text-sm text-white/70">Visible</span>
-              <Toggle checked={draft.activo} label="Visible" onChange={() => set("activo", !draft.activo)} />
-            </label>
+          <input
+            required
+            placeholder="Autor o @handle"
+            className={`${compactField} col-span-2`}
+            value={draft.autor}
+            onChange={(e) => set("autor", e.target.value)}
+          />
+          <textarea
+            required
+            rows={3}
+            placeholder="Texto de la reseña"
+            className={`${compactField} col-span-2`}
+            value={draft.texto}
+            onChange={(e) => set("texto", e.target.value)}
+          />
+          <div className="col-span-2 flex items-center justify-between border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">Estrellas</span>
+            <StarPick value={draft.estrellas} label="Estrellas de la reseña" onChange={(n) => set("estrellas", n)} />
           </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="inline-flex h-11 items-center justify-center border border-white/15 bg-white/[0.04] px-4 text-sm font-medium text-white/80 transition hover:bg-white/10">
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-11 min-w-[8rem] items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-sm font-semibold text-black shadow-[var(--shadow-cta)] transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
-            >
-              {busy && <Spinner />}
-              Guardar
-            </button>
+          <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+            <span className="text-[12px] text-white/60">Destacada</span>
+            <Toggle checked={draft.destacado} label="Destacada" onChange={() => set("destacado", !draft.destacado)} />
+          </label>
+          <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+            <span className="text-[12px] text-white/60">Visible</span>
+            <Toggle checked={draft.activo} label="Visible" onChange={() => set("activo", !draft.activo)} />
+          </label>
+          <div className="col-span-2 border border-white/10 bg-[var(--color-bg)]/40 px-2.5 py-2">
+            <div className="flex items-center gap-1.5">
+              <StarPick value={draft.estrellas} label={`${draft.estrellas} de 5`} size={12} />
+              <p className="truncate text-[13px] font-semibold text-white">{draft.autor || "@cliente"}</p>
+            </div>
+            <p className="mt-1 line-clamp-3 text-[11px] leading-snug text-white/50">
+              {draft.texto || "El comentario se ve acá, como en la home."}
+            </p>
           </div>
+          <button type="button" onClick={onClose} className="inline-flex h-9 items-center justify-center border border-white/15 bg-white/[0.04] px-4 text-[13px] font-medium text-white/80 transition hover:bg-white/10">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
+          >
+            {busy && <Spinner />}
+            Guardar
+          </button>
         </form>
       </div>
     </div>

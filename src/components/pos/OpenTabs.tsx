@@ -2,7 +2,8 @@ import { useState } from "react";
 import { METODOS_PAGO, METODO_PAGO_LABELS, TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { ESTADO_LABELS } from "../../lib/orders";
 import { formatVes } from "../../lib/money";
-import { Badge, Card, EmptyState, Icon, Spinner } from "../gm/ui";
+import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
+import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 
 /**
@@ -22,25 +23,30 @@ export function OpenTabs({
 }) {
   if (pedidos.length === 0) {
     return (
-      <EmptyState
-        icon="check"
-        title="Sin cuentas abiertas"
-        description="Los pedidos de mostrador que falten cobrar aparecen acá."
-      />
+      <div className="flex h-full min-h-0 items-center justify-center">
+        <EmptyState
+          icon="bag"
+          title="Sin cuentas abiertas"
+          description="Los pedidos de mostrador que falten cobrar aparecen acá."
+          className="w-full max-w-md"
+        />
+      </div>
     );
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {pedidos.map((pedido) => (
-        <TabCard
-          key={pedido.id}
-          pedido={pedido}
-          now={now}
-          busy={busyId === pedido.id}
-          onCobrar={onCobrar}
-        />
-      ))}
+    <div className="cari-scroll-ghost h-full min-h-0 overflow-y-auto overscroll-contain pr-3">
+      <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {pedidos.map((pedido) => (
+          <TabCard
+            key={pedido.id}
+            pedido={pedido}
+            now={now}
+            busy={busyId === pedido.id}
+            onCobrar={onCobrar}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -61,10 +67,10 @@ function TabCard({
   const total = Number(pedido.total_estimado);
 
   return (
-    <Card className="flex flex-col p-4">
-      <header className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+    <Card className="flex flex-col p-3.5">
+      <header className="flex items-start justify-between gap-3 border-b border-white/10 pb-2.5">
         <div className="min-w-0">
-          <p className="font-display text-xl uppercase leading-none tracking-tight">{pedido.codigo}</p>
+          <p className="font-display text-lg uppercase leading-none tracking-tight">{pedido.codigo}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/40">
             {pedido.tipo && <Badge tone="neutral">{TIPO_LABELS[pedido.tipo as never] ?? pedido.tipo}</Badge>}
             {pedido.mesa && <Badge tone="orange">Mesa {pedido.mesa}</Badge>}
@@ -72,7 +78,7 @@ function TabCard({
           </p>
         </div>
         <p className="shrink-0 flex items-center gap-1 text-[13px] text-white/35 tabular-nums">
-          <Icon name="clock" className="h-3.5 w-3.5" />
+          <CariIcon name="clock" size={14} />
           {minutesAgo(pedido.created_at, now)}m
         </p>
       </header>
@@ -81,7 +87,7 @@ function TabCard({
         <p className="mt-3 truncate text-[14px] text-white/60">{pedido.nombre_cliente}</p>
       )}
 
-      <ul className="mt-3 space-y-1 text-[14px]">
+      <ul className="mt-2.5 space-y-1 text-[13px]">
         {lines.map((line, i) => (
           <li key={`${pedido.id}-${i}`} className="flex justify-between gap-2">
             <span className="min-w-0 text-white/70">
@@ -92,11 +98,11 @@ function TabCard({
         ))}
       </ul>
 
-      <div className="mt-auto pt-4">
-        <div className="flex items-end justify-between border-t border-white/10 pt-3">
+      <div className="mt-auto pt-3">
+        <div className="flex items-end justify-between border-t border-white/10 pt-2.5">
           <span className="text-[13px] uppercase tracking-wider text-white/35">Total</span>
           <div className="text-right">
-            <p className="font-display text-2xl leading-none text-[var(--color-orange)] tabular-nums">
+            <p className="text-xl font-bold leading-none text-[var(--color-orange)] tabular-nums">
               {usd(total)}
             </p>
             {pedido.total_bs != null && (
@@ -134,9 +140,9 @@ function TabCard({
             disabled={busy}
             aria-label={`Cobrar ${pedido.codigo}`}
             onClick={() => setPicking(true)}
-            className="mt-3 flex min-h-13 w-full items-center justify-center gap-2 bg-[var(--color-orange)] py-3.5 text-[15px] font-semibold uppercase tracking-wide text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--color-orange)] py-2.5 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
           >
-            {busy ? <Spinner /> : <Icon name="check" className="h-4 w-4" />}
+            {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
             Cobrar
           </button>
         )}

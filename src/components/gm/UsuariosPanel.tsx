@@ -3,13 +3,24 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ROLE_LABELS, ROUTE_LABELS, STAFF_ROLES, homeRouteForRole, type StaffRole } from "../../lib/roles";
 import { suggestPassword, type StaffUserRow } from "../../lib/staffUsers";
-import { Badge, Card, EmptyState, Icon, IconButton, Spinner, inputClass, labelClass } from "./ui";
+import { Badge, Card, Icon, IconButton, Spinner } from "./ui";
+import { CariIcon, type CariIconName } from "../ui/CariIcon";
+
+const compactField =
+  "w-full min-w-0 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:outline-none";
 
 const ROLE_TONES: Record<StaffRole, "orange" | "blue" | "green" | "neutral"> = {
   gm: "orange",
   recepcion: "blue",
   cocina: "green",
   viewer: "neutral",
+};
+
+const ROLE_ICONS: Record<StaffRole, CariIconName> = {
+  gm: "sparkle",
+  recepcion: "bag",
+  cocina: "clock",
+  viewer: "info",
 };
 
 const ROLE_HINTS: Record<StaffRole, string> = {
@@ -40,6 +51,7 @@ export function UsuariosPanel({
   const [role, setRole] = useState<StaffRole>("recepcion");
   const [formError, setFormError] = useState<string | null>(null);
   const [createdNotice, setCreatedNotice] = useState<{ email: string; password: string } | null>(null);
+  const [copied, setCopied] = useState<"email" | "clave" | null>(null);
 
   const call = useCallback(
     async (method: string, body?: unknown) => {
@@ -73,6 +85,16 @@ export function UsuariosPanel({
     void load();
   }, [load]);
 
+  async function copyValue(kind: "email" | "clave", value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      window.setTimeout(() => setCopied((prev) => (prev === kind ? null : prev)), 1600);
+    } catch {
+      notifyError("No se pudo copiar");
+    }
+  }
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -89,6 +111,7 @@ export function UsuariosPanel({
       return;
     }
     setCreatedNotice({ email: email.trim(), password });
+    setCopied(null);
     success(`Cuenta creada para ${email.trim()}`);
     setEmail("");
     setDisplayName("");
@@ -117,58 +140,61 @@ export function UsuariosPanel({
   }
 
   return (
-    <div className="space-y-6">
-      {/* -------- Create -------- */}
-      <Card className="p-5">
-        <h3 className="font-display text-lg uppercase tracking-tight">Nueva cuenta</h3>
-        <p className="mt-1 text-sm text-white/45">
-          Creá el acceso del personal sin entrar a Supabase. La contraseña se la pasás vos.
-        </p>
+    <div className="staff-split staff-split-wide">
+      <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+        <Card className="p-3">
+          <div className="mb-3 border-b border-white/10 pb-2">
+            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva cuenta</h2>
+            <p className="mt-0.5 text-[11px] text-white/40">
+              El acceso se crea acá. La contraseña se la pasás vos.
+            </p>
+          </div>
 
-        <form className="mt-5 grid gap-4 sm:grid-cols-2" onSubmit={create}>
-          <label className="block">
-            <span className={labelClass}>Email</span>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="caja@carisaltyfood.com"
-              className={`${inputClass} mt-1.5`}
-            />
-          </label>
-          <label className="block">
-            <span className={labelClass}>Nombre (opcional)</span>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="María en caja"
-              className={`${inputClass} mt-1.5`}
-            />
-          </label>
-          <label className="block">
-            <span className={labelClass}>Contraseña</span>
-            <div className="mt-1.5 flex gap-2">
+          <form className="grid grid-cols-2 gap-2" onSubmit={create}>
+            <div className="col-span-2">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="caja@carisaltyfood.com"
+                aria-label="Email"
+                className={compactField}
+              />
+            </div>
+            <div className="col-span-2">
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Nombre (opcional)"
+                aria-label="Nombre opcional"
+                className={compactField}
+              />
+            </div>
+            <div className="col-span-2 flex gap-1.5">
               <input
                 type="text"
                 required
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className={`${inputClass} font-mono text-[14px]`}
+                aria-label="Contraseña"
+                className={`${compactField} font-mono text-[12px]`}
               />
-              <IconButton label="Generar otra contraseña" onClick={() => setPassword(suggestPassword())}>
-                <Icon name="refresh" className="h-4 w-4" />
+              <IconButton
+                size="sm"
+                label="Generar otra contraseña"
+                onClick={() => setPassword(suggestPassword())}
+              >
+                <Icon name="refresh" className="h-3.5 w-3.5" />
               </IconButton>
             </div>
-          </label>
-          <label className="block">
-            <span className={labelClass}>Rol</span>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as StaffRole)}
-              className={`${inputClass} mt-1.5`}
+              aria-label="Rol"
+              className={`${compactField} col-span-2`}
             >
               {STAFF_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -176,121 +202,179 @@ export function UsuariosPanel({
                 </option>
               ))}
             </select>
-          </label>
+            <p className="col-span-2 text-[11px] leading-snug text-white/40">{ROLE_HINTS[role]}</p>
 
-          <p className="text-sm leading-relaxed text-white/45 sm:col-span-2">{ROLE_HINTS[role]}</p>
+            {formError && (
+              <p
+                className="col-span-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200"
+                role="alert"
+              >
+                {formError}
+              </p>
+            )}
 
-          {formError && (
-            <p className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200 sm:col-span-2" role="alert">
-              {formError}
-            </p>
-          )}
-
-          <div className="sm:col-span-2">
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--color-orange)] px-6 text-[15px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+              className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
             >
-              {creating ? <Spinner /> : <Icon name="plus" className="h-4 w-4" />}
+              {creating ? <Spinner /> : <CariIcon name="plus" size={15} />}
               Crear cuenta
             </button>
-          </div>
-        </form>
+          </form>
 
-        {createdNotice && (
-          <div className="mt-5 border border-emerald-400/30 bg-emerald-500/10 p-4">
-            <p className="text-sm text-emerald-100">
-              Pasale estos datos a la persona. La contraseña no se vuelve a mostrar.
-            </p>
-            <dl className="mt-3 space-y-1 font-mono text-[14px] text-white">
-              <div className="flex gap-2">
-                <dt className="text-white/45">Email</dt>
-                <dd>{createdNotice.email}</dd>
+          {createdNotice && (
+            <div className="mt-3 border border-emerald-400/30 bg-emerald-500/10 p-2.5">
+              <p className="text-[11px] leading-snug text-emerald-100/90">
+                Pasale estos datos. La clave no se vuelve a mostrar.
+              </p>
+              <div className="mt-2 space-y-1">
+                <CredentialRow
+                  label="Email"
+                  value={createdNotice.email}
+                  copied={copied === "email"}
+                  onCopy={() => void copyValue("email", createdNotice.email)}
+                />
+                <CredentialRow
+                  label="Clave"
+                  value={createdNotice.password}
+                  copied={copied === "clave"}
+                  onCopy={() => void copyValue("clave", createdNotice.password)}
+                />
               </div>
-              <div className="flex gap-2">
-                <dt className="text-white/45">Clave</dt>
-                <dd>{createdNotice.password}</dd>
-              </div>
-            </dl>
-            <button
-              type="button"
-              onClick={() => setCreatedNotice(null)}
-              className="mt-3 min-h-10 text-[13px] text-white/50 transition hover:text-white"
-            >
-              Ya lo copié
-            </button>
-          </div>
-        )}
-      </Card>
+              <button
+                type="button"
+                onClick={() => setCreatedNotice(null)}
+                className="mt-2 text-[11px] text-white/45 transition hover:text-white"
+              >
+                Ya lo copié
+              </button>
+            </div>
+          )}
+        </Card>
+      </div>
 
-      {/* -------- List -------- */}
-      <div>
-        <h3 className="font-display mb-3 text-lg uppercase tracking-tight">
-          Equipo
-          {loading && <Spinner className="ml-2.5 align-middle" />}
-        </h3>
+      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
+          <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
+            Equipo
+            {loading && <Spinner className="ml-2 align-middle" />}
+          </h2>
+          <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+            {users.length} {users.length === 1 ? "cuenta" : "cuentas"}
+          </span>
+        </div>
 
         {!loading && users.length === 0 ? (
-          <EmptyState icon="info" title="Sin cuentas" description="Creá la primera cuenta arriba." />
+          <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+            <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+              <CariIcon name="sparkle" size={18} />
+            </span>
+            <p className="mt-3 text-[13px] font-semibold text-white">Sin cuentas</p>
+            <p className="mt-1 text-[12px] text-white/40">Creá la primera a la izquierda.</p>
+          </div>
         ) : (
-          <div className="space-y-2">
+          <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain border border-white/10 pr-3">
             {users.map((user) => {
               const userRole = (STAFF_ROLES as readonly string[]).includes(user.role)
                 ? (user.role as StaffRole)
                 : "viewer";
               const isSelf = user.user_id === currentUserId;
               const home = homeRouteForRole(userRole);
+              const initial = (user.display_name || user.email || "?").slice(0, 1).toUpperCase();
               return (
-                <Card key={user.user_id} className="flex flex-wrap items-center gap-4 p-4">
+                <li
+                  key={user.user_id}
+                  className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-1.5 last:border-b-0 sm:flex-nowrap sm:gap-2.5"
+                >
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center text-[var(--color-orange)] ${
+                      userRole === "gm" ? "bg-[var(--color-orange)] text-black" : "bg-white/[0.06]"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {userRole === "gm" ? (
+                      <span className="font-display text-[13px] leading-none">{initial}</span>
+                    ) : (
+                      <CariIcon name={ROLE_ICONS[userRole]} size={16} />
+                    )}
+                  </span>
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-[15px] text-white">
-                      <span className="truncate">{user.email ?? "sin email"}</span>
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-[13px] font-semibold leading-tight text-white">
+                        {user.email ?? "sin email"}
+                      </p>
                       <Badge tone={ROLE_TONES[userRole]}>{ROLE_LABELS[userRole]}</Badge>
                       {isSelf && <Badge tone="neutral">Vos</Badge>}
-                    </p>
-                    <p className="mt-1 text-[13px] text-white/40">
-                      {user.display_name && <span>{user.display_name} · </span>}
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-white/40">
+                      {user.display_name ? `${user.display_name} · ` : ""}
                       {home ? ROUTE_LABELS[home] : "Sin acceso"}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] tabular-nums text-white/25">
+                      <CariIcon name="calendar" size={11} />
                       {user.last_sign_in_at
-                        ? ` · última entrada ${new Date(user.last_sign_in_at).toLocaleDateString("es")}`
-                        : " · nunca entró"}
+                        ? new Date(user.last_sign_in_at).toLocaleDateString("es")
+                        : "Nunca entró"}
                     </p>
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    <label className="sr-only" htmlFor={`role-${user.user_id}`}>
-                      Rol de {user.email}
-                    </label>
-                    <select
-                      id={`role-${user.user_id}`}
-                      value={userRole}
-                      disabled={isSelf || busyId === user.user_id}
-                      onChange={(e) => void changeRole(user, e.target.value as StaffRole)}
-                      title={isSelf ? "No podés cambiar tu propio rol" : undefined}
-                      className="min-h-10 border border-white/12 bg-[var(--color-bg)]/40 px-3 text-[14px] text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {STAFF_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
-                    <IconButton
-                      label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}
-                      variant="danger"
-                      disabled={isSelf || busyId === user.user_id}
-                      onClick={() => void remove(user)}
-                    >
-                      {busyId === user.user_id ? <Spinner /> : <Icon name="trash" className="h-4 w-4" />}
-                    </IconButton>
-                  </div>
-                </Card>
+                  <select
+                    id={`role-${user.user_id}`}
+                    value={userRole}
+                    disabled={isSelf || busyId === user.user_id}
+                    onChange={(e) => void changeRole(user, e.target.value as StaffRole)}
+                    title={isSelf ? "No podés cambiar tu propio rol" : `Rol de ${user.email}`}
+                    aria-label={`Rol de ${user.email}`}
+                    className="h-8 max-w-[9.5rem] shrink-0 border border-white/10 bg-black/40 px-2 text-[12px] text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {STAFF_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </option>
+                    ))}
+                  </select>
+                  <IconButton
+                    size="sm"
+                    label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}
+                    variant="danger"
+                    disabled={isSelf || busyId === user.user_id}
+                    onClick={() => void remove(user)}
+                  >
+                    {busyId === user.user_id ? <Spinner /> : <Icon name="trash" className="h-3.5 w-3.5" />}
+                  </IconButton>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+function CredentialRow({
+  label,
+  value,
+  copied,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-9 shrink-0 text-[10px] uppercase tracking-[0.12em] text-white/35">{label}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-white">{value}</span>
+      <button
+        type="button"
+        onClick={onCopy}
+        aria-label={copied ? `${label} copiado` : `Copiar ${label.toLowerCase()}`}
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center text-white/45 transition hover:text-white"
+      >
+        <CariIcon name={copied ? "check" : "copy"} size={13} />
+      </button>
     </div>
   );
 }

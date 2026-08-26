@@ -420,6 +420,15 @@ export async function initMotion() {
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const path = window.location.pathname;
+  const isStaff = /^\/(gm|pos|cocina)(\/|$)/.test(path);
+
+  // Staff pages lock the viewport. Lenis from the public site (html.lenis { height: auto })
+  // must not survive a ClientRouter swap onto /gm|/pos|/cocina.
+  if (isStaff) {
+    destroyMotion();
+    lastPath = path;
+    return;
+  }
 
   // View Transitions replace DOM; kill prior triggers and allow re-bind.
   if (lastPath !== "" && lastPath !== path) {
@@ -490,7 +499,10 @@ export function destroyMotion() {
   cancelAnimationFrame(rafId);
   lenisInstance?.destroy();
   lenisInstance = null;
-  if (typeof window !== "undefined") delete (window as any).__cariLenis;
+  if (typeof window !== "undefined") {
+    delete (window as any).__cariLenis;
+    document.documentElement.classList.remove("lenis", "lenis-smooth", "lenis-stopped", "lenis-scrolling");
+  }
   initialized = false;
   cleanupMouse();
   scrollTriggerRef?.getAll().forEach((t) => t.kill());

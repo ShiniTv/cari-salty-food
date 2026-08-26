@@ -8,7 +8,6 @@ import {
   CariMorphIcon,
   CariIcon,
   StaffHeader,
-  StaffHero,
   StaffIconButton,
   type StaffNavEntry,
 } from "../staff/StaffHeader";
@@ -27,12 +26,6 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "cuentas", label: "Cuentas abiertas" },
 ];
 
-const VIEW_HINTS: Record<View, string> = {
-  caja: "Armá el pedido, mandalo a cocina y cobrá cuando toque.",
-  web: "Pedidos que entraron por el sitio, esperando confirmación.",
-  cuentas: "Mesas y pedidos en local que todavía no se cobraron.",
-};
-
 const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/gm": "Menú, precios, ventas y equipo",
   "/cocina": "Tablero de preparación",
@@ -47,7 +40,6 @@ function Desk({ session }: { session: StaffSession }) {
   const [view, setView] = useState<View>("caja");
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -107,7 +99,6 @@ function Desk({ session }: { session: StaffSession }) {
 
     if (err) {
       setError(err.message);
-      setLoading(false);
       return;
     }
 
@@ -119,7 +110,6 @@ function Desk({ session }: { session: StaffSession }) {
 
     setError(null);
     setPedidos(rows);
-    setLoading(false);
   }, [supabase, playPing]);
 
   useEffect(() => {
@@ -235,7 +225,6 @@ function Desk({ session }: { session: StaffSession }) {
     [pedidos],
   );
   const cuentas = useMemo(() => pedidos.filter((p) => isCuentaAbierta(p.estado, p.canal)), [pedidos]);
-  const nuevos = useMemo(() => webInbox.filter((p) => p.estado === "nuevo").length, [webInbox]);
 
   const counts: Record<View, number | null> = {
     caja: null,
@@ -268,7 +257,7 @@ function Desk({ session }: { session: StaffSession }) {
   const activeView = VIEWS.find((v) => v.id === view)!;
 
   return (
-    <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
         eyebrow="Caja"
         nav={navEntries}
@@ -291,69 +280,54 @@ function Desk({ session }: { session: StaffSession }) {
         }
       />
 
-      <StaffHero
-        eyebrow="Recepción"
-        title={
-          <>
-            {activeView.label}
-            {loading && <Spinner className="ml-3 mb-1 align-middle" />}
-          </>
-        }
-        subtitle={VIEW_HINTS[view]}
-        actions={
-          nuevos > 0 ? (
-            <button
-              type="button"
-              onClick={() => setView("web")}
-              className="inline-flex min-h-9 items-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
-            >
-              {nuevos} nuevo{nuevos > 1 ? "s" : ""} de la web
-            </button>
-          ) : null
-        }
-      />
+      <main className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+        <h1 className="sr-only">{activeView.label}</h1>
 
-      {(error || flash) && (
-        <div className="mx-auto mt-4 w-[var(--container)]">
-          {error && (
-            <p className="border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
-              {error}
-            </p>
-          )}
-          {flash && (
-            <p className="border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200" role="status">
-              {flash}
-            </p>
-          )}
-        </div>
-      )}
+        {(error || flash) && (
+          <div className="shrink-0 px-0 pt-2">
+            {error && (
+              <p className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+                {error}
+              </p>
+            )}
+            {flash && (
+              <p className="border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-200" role="status">
+                {flash}
+              </p>
+            )}
+          </div>
+        )}
 
-      <main className="mx-auto w-[var(--container)] flex-1 py-6">
-        {view === "caja" &&
-          (catalog ? (
+        {catalog ? (
+          <div className={`min-h-0 flex-1 overflow-hidden ${view === "caja" ? "flex flex-col" : "hidden"}`} aria-hidden={view !== "caja"}>
             <Register
               catalog={catalog}
               onSubmit={createPedido}
               onDone={(codigo) => setFlash(`Pedido ${codigo} registrado`)}
             />
-          ) : (
-            <div className="flex min-h-64 items-center justify-center">
-              <Spinner className="h-6 w-6" />
-            </div>
-          ))}
+          </div>
+        ) : view === "caja" ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <Spinner className="h-6 w-6" />
+          </div>
+        ) : null}
 
         {view === "web" && (
-          <WebOrders
-            pedidos={webInbox}
-            now={now}
-            busyId={busyId}
-            onEstado={setEstado}
-            onProof={signProof}
-          />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
+            <WebOrders
+              pedidos={webInbox}
+              now={now}
+              busyId={busyId}
+              onEstado={setEstado}
+              onProof={signProof}
+            />
+          </div>
         )}
 
         {view === "cuentas" && (
-          <OpenTabs pedidos={cuentas} now={now} busyId={busyId} onCobrar={cobrar} />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
+            <OpenTabs pedidos={cuentas} now={now} busyId={busyId} onCobrar={cobrar} />
+          </div>
         )}
       </main>
     </div>

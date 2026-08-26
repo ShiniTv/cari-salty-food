@@ -11,8 +11,9 @@ import { PosApp } from "../../components/pos/PosApp";
   noHeader
   noFooter
   forceTheme="dark"
+  lockViewport
 >
-  <section class="flex flex-1 flex-col">
+  <section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
     <PosApp client:load />
   </section>
 </Layout>

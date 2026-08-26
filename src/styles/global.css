@@ -93,6 +93,14 @@ select {
   contain-intrinsic-size: 900px;
 }
 
+/* Horizontal filter rails keep their native scroll behavior without chrome. */
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 /* Menu flyer: floating image peek revealed on hover (desktop only) */
 .menu-row .menu-peek {
   position: absolute;
@@ -152,6 +160,84 @@ select {
 ::view-transition-new(root) {
   animation-duration: 280ms;
   animation-timing-function: var(--ease-out);
+}
+
+/*
+ * Staff two-column shells live here (not as Tailwind arbitrary classes).
+ * ClientRouter drops per-route Tailwind chunks when leaving /gm|/pos, so
+ * `md:grid-cols-[minmax(16rem,18rem)_…]` vanishes until a full reload.
+ */
+.staff-split {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-rows: minmax(12rem, 38svh) minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow: hidden;
+  padding-block: 0.5rem;
+}
+.staff-split > * {
+  min-width: 0;
+  min-height: 0;
+}
+@media (min-width: 768px) {
+  .staff-split {
+    grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .staff-split.staff-split-wide {
+    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+  }
+}
+.staff-pos-split {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .staff-pos-split {
+    grid-template-columns: minmax(0, 1fr) min(22rem, 34%);
+    grid-template-rows: none;
+    gap: 0.75rem;
+  }
+}
+@media (min-width: 1024px) {
+  .staff-pos-split {
+    grid-template-columns: minmax(0, 1fr) min(24rem, 32%);
+  }
+}
+.staff-kds {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
+  gap: 0.75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  padding-block: 0.5rem;
+}
+.staff-kds > section {
+  width: min(20rem, 85vw);
+  flex-shrink: 0;
+  scroll-snap-align: start;
+}
+@media (min-width: 768px) {
+  .staff-kds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+    scroll-snap-type: none;
+  }
+  .staff-kds > section {
+    width: auto;
+    flex-shrink: 1;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -230,20 +316,28 @@ select {
   will-change: transform;
 }
 
-/* Thin, brand-neutral scrollbars for drawers / lists */
-.cari-scroll-thin {
+/* Ghost scrollbar — almost invisible, no chrome, for staff lists */
+.cari-scroll-ghost {
   scrollbar-width: thin;
-  scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
-.cari-scroll-thin::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.cari-scroll-ghost::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
 }
-.cari-scroll-thin::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(128, 128, 128, 0.35);
-  background-clip: padding-box;
-  border: 2px solid transparent;
+.cari-scroll-ghost::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cari-scroll-ghost::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+.cari-scroll-ghost:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cari-scroll-ghost {
+    scroll-behavior: auto;
+  }
 }
 
 /* 3D tilt cards — el padre debe dar perspectiva */

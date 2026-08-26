@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { TIPO_LABELS } from "../../lib/pos";
 import { formatVes } from "../../lib/money";
-import { Badge, Card, EmptyState, Icon, Spinner, inputClass } from "../gm/ui";
+import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
+import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
 
 /** Estados a web order can be sitting in while it waits for the counter. */
@@ -39,26 +40,31 @@ export function WebOrders({
 }) {
   if (pedidos.length === 0) {
     return (
-      <EmptyState
-        icon="check"
-        title="Nada pendiente de la web"
-        description="Los pedidos que entran por la página aparecen acá al instante."
-      />
+      <div className="flex h-full min-h-0 items-center justify-center">
+        <EmptyState
+          icon="bag"
+          title="Nada pendiente de la web"
+          description="Los pedidos que entran por la página aparecen acá al instante."
+          className="w-full max-w-md"
+        />
+      </div>
     );
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {pedidos.map((pedido) => (
-        <WebCard
-          key={pedido.id}
-          pedido={pedido}
-          now={now}
-          busy={busyId === pedido.id}
-          onEstado={onEstado}
-          onProof={onProof}
-        />
-      ))}
+    <div className="cari-scroll-ghost h-full min-h-0 overflow-y-auto overscroll-contain pr-3">
+      <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {pedidos.map((pedido) => (
+          <WebCard
+            key={pedido.id}
+            pedido={pedido}
+            now={now}
+            busy={busyId === pedido.id}
+            onEstado={onEstado}
+            onProof={onProof}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -85,17 +91,17 @@ function WebCard({
   const primary = nextStepFor(pedido.estado);
 
   return (
-    <Card className={`flex flex-col p-4 ${pedido.estado === "nuevo" ? "border-[var(--color-orange)]/50" : ""}`}>
-      <header className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+    <Card className={`flex flex-col p-3.5 ${pedido.estado === "nuevo" ? "border-[var(--color-orange)]/50" : ""}`}>
+      <header className="flex items-start justify-between gap-3 border-b border-white/10 pb-2.5">
         <div className="min-w-0">
-          <p className="font-display text-xl uppercase leading-none tracking-tight">{pedido.codigo}</p>
+          <p className="font-display text-lg uppercase leading-none tracking-tight">{pedido.codigo}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/40">
             {pedido.tipo && <Badge tone="neutral">{TIPO_LABELS[pedido.tipo as never] ?? pedido.tipo}</Badge>}
             <Badge tone={ESTADO_TONES[pedido.estado] ?? "neutral"}>{ESTADO_LABELS[pedido.estado]}</Badge>
           </p>
         </div>
         <p className="shrink-0 flex items-center gap-1 text-[13px] tabular-nums text-white/35">
-          <Icon name="clock" className="h-3.5 w-3.5" />
+          <CariIcon name="clock" size={14} />
           {minutes}m
         </p>
       </header>
@@ -110,7 +116,7 @@ function WebCard({
         {pedido.direccion && <p className="text-white/45">{pedido.direccion}</p>}
       </div>
 
-      <ul className="mt-3 space-y-1 text-[14px]">
+      <ul className="mt-2.5 space-y-1 text-[13px]">
         {lines.map((line, i) => (
           <li key={`${pedido.id}-${i}`} className="flex justify-between gap-2">
             <span className="min-w-0 text-white/70">
@@ -128,11 +134,11 @@ function WebCard({
         </p>
       )}
 
-      <div className="mt-auto pt-4">
-        <div className="flex items-end justify-between border-t border-white/10 pt-3">
+      <div className="mt-auto pt-3">
+        <div className="flex items-end justify-between border-t border-white/10 pt-2.5">
           <span className="text-[13px] uppercase tracking-wider text-white/35">Total</span>
           <div className="text-right">
-            <p className="font-display text-2xl leading-none text-[var(--color-orange)] tabular-nums">
+            <p className="text-xl font-bold leading-none text-[var(--color-orange)] tabular-nums">
               {usd(Number(pedido.total_estimado))}
             </p>
             {pedido.total_bs != null && (
@@ -202,9 +208,9 @@ function WebCard({
                 type="button"
                 disabled={busy}
                 onClick={() => void onEstado(pedido, primary.estado)}
-                className="flex min-h-12 flex-1 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-semibold uppercase tracking-wide text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
               >
-                {busy ? <Spinner /> : <Icon name="check" className="h-4 w-4" />}
+                {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
                 {primary.label}
               </button>
             )}
@@ -214,7 +220,7 @@ function WebCard({
               aria-label={`Rechazar ${pedido.codigo}`}
               className="inline-flex min-h-12 items-center justify-center border border-white/12 px-3 text-white/45 transition hover:border-red-400/40 hover:text-red-300"
             >
-              <Icon name="x" className="h-4 w-4" />
+              <CariIcon name="x" size={16} />
             </button>
           </div>
         )}

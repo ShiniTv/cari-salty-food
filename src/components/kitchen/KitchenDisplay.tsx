@@ -15,11 +15,11 @@ import {
   CariIcon,
   CariMorphIcon,
   StaffHeader,
-  StaffHero,
   StaffIconButton,
   type StaffNavEntry,
 } from "../staff/StaffHeader";
-import { Badge, EmptyState, Icon, Spinner } from "../gm/ui";
+import { Badge, Spinner } from "../gm/ui";
+import type { CariIconName } from "../ui/CariIcon";
 
 /** Orders leave the "listos" column once they have been sitting there this long. */
 const DONE_WINDOW_MS = 45 * 60 * 1000;
@@ -54,6 +54,12 @@ const TIPO_LABELS: Record<string, string> = {
   delivery: "Delivery",
   pickup: "Pickup",
   local: "En local",
+};
+
+const TIPO_ICONS: Record<string, CariIconName> = {
+  delivery: "truck",
+  pickup: "bag",
+  local: "home",
 };
 
 function lines(pedido: KitchenPedido): Line[] {
@@ -236,7 +242,7 @@ function Board({ session }: { session: StaffSession }) {
     : [];
 
   return (
-    <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
         eyebrow="Cocina"
         nav={navEntries}
@@ -257,59 +263,77 @@ function Board({ session }: { session: StaffSession }) {
         }
       />
 
-      <StaffHero
-        eyebrow="Pantalla de preparación"
-        title={
-          <>
-            Cocina en vivo
-            {loading && <Spinner className="ml-3 mb-1 align-middle" />}
-          </>
-        }
-        subtitle="Los tickets entran solos. Tocá una tarjeta para moverla de columna."
-        actions={
-          <span className="text-[13px] text-white/45 tabular-nums">
-            {activeCount} en curso
-          </span>
-        }
-      />
+      <main className="mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+        <h1 className="sr-only">Cocina en vivo, {activeCount} en curso</h1>
 
-      {error && (
-        <p className="mx-auto mt-4 w-[var(--container)] border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p className="shrink-0 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+            {error}
+          </p>
+        )}
 
-      <main className="mx-auto w-[var(--container)] flex-1 py-6">
-        <div className="grid gap-5 lg:grid-cols-3">
-          {columns.map((col) => (
-            <section key={col.id} aria-label={col.title} className="flex flex-col gap-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <h2 className="font-display text-lg uppercase tracking-tight">{col.title}</h2>
-                <Badge tone={col.tone}>{col.rows.length}</Badge>
-              </div>
+        {loading && pedidos.length === 0 ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <Spinner className="h-6 w-6" />
+          </div>
+        ) : (
+          <div className="staff-kds cari-scroll-ghost">
+            {columns.map((col) => (
+              <section
+                key={col.id}
+                aria-label={col.title}
+                className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
+              >
+                <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+                  <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">{col.title}</h2>
+                  <Badge tone={col.tone}>{col.rows.length}</Badge>
+                </div>
 
-              {col.rows.length === 0 ? (
-                <EmptyState
-                  icon="check"
-                  title={col.id === "cola" ? "Nada pendiente" : col.id === "preparando" ? "Nada en el fuego" : "Sin entregas recientes"}
-                />
-              ) : (
-                col.rows.map((pedido) => (
-                  <Ticket
-                    key={pedido.id}
-                    pedido={pedido}
-                    now={now}
-                    action={col.action}
-                    next={col.next}
-                    busy={busyId === pedido.id}
-                    onAdvance={advance}
-                  />
-                ))
-              )}
-            </section>
-          ))}
-        </div>
+                <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3">
+                  {col.rows.length === 0 ? (
+                    <div className="flex h-full min-h-0 items-center justify-center">
+                      <KitchenEmpty
+                        title={
+                          col.id === "cola"
+                            ? "Nada pendiente"
+                            : col.id === "preparando"
+                              ? "Nada en el fuego"
+                              : "Sin entregas recientes"
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {col.rows.map((pedido) => (
+                        <Ticket
+                          key={pedido.id}
+                          pedido={pedido}
+                          now={now}
+                          action={col.action}
+                          next={col.next}
+                          busy={busyId === pedido.id}
+                          onAdvance={advance}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </main>
+    </div>
+  );
+}
+
+function KitchenEmpty({ title }: { title: string }) {
+  return (
+    <div className="w-full border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+      <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+        <CariIcon name="bag" size={18} />
+      </span>
+      <p className="mt-3 text-[13px] text-white/40">{title}</p>
     </div>
   );
 }
@@ -334,38 +358,44 @@ function Ticket({
   const items = lines(pedido);
 
   return (
-    <article className={`border ${urgency.border} bg-[var(--color-panel)] p-4`}>
-      <header className="flex items-start justify-between gap-3">
+    <article className={`border ${urgency.border} bg-[var(--color-panel)] p-2.5`}>
+      <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-display text-2xl uppercase leading-none tracking-tight">{pedido.codigo}</p>
-          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/40">
-            {pedido.tipo && <Badge tone="neutral">{TIPO_LABELS[pedido.tipo] ?? pedido.tipo}</Badge>}
-            {pedido.mesa && <Badge tone="neutral">Mesa {pedido.mesa}</Badge>}
+          <p className="font-display text-[1.15rem] uppercase leading-none tracking-tight">{pedido.codigo}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-white/45">
+            {pedido.tipo && (
+              <Badge tone="neutral">
+                <CariIcon name={TIPO_ICONS[pedido.tipo] ?? "bag"} size={11} />
+                {TIPO_LABELS[pedido.tipo] ?? pedido.tipo}
+              </Badge>
+            )}
+            {pedido.mesa && <Badge tone="orange">Mesa {pedido.mesa}</Badge>}
             {pedido.canal === "pos" && <Badge tone="neutral">Mostrador</Badge>}
             {pedido.nombre_cliente && <span className="truncate">{pedido.nombre_cliente}</span>}
           </p>
         </div>
-        <p className={`shrink-0 text-right text-[13px] font-semibold tabular-nums ${urgency.text}`}>
-          {minutes} min
+        <p className={`inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold tabular-nums ${urgency.text}`}>
+          <CariIcon name="clock" size={13} />
+          {minutes}m
         </p>
       </header>
 
-      <ul className="mt-4 space-y-2">
+      <ul className="mt-2 space-y-0.5">
         {items.map((line, i) => (
-          <li key={`${pedido.id}-${i}`} className="flex gap-3 text-[17px] leading-tight">
-            <span className="min-w-8 font-semibold text-[var(--color-orange)] tabular-nums">
+          <li key={`${pedido.id}-${i}`} className="flex gap-2 text-[14px] leading-snug">
+            <span className="min-w-6 font-semibold text-[var(--color-orange)] tabular-nums">
               {line.qty ?? 1}×
             </span>
             <span className="min-w-0">
               <span className="text-white">{line.title ?? "Ítem"}</span>
-              {line.notes && <span className="mt-0.5 block text-[14px] text-amber-300/90">{line.notes}</span>}
+              {line.notes && <span className="mt-0.5 block text-[12px] text-amber-300/90">{line.notes}</span>}
             </span>
           </li>
         ))}
       </ul>
 
       {pedido.notas && (
-        <p className="mt-3 border-l-2 border-amber-400/60 bg-amber-400/[0.07] px-3 py-2 text-[14px] leading-relaxed text-amber-100/90">
+        <p className="mt-2 bg-amber-400/[0.07] px-2.5 py-1.5 text-[13px] leading-snug text-amber-100/90">
           {pedido.notas}
         </p>
       )}
@@ -374,12 +404,11 @@ function Ticket({
         <button
           type="button"
           disabled={busy}
-          // Every ticket shows the same verb, so the code is what tells them apart.
           aria-label={`${action} ${pedido.codigo}`}
           onClick={() => void onAdvance(pedido, next)}
-          className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[16px] font-semibold uppercase tracking-wide text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+          className="mt-2.5 flex min-h-10 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[13px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
         >
-          {busy ? <Spinner /> : <Icon name="check" className="h-5 w-5" />}
+          {busy ? <Spinner /> : <CariIcon name="check" size={15} />}
           {action}
         </button>
       )}

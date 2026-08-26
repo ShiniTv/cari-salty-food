@@ -19,6 +19,8 @@ interface Props {
   noHeader?: boolean;
   noFooter?: boolean;
   forceTheme?: "light" | "dark";
+  /** Lock the page to the viewport so inner staff panels scroll instead of the document. */
+  lockViewport?: boolean;
   /** Preload Pacifico only on pages that show script type above the fold (Home). */
   preloadPacifico?: boolean;
 }
@@ -32,6 +34,7 @@ const {
   noHeader = false,
   noFooter = false,
   forceTheme,
+  lockViewport = false,
   preloadPacifico = false,
 } = Astro.props;
 
@@ -129,7 +132,7 @@ const closes = hoursParsed
       hasMenu: `${siteOrigin}/menu`,
     })} />
   </head>
-  <body class="flex min-h-svh flex-col pb-[env(safe-area-inset-bottom)]">
+  <body class:list={["flex flex-col pb-[env(safe-area-inset-bottom)]", lockViewport ? "h-svh overflow-hidden" : "min-h-svh"]}>
     <a
       href="#main"
       class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-[var(--color-orange)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"
@@ -137,7 +140,7 @@ const closes = hoursParsed
       Ir al contenido
     </a>
     {!noHeader && <Header />}
-    <main id="main" class="flex flex-1 flex-col overflow-x-clip">
+    <main id="main" class:list={["flex min-h-0 flex-1 flex-col", lockViewport ? "overflow-hidden" : "overflow-x-clip"]}>
       <slot />
     </main>
     {!noFooter && <Footer />}

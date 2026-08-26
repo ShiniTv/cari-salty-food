@@ -4,7 +4,7 @@ import { CariIcon, type CariIconName } from "../ui/CariIcon";
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
 
 export const inputClass =
-  "w-full border border-white/10 bg-[var(--color-bg)]/40 px-4 py-3.5 text-[15px] text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none";
+  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-4 py-3.5 text-[15px] text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none";
 export const labelClass = "text-[12px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]";
 
 export function ScriptLogo({ size = "text-3xl" }: { size?: string }) {
@@ -91,6 +91,7 @@ export type IconName = Extract<
   | "star"
   | "camera"
   | "check"
+  | "bag"
   | "image"
   | "upload"
   | "search"
@@ -244,21 +245,23 @@ export function Spinner({ className = "" }: { className?: string }) {
   );
 }
 
-/* ---- Empty state (Apple-style: icon + copy + optional CTA) ---- */
+/* ---- Empty state (icon + copy + optional CTA) ---- */
 export function EmptyState({
   icon = "info",
   title,
   description,
   action,
+  className = "",
 }: {
   icon?: IconName;
   title: string;
   description?: string;
   action?: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[var(--radius-lg)] border border-dashed border-white/15 bg-[var(--color-tile)]/40 px-6 py-12 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] bg-white/[0.06] text-[var(--color-orange)]">
+    <div className={`flex flex-col items-center justify-center border border-dashed border-white/15 bg-[var(--color-tile)]/40 px-6 py-10 text-center ${className}`}>
+      <span className="flex h-12 w-12 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
         <Icon name={icon} className="h-5 w-5" />
       </span>
       <p className="mt-4 font-semibold text-white">{title}</p>
@@ -281,13 +284,13 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-[var(--radius-chip)] bg-[var(--color-bg)]/40 p-1">
+    <div role="group" aria-label={label} className="inline-flex border border-white/10 bg-[var(--color-bg)]/40">
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           onClick={() => onChange(o.id)}
-          className={`min-h-8 rounded-[var(--radius-chip)] px-4 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+          className={`min-h-8 px-3.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
             value === o.id ? "bg-[var(--color-orange)] text-black" : "text-white/55 hover:text-white"
           }`}
         >
