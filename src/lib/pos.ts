@@ -5,16 +5,44 @@ import { isValidPedidoCodigo } from "./portalPrivacy";
 export const POS_TIPOS = ["local", "pickup", "delivery"] as const;
 export type PosTipo = (typeof POS_TIPOS)[number];
 
-export const METODOS_PAGO = ["efectivo", "pago_movil", "transferencia", "tarjeta", "otro"] as const;
+export const METODOS_PAGO = [
+  "efectivo",
+  "efectivo_usd",
+  "efectivo_ves",
+  "pago_movil",
+  "transferencia",
+  "tarjeta",
+  "otro",
+] as const;
 export type MetodoPago = (typeof METODOS_PAGO)[number];
+
+/** Methods the cashier taps; generic `efectivo` stays in the schema for older rows. */
+export const METODOS_PAGO_PICKER = [
+  "pago_movil",
+  "transferencia",
+  "tarjeta",
+  "otro",
+] as const;
 
 export const METODO_PAGO_LABELS: Record<MetodoPago, string> = {
   efectivo: "Efectivo",
+  efectivo_usd: "Efectivo en dólares",
+  efectivo_ves: "Efectivo en bolívares",
   pago_movil: "Pago Móvil",
   transferencia: "Transferencia",
   tarjeta: "Tarjeta",
   otro: "Otro",
 };
+
+export function isMetodoEfectivo(metodo: string | null | undefined): boolean {
+  return metodo === "efectivo" || metodo === "efectivo_usd" || metodo === "efectivo_ves";
+}
+
+export function labelMetodoPago(metodo: string | null | undefined): string {
+  if (!metodo) return "";
+  if (metodo in METODO_PAGO_LABELS) return METODO_PAGO_LABELS[metodo as MetodoPago];
+  return metodo;
+}
 
 export const TIPO_LABELS: Record<PosTipo, string> = {
   local: "En local",

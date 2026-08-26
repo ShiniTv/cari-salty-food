@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { METODOS_PAGO, METODO_PAGO_LABELS, TIPO_LABELS, type MetodoPago } from "../../lib/pos";
+import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
+import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { ESTADO_LABELS } from "../../lib/orders";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
@@ -116,24 +117,19 @@ function TabCard({
         </div>
 
         {picking ? (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {METODOS_PAGO.map((m) => (
-              <button
-                key={m}
-                type="button"
-                disabled={busy}
-                aria-label={`Cobrar ${pedido.codigo} con ${METODO_PAGO_LABELS[m]}`}
-                onClick={() => void onCobrar(pedido, m)}
-                className="min-h-12 border border-white/12 bg-white/[0.03] text-[13px] font-medium text-white/70 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
-              >
-                {METODO_PAGO_LABELS[m]}
-              </button>
-            ))}
+          <div className="mt-3 space-y-2">
+            <MetodoPagoPicker
+              value={null}
+              size="settle"
+              disabled={busy}
+              ariaPrefix={`Cobrar ${pedido.codigo} con`}
+              onChange={(metodo) => void onCobrar(pedido, metodo)}
+            />
             <button
               type="button"
               aria-label={`Cancelar el cobro de ${pedido.codigo}`}
               onClick={() => setPicking(false)}
-              className="col-span-2 min-h-10 text-[13px] text-white/40 transition hover:text-white"
+              className="min-h-10 w-full text-[13px] text-white/40 transition hover:text-white"
             >
               Cancelar
             </button>

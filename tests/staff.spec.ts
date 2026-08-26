@@ -105,7 +105,7 @@ test.describe("Staff circuit", () => {
       await page.getByRole("button", { name: /^Cuentas abiertas/ }).click();
 
       await page.getByRole("button", { name: `Cobrar ${codigo}`, exact: true }).click();
-      await page.getByRole("button", { name: `Cobrar ${codigo} con Efectivo` }).click();
+      await page.getByRole("button", { name: `Cobrar ${codigo} con Efectivo en dólares` }).click();
 
       // Once paid it stops being an open tab, so it leaves the list.
       await expect(page.getByRole("button", { name: `Cobrar ${codigo}`, exact: true })).toHaveCount(0, {
@@ -125,7 +125,7 @@ async function staffLogin(page: Page, route: "/pos" | "/cocina") {
   });
   await page.getByPlaceholder("tu@email.com").fill(EMAIL!);
   await page.getByPlaceholder("••••••••").fill(PASSWORD!);
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
 /**

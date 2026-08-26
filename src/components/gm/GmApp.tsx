@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient, getStaffRole, getSupabaseEnv } from "../../lib/supabase/client";
 import { ROLE_LABELS, ROUTE_LABELS, homeRouteForRole, type StaffRole } from "../../lib/roles";
+import { staffAuthMessage } from "../../lib/staffSignIn";
 import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
 import { validateMediaFile } from "../../lib/mediaUpload";
 import {
@@ -10,8 +11,6 @@ import {
   EmptyState,
   Icon,
   IconButton,
-  inputClass,
-  labelClass,
   PhotoPicker,
   PillButton,
   ScriptLogo,
@@ -25,6 +24,7 @@ import {
   StaffIconButton,
   type StaffNavEntry,
 } from "../staff/StaffHeader";
+import { StaffSignIn } from "../staff/StaffSignIn";
 import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
@@ -283,9 +283,9 @@ export function GmApp() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authMsg, setAuthMsg] = useState("");
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("menu");
   const [pedidosPendientes, setPedidosPendientes] = useState(0);
   const [items, setItems] = useState<MenuItem[]>(MENU_ITEMS);
@@ -582,22 +582,36 @@ export function GmApp() {
     return media.filter((m) => (m.alt || m.path).toLowerCase().includes(q));
   }, [media, mediaSearch]);
 
-  async function login(e: React.FormEvent) {
-    e.preventDefault();
-    if (!supabase) return;
-    setAuthMsg("");
+  async function login(email: string, password: string): Promise<boolean> {
+    if (!supabase) return false;
+    setAuthBusy(true);
+    setAuthMsg(null);
+    setAuthInfo(null);
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    if (authError) setAuthMsg(authError.message);
+    setAuthBusy(false);
+    if (authError) {
+      setAuthMsg(staffAuthMessage(authError));
+      return false;
+    }
+    return true;
   }
 
-  async function magicLink(e: React.FormEvent) {
-    e.preventDefault();
+  async function magicLink(email: string) {
     if (!supabase) return;
+    if (!email) {
+      setAuthMsg("Escribí el correo primero.");
+      setAuthInfo(null);
+      return;
+    }
+    setAuthBusy(true);
+    setAuthMsg(null);
     const { error: authError } = await supabase.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: `${window.location.origin}/gm` },
     });
-    setAuthMsg(authError ? authError.message : "Revisá tu correo para el magic link.");
+    setAuthBusy(false);
+    if (authError) setAuthMsg(staffAuthMessage(authError));
+    else setAuthInfo("Si la cuenta existe, vas a recibir un correo para entrar.");
   }
 
   async function logout() {
@@ -1360,77 +1374,27 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
   if (loading) return <PanelSkeleton />;
 
-  /* ---------------- LOGIN (Apple-style, centered, no chrome) ---------------- */
+  /* ---------------- LOGIN ---------------- */
   if (!user) {
     return (
-      <div className="relative flex min-h-svh flex-1 flex-col items-center justify-center overflow-hidden px-5 py-12">
-        <div
-          className="pointer-events-none absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full opacity-25 blur-3xl"
-          style={{ background: "radial-gradient(circle, var(--color-orange), transparent 70%)" }}
-        />
-        <div className="relative w-full max-w-[24rem] text-center">
-          <ScriptLogo size="text-4xl" />
-          <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.24em] text-[var(--color-muted)]">Acceso GM</p>
-          <h1 className="font-display mt-4 text-[clamp(2rem,6vw,2.75rem)] uppercase leading-[0.95] text-white">
-            Entrar al panel
-          </h1>
-          <p className="mt-2 text-[15px] text-white/45">Privado · Solo rol GM</p>
-
-          <Card className="mt-8 p-6 text-left sm:p-7">
-            <form className="space-y-5" onSubmit={login}>
-              <label className="block">
-                <span className={labelClass}>Email</span>
-                <input
-                  type="email"
-                  required
-                  autoComplete="username"
-                  placeholder="tu@email.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={`${inputClass} mt-2`}
-                />
-              </label>
-              <label className="block">
-                <span className={labelClass}>Password</span>
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={`${inputClass} mt-2`}
-                />
-              </label>
-
-              <button
-                type="submit"
-                className="flex min-h-12 w-full items-center justify-center bg-[var(--color-orange)] px-5 text-[15px] font-semibold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-              >
-                Continuar
-              </button>
-
-              <div className="pt-1 text-center">
-                <button
-                  type="button"
-                  onClick={magicLink}
-                  className="inline-flex items-center gap-1 text-[14px] font-medium text-[var(--color-link)] transition hover:underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                >
-                  Enviar magic link
-                  <span aria-hidden="true">›</span>
-                </button>
-              </div>
-            </form>
-
-            {authMsg && (
-              <p className="mt-5 border border-[var(--color-orange)]/30 bg-[var(--color-orange)]/10 px-4 py-2.5 text-center text-sm text-[var(--color-orange-soft)]" role="status">
-                {authMsg}
-              </p>
-            )}
-          </Card>
-
-          <p className="mt-6 text-[11px] uppercase tracking-[0.16em] text-white/25">Solo cuentas con rol GM</p>
-        </div>
-      </div>
+      <StaffSignIn
+        heading="Entrar al panel"
+        hint="Cuenta de personal. Una vez adentro, el sistema te lleva a tu pantalla."
+        submitting={authBusy}
+        error={authMsg}
+        info={authInfo}
+        onSubmit={login}
+        extra={(mail) => (
+          <button
+            type="button"
+            disabled={authBusy}
+            onClick={() => void magicLink(mail)}
+            className="text-[14px] font-medium text-white/45 transition hover:text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+          >
+            Enviar enlace al correo
+          </button>
+        )}
+      />
     );
   }
 

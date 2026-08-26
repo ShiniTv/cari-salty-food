@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { initialEstadoForPos, isCuentaAbierta, posPedidoRequestSchema, deletePedidoRequestSchema } from "./pos";
+import {
+  initialEstadoForPos,
+  isCuentaAbierta,
+  isMetodoEfectivo,
+  posPedidoRequestSchema,
+  deletePedidoRequestSchema,
+} from "./pos";
 
 const line = { id: "burger-clasica", qty: 2 };
 
@@ -92,6 +98,18 @@ describe("posPedidoRequestSchema", () => {
     ).toBe(false);
   });
 
+  it("accepts cash in dollars or bolívares", () => {
+    for (const metodo_pago of ["efectivo_usd", "efectivo_ves", "efectivo"] as const) {
+      const parsed = posPedidoRequestSchema.safeParse({
+        items_json: [line],
+        tipo: "local",
+        cobrado: true,
+        metodo_pago,
+      });
+      expect(parsed.success).toBe(true);
+    }
+  });
+
   it("never lets the caller send its own prices through", () => {
     const parsed = posPedidoRequestSchema.safeParse({
       items_json: [{ id: "burger-clasica", qty: 1, price: 0.01 }],
@@ -100,6 +118,15 @@ describe("posPedidoRequestSchema", () => {
     expect(parsed.success).toBe(true);
     // The price survives parsing but recalculatePedido ignores it and reads the catalog.
     if (parsed.success) expect(parsed.data.items_json[0].price).toBe(0.01);
+  });
+});
+
+describe("isMetodoEfectivo", () => {
+  it("groups legacy cash with the two currencies", () => {
+    expect(isMetodoEfectivo("efectivo")).toBe(true);
+    expect(isMetodoEfectivo("efectivo_usd")).toBe(true);
+    expect(isMetodoEfectivo("efectivo_ves")).toBe(true);
+    expect(isMetodoEfectivo("pago_movil")).toBe(false);
   });
 });
 

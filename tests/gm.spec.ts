@@ -112,5 +112,5 @@ async function login(page: Page, email: string, password: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Entrar al panel" })).toBeVisible({ timeout: 20000 });
   await page.getByPlaceholder("tu@email.com").fill(email);
   await page.getByPlaceholder("••••••••").fill(password);
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }

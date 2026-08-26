@@ -110,6 +110,7 @@ function ScriptMark({ className = "" }: { className?: string }) {
 
 export function StaffHeader({
   eyebrow,
+  gateLabel,
   nav = [],
   activeId,
   onSelect,
@@ -117,7 +118,9 @@ export function StaffHeader({
   user,
 }: {
   /** Small caption next to the logo: "Caja", "Cocina", "GM". */
-  eyebrow: string;
+  eyebrow?: string;
+  /** Centered public-nav caption for the signed-out gate (no display type). */
+  gateLabel?: string;
   nav?: StaffNavEntry[];
   activeId?: string;
   onSelect?: (id: string) => void;
@@ -211,12 +214,15 @@ export function StaffHeader({
           <div className="flex min-w-0 items-center gap-2.5 md:flex-1">
             <a href="/" className="inline-flex items-center gap-2.5" aria-label="Cari Salty Food">
               <ScriptMark />
-              <span className="font-display text-[11px] uppercase tracking-[0.2em] text-white/45">
-                {eyebrow}
-              </span>
+              {eyebrow ? (
+                <span className="font-display text-[11px] uppercase tracking-[0.2em] text-white/45">
+                  {eyebrow}
+                </span>
+              ) : null}
             </a>
           </div>
 
+          {nav.length > 0 ? (
           <nav
             className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 md:flex"
             aria-label="Secciones"
@@ -266,6 +272,11 @@ export function StaffHeader({
               );
             })}
           </nav>
+          ) : gateLabel ? (
+            <p className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[12px] font-semibold tracking-[0.01em] text-[var(--color-muted)]">
+              {gateLabel}
+            </p>
+          ) : null}
 
           <div className="flex items-center gap-0.5 md:flex-1 md:justify-end">
             {user && (

@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORIES } from "../../data/menu";
-import {
-  METODOS_PAGO,
-  METODO_PAGO_LABELS,
-  POS_TIPOS,
-  TIPO_LABELS,
-  type MetodoPago,
-  type PosTipo,
-} from "../../lib/pos";
+import { POS_TIPOS, TIPO_LABELS, type MetodoPago, type PosTipo } from "../../lib/pos";
+import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, inputClass, Spinner, Toggle } from "../gm/ui";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
@@ -43,7 +37,7 @@ export function Register({
   const [zonaId, setZonaId] = useState(catalog.zonas[0]?.id ?? "");
   const [notas, setNotas] = useState("");
   const [cobrado, setCobrado] = useState(false);
-  const [metodoPago, setMetodoPago] = useState<MetodoPago>("efectivo");
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>("efectivo_usd");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
@@ -514,22 +508,8 @@ export function Register({
               <Toggle checked={cobrado} onChange={() => setCobrado((c) => !c)} label="Cobrar ahora" />
             </label>
             {cobrado && (
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                {METODOS_PAGO.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMetodoPago(m)}
-                    aria-pressed={metodoPago === m}
-                    className={`min-h-9 text-[12px] font-medium transition ${
-                      metodoPago === m
-                        ? "bg-white/15 text-white"
-                        : "border border-white/12 bg-white/[0.03] text-white/55 hover:text-white"
-                    }`}
-                  >
-                    {METODO_PAGO_LABELS[m]}
-                  </button>
-                ))}
+              <div className="mt-2">
+                <MetodoPagoPicker value={metodoPago} onChange={setMetodoPago} />
               </div>
             )}
           </div>
