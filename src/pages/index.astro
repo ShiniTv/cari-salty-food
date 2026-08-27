@@ -7,11 +7,9 @@ import SocialProof from "../components/sections/SocialProof.astro";
 import Reviews from "../components/sections/Reviews.astro";
 import PromoBanner from "../components/sections/PromoBanner.astro";
 import CTA from "../components/sections/CTA.astro";
-import ShopClosedBanner from "../components/ui/ShopClosedBanner.astro";
 import { getImage } from "astro:assets";
 import { SITE } from "../data/site";
 import { LOCAL_MEDIA, resolveMediaKey } from "../lib/img";
-import { getOpenStatus } from "../lib/hours";
 import {
   getActivePromotions,
   getCatalog,
@@ -31,10 +29,6 @@ const featured = getFeaturedFromItems(items, 3);
 const tagline = content["home.tagline"] || SITE.tagline;
 const slogan = content["home.slogan"] || SITE.slogan;
 const heroImage = content["media.hero_bg"] || "/media/hero-bg.avif";
-const openStatus = getOpenStatus(
-  content["ops.horario"] || SITE.openingHours,
-  content["ops.cerrado"] === "1",
-);
 
 const heroKey = resolveMediaKey(heroImage);
 const heroLocal = heroKey ? LOCAL_MEDIA[heroKey] : undefined;
@@ -62,8 +56,6 @@ const galleryImages = [
 <Layout title={`${SITE.name} — Burgers #1 en ${SITE.city}`} image={heroImage} forceTheme="dark" preloadPacifico lcpImage={lcpImage}>
   {/* Hero Section */}
   <Hero tagline={tagline} image={heroImage} />
-
-  <ShopClosedBanner status={openStatus} />
 
   {/* Categorías en Bento Grid */}
   <Categories />

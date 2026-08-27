@@ -1,17 +1,10 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import { MenuCatalog, MobileMenuNav } from "../components/sections/MenuCatalog";
-import Label from "../components/ui/Label.astro";
-import ShopClosedBanner from "../components/ui/ShopClosedBanner.astro";
+import { MenuCatalog } from "../components/sections/MenuCatalog";
 import { SITE } from "../data/site";
-import { getCatalog, getSiteContent } from "../lib/catalog";
-import { getOpenStatus } from "../lib/hours";
+import { getCatalog } from "../lib/catalog";
 
-const [{ categories, items }, content] = await Promise.all([getCatalog(), getSiteContent()]);
-const openStatus = getOpenStatus(
-  content["ops.horario"] || SITE.openingHours,
-  content["ops.cerrado"] === "1",
-);
+const { categories, items } = await getCatalog();
 const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
 const menuLd = {
   "@context": "https://schema.org",
@@ -40,19 +33,24 @@ const menuLd = {
 
 <Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`} forceTheme="dark">
   <script is:inline type="application/ld+json" set:html={JSON.stringify(menuLd)} />
-  <section class="relative flex-1 pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
-    <div class="mx-auto mb-6 w-[var(--container-wide)]">
-      <ShopClosedBanner status={openStatus} />
-    </div>
+  <section class="relative flex-1 overflow-hidden pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
+    {/* Soft radial like the print flyer — atmosphere only */}
+    <div
+      class="pointer-events-none absolute inset-0 -z-10"
+      aria-hidden="true"
+      style="background: radial-gradient(ellipse 70% 55% at 50% 18%, color-mix(in srgb, var(--color-orange) 14%, transparent), transparent 62%), radial-gradient(ellipse 90% 70% at 70% 80%, color-mix(in srgb, var(--color-white) 4%, transparent), transparent 55%);"
+    ></div>
+
     <header class="mx-auto w-[var(--container)] text-center" data-animate="fade-up">
-      <Label tone="white">Menú</Label>
-      <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] text-white md:text-[clamp(2.75rem,5vw,4.25rem)]">
-        Pedí lo <span class="text-[var(--color-orange)]">+ crunchy</span>
+      <h1 class="font-display text-[clamp(3.25rem,9vw,6rem)] uppercase leading-[0.9] tracking-tight text-white">
+        Menú
       </h1>
-      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
+      <p class="font-display mt-2 text-[clamp(1.35rem,3.5vw,2rem)] uppercase leading-none tracking-tight">
+        <span class="text-white">Cari</span><span class="text-[var(--color-orange)]">Burgers</span>
+      </p>
+      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-white/55">
         Precios en USD. Armá tu pedido acá y seguilo por código.
       </p>
-      <MobileMenuNav categories={categories} />
     </header>
 
     <div class="mx-auto mt-10 w-[var(--container-wide)] sm:mt-12">

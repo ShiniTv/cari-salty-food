@@ -147,7 +147,7 @@ The home hero ([`Hero.astro`](src/components/sections/Hero.astro)) is the visual
 
 - Closing CTA with Sunburst + floating sparkle badge
 - Social gallery with rotated polaroids + pulsing circular Instagram button
-- Menu category blocks that switch to full orange or white “flyer skins”
+- Menu category blocks may use orange or paper panel accents on `/menu` only, matching the print flyer while keeping web ordering affordances (thumbs + add)
 - Header search icon that navigates away instead of opening search
 - Toast/sheet/dock with mismatched radius, blur, or easing families
 - `.cari-grain` must not override Tailwind `absolute` on full-bleed backgrounds (see `global.css`)

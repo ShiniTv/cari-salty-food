@@ -296,7 +296,13 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
               )}
             </dl>
 
-            {estado === "esperando_pago" || estado === "pago_en_revision" ? (
+            {estado === "pago_en_revision" && pedido.comprobante_url ? (
+              <p className="mt-5 border-t border-white/[0.08] pt-5 text-[13px] leading-relaxed text-white/55">
+                Ya recibimos tu comprobante. El local lo está revisando — no hace falta volver a subir.
+              </p>
+            ) : null}
+
+            {estado === "esperando_pago" ? (
               <form className="mt-5 space-y-3 border-t border-white/[0.08] pt-5" onSubmit={onUpload}>
                 <label className="block">
                   <span className="text-[12px] text-white/40">Referencia (opcional)</span>
@@ -322,11 +328,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                   disabled={uploading}
                   className="flex min-h-11 w-full items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
                 >
-                  {uploading
-                    ? "Subiendo…"
-                    : pedido.comprobante_url
-                      ? "Reemplazar comprobante"
-                      : "Subir comprobante"}
+                  {uploading ? "Subiendo…" : "Subir comprobante"}
                 </button>
                 {uploadMsg && (
                   <p

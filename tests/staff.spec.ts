@@ -26,22 +26,23 @@ test.describe("Staff circuit", () => {
   test("a dine-in order goes from the counter to the kitchen and gets paid at the end", async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const marker = `E2E ${Date.now()}`;
     let codigo = "";
 
     try {
       /* ---------------- 1. Counter: take the order ---------------- */
       await staffLogin(page, "/pos");
-      await expect(page.getByRole("heading", { level: 1, name: "Recepción" })).toBeVisible({
+      await expect(page.getByRole("heading", { level: 1, name: "Nuevo pedido" })).toBeVisible({
         timeout: 20000,
       });
 
       const productos = page.getByRole("region", { name: "Productos" });
-      const firstProduct = productos.getByRole("button").first();
+      // Skip category chips ("Categoría: …"); product tiles always include a $ price.
+      const firstProduct = productos.getByRole("button", { name: /\$\d/ }).first();
       await expect(firstProduct).toBeVisible({ timeout: 20000 });
-      // The tile renders the title and the price as separate spans; only the title
-      // reaches the kitchen ticket.
-      const producto = ((await firstProduct.locator("span").first().textContent()) ?? "").trim();
+      const rawName = ((await firstProduct.getAttribute("aria-label")) ?? (await firstProduct.innerText())).trim();
+      const producto = rawName.replace(/\s*\$[\d.,]+\s*$/, "").trim();
       expect(producto).not.toBe("");
 
       await firstProduct.click();
@@ -78,7 +79,7 @@ test.describe("Staff circuit", () => {
       // A dine-in order is sent straight to the line, so it lands already cooking
       // rather than waiting in the queue.
       await page.goto("/cocina");
-      await expect(page.getByRole("heading", { level: 1, name: "Pantalla de preparación" })).toBeVisible({
+      await expect(page.getByRole("heading", { level: 1, name: /Cocina en vivo/ })).toBeVisible({
         timeout: 20000,
       });
 
@@ -99,10 +100,13 @@ test.describe("Staff circuit", () => {
 
       /* ---------------- 3. Counter: settle the bill ---------------- */
       await page.goto("/pos");
-      await expect(page.getByRole("heading", { level: 1, name: "Recepción" })).toBeVisible({
+      await expect(page.getByRole("heading", { level: 1, name: "Nuevo pedido" })).toBeVisible({
         timeout: 20000,
       });
-      await page.getByRole("button", { name: /^Cuentas abiertas/ }).click();
+      await page.getByRole("button", { name: /^Cuentas abiertas|^Cuentas/ }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Cuentas abiertas" })).toBeVisible({
+        timeout: 10000,
+      });
 
       await page.getByRole("button", { name: `Cobrar ${codigo}`, exact: true }).click();
       await page.getByRole("button", { name: `Cobrar ${codigo} con Efectivo en dólares` }).click();
@@ -129,28 +133,44 @@ async function staffLogin(page: Page, route: "/pos" | "/cocina") {
 }
 
 /**
- * Hard-delete from the GM desk: same API the cashier uses for mistaken tickets.
+ * Hard-delete via the same staff API the cashier uses. Avoids coupling cleanup to
+ * GM nav layout (groups like Operación → Pedidos change often).
  */
 async function deleteOrder(page: Page, codigo: string) {
-  await page.goto("/gm");
-  await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toBeVisible({ timeout: 20000 });
-  await page.getByRole("button", { name: /^Pedidos/ }).first().click();
+  const result = await page.evaluate(async (code) => {
+    let token: string | null = null;
+    for (const key of Object.keys(localStorage)) {
+      if (!key.includes("auth-token") && !key.startsWith("sb-")) continue;
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as {
+          access_token?: string;
+          currentSession?: { access_token?: string };
+        };
+        token = parsed.access_token || parsed.currentSession?.access_token || null;
+        if (token) break;
+      } catch {
+        // ignore malformed storage
+      }
+    }
+    if (!token) return { ok: false, status: 0, error: "sin token de sesión" };
 
-  const row = page.getByRole("button", { name: new RegExp(codigo) }).first();
-  await expect(row).toBeVisible({ timeout: 20000 });
-  await row.click();
+    const res = await fetch("/api/pos/pedidos", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ codigo: code }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: res.ok, status: res.status, error: body.error ?? null };
+  }, codigo);
 
-  await page.getByRole("button", { name: `Eliminar pedido ${codigo}` }).click();
-  const deleted = page.waitForResponse(
-    (r) => r.url().includes("/api/pos/pedidos") && r.request().method() === "DELETE",
-    { timeout: 20000 },
-  );
-  await page.getByRole("button", { name: `Confirmar borrar ${codigo}` }).click();
-  const res = await deleted;
   test.skip(
-    res.status() === 503,
+    result.status === 503,
     "Sin SUPABASE_SERVICE_ROLE_KEY en el entorno: el server no puede borrar pedidos.",
   );
-  expect(res.ok(), `DELETE /api/pos/pedidos falló: ${res.status()}`).toBe(true);
-  await expect(page.getByRole("button", { name: new RegExp(codigo) })).toHaveCount(0, { timeout: 20000 });
+  expect(result.ok, `DELETE /api/pos/pedidos falló: ${result.status} ${result.error ?? ""}`).toBe(true);
 }

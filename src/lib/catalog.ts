@@ -139,21 +139,19 @@ export async function getCatalog(): Promise<{ categories: MenuCategory[]; items:
       client.from("items").select("*, media_assets(public_url)").order("orden"),
     ]);
 
-    if (!cats?.length || !items?.length) {
-      return { categories: CATEGORIES, items: MENU_ITEMS };
-    }
-
+    // When Supabase is configured, never silently swap in the local seed menu —
+    // that hides an empty GM catalog and can sell/price against stale seed IDs.
     return {
-      categories: cats.map((c) => ({
+      categories: (cats ?? []).map((c) => ({
         id: c.id as MenuCategoryId,
         nombre: c.nombre,
         orden: c.orden,
         highlight: !!c.highlight,
       })),
-      items: items.map(rowToItem),
+      items: (items ?? []).map(rowToItem),
     };
   } catch {
-    return { categories: CATEGORIES, items: MENU_ITEMS };
+    return { categories: [], items: [] };
   }
 }
 
@@ -173,27 +171,15 @@ export async function getAllItemsForPricing(): Promise<
 
   const client = createServiceClient() || createBrowserClient();
   if (!client) {
-    return MENU_ITEMS.map((i) => ({
-      id: i.id,
-      titulo: i.title,
-      precio: i.price,
-      disponible: i.disponible !== false,
-      imagen_url: i.image || null,
-    }));
+    // Fail closed for pricing when env says Supabase is on but the client cannot
+    // be built — checkout will 400 instead of charging seed prices.
+    return [];
   }
 
   const { data } = await client
     .from("items")
     .select("id, titulo, precio, disponible, imagen_url, media_assets(public_url)");
-  if (!data?.length) {
-    return MENU_ITEMS.map((i) => ({
-      id: i.id,
-      titulo: i.title,
-      precio: i.price,
-      disponible: i.disponible !== false,
-      imagen_url: i.image || null,
-    }));
-  }
+  if (!data?.length) return [];
   return data.map((r) => ({
     id: r.id,
     titulo: r.titulo,

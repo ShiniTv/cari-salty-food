@@ -341,6 +341,16 @@ export function CartTicket() {
         return;
       }
 
+      // Never clear the cart on a phantom code: without service role the API may
+      // return ok + codigo with stored:false, and the portal/POS would never see it.
+      if (data.stored === false) {
+        setServerError(
+          "El pedido no se guardó en el sistema. Escribinos por WhatsApp con el detalle o reintentá en unos minutos.",
+        );
+        setSending(false);
+        return;
+      }
+
       const codigo = String(data.codigo).toUpperCase();
       const serverTotal = typeof data.total === "number" ? data.total : grandTotal;
       window.dispatchEvent(
@@ -349,7 +359,7 @@ export function CartTicket() {
         }),
       );
       clear();
-      setSuccess({ codigo, total: serverTotal, stored: Boolean(data.stored) });
+      setSuccess({ codigo, total: serverTotal, stored: true });
     } catch {
       setServerError(
         "Sin conexión. Revisá tu red o escribinos por WhatsApp con el detalle del pedido.",

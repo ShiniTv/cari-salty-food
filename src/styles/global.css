@@ -225,11 +225,9 @@ select {
   position: relative;
 }
 
-/* Ambient auras — layered radial glows for hero / CTA */
+/* Ambient auras — orange only at top; bottom soft-white glow made a pale seam on dark */
 .cari-aura-hero {
-  background:
-    radial-gradient(ellipse 55% 42% at 50% 0%, var(--aura-orange), transparent 68%),
-    radial-gradient(ellipse 90% 60% at 50% 110%, var(--aura-soft), transparent 70%);
+  background: radial-gradient(ellipse 55% 42% at 50% 0%, var(--aura-orange), transparent 68%);
 }
 .cari-aura-card {
   background: radial-gradient(ellipse 120% 90% at 50% 0%, var(--aura-soft), transparent 70%);

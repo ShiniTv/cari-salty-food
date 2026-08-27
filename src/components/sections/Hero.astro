@@ -11,34 +11,33 @@ interface Props {
 const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 ---
 
-<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden pt-[var(--header-h)] pb-8 sm:pb-10">
+<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden bg-[var(--color-bg)] pt-[var(--header-h)] pb-8 sm:pb-10">
   <div class="cari-progress" data-progress-bar aria-hidden="true"></div>
 
-  {/* Background: foto full-bleed + fade a --color-bg */}
-  <div class="hero-bg absolute inset-0 -z-10 overflow-hidden cari-grain">
-    <OptImg
-      id="hero-img"
-      src={image}
-      alt={`Hamburguesas y comida callejera de ${SITE.name} en ${SITE.city}`}
-      class="absolute inset-0 h-full w-full scale-[1.04] object-cover object-center opacity-[0.88]"
-      data-animate="hero-zoom"
-      width={1920}
-      height={1080}
-      loading="eager"
-      decoding="async"
-      fetchpriority="high"
-      sizes="100vw"
-    />
-    <div
-      class="absolute inset-0 bg-gradient-to-b from-[var(--color-bg)]/75 via-[var(--color-bg)]/35 to-[var(--color-bg)]"
-      aria-hidden="true"
-    ></div>
+  {/* Foto full-bleed: mask + velo hacia --color-bg (mismo tono del resto del sitio) */}
+  <div class="hero-bg absolute inset-0 -z-10 overflow-hidden bg-[var(--color-bg)] cari-grain">
+    <div class="hero-photo absolute inset-0">
+      <OptImg
+        id="hero-img"
+        src={image}
+        alt={`Hamburguesas y comida callejera de ${SITE.name} en ${SITE.city}`}
+        class="absolute inset-0 h-full w-full scale-[1.04] object-cover object-[center_40%] opacity-[0.9]"
+        data-animate="hero-zoom"
+        width={1920}
+        height={1080}
+        loading="eager"
+        decoding="async"
+        fetchpriority="high"
+        sizes="100vw"
+      />
+    </div>
+    <div class="hero-fade absolute inset-0" aria-hidden="true"></div>
     <div class="cari-aura-hero absolute inset-0" aria-hidden="true"></div>
   </div>
 
   {/* Contenido central — brand first */}
   <div
-    class="mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center px-4 pt-4 text-center"
+    class="relative z-10 mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center px-4 pt-4 text-center"
     data-animate="hero-exit"
   >
     <p
@@ -82,7 +81,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
   </div>
 
   {/* Pie liviano: una línea de confianza + scroll */}
-  <div class="mx-auto w-[var(--container-wide)] px-4 pb-1">
+  <div class="relative z-10 mx-auto w-[var(--container-wide)] px-4 pb-1">
     <div class="flex flex-col items-center gap-6" data-animate="fade-up" data-delay="0.1">
       <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">
         <span class="inline-flex items-center gap-1.5">
@@ -128,6 +127,36 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 
   .hero-scroll-dot {
     animation: cari-scroll-dot 1.8s ease-in-out infinite;
+  }
+
+  /* Disuelve el piso claro del estudio hacia el bg del sistema (sin costura) */
+  .hero-photo {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 52%,
+      rgba(0, 0, 0, 0.65) 72%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 52%,
+      rgba(0, 0, 0, 0.65) 72%,
+      transparent 100%
+    );
+  }
+
+  .hero-fade {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-bg) 55%, transparent) 0%,
+      transparent 28%,
+      transparent 48%,
+      color-mix(in srgb, var(--color-bg) 50%, transparent) 70%,
+      color-mix(in srgb, var(--color-bg) 88%, transparent) 88%,
+      var(--color-bg) 100%
+    );
   }
 
   @media (prefers-reduced-motion: reduce) {

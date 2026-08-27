@@ -120,6 +120,10 @@ export const POST: APIRoute = async ({ params, request }) => {
 
     if (updErr) {
       logError("api.comprobante.update", updErr, { codigo, path });
+      // Upload already landed — remove the orphan so the order isn't stuck with a
+      // dead storage object the customer can't replace after a failed estado flip.
+      const { error: rmErr } = await supabase.storage.from("payment-proofs").remove([path]);
+      if (rmErr) logError("api.comprobante.orphan_cleanup", rmErr, { codigo, path });
       return new Response(JSON.stringify({ ok: false, error: updErr.message }), {
         status: 500,
         headers,

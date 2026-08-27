@@ -1,80 +1,153 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import Button from "../components/ui/Button.astro";
-import InfoBar from "../components/ui/InfoBar.astro";
-import Label from "../components/ui/Label.astro";
+import OptImg from "../components/ui/OptImg.astro";
 import { SITE } from "../data/site";
 import { getSiteContent } from "../lib/catalog";
 
 const content = await getSiteContent();
 const horarios = content["contacto.horarios"] || SITE.hoursPlaceholder;
 const zonasRaw = content["contacto.zonas_delivery"] || "Consultar por WhatsApp al pedir";
-const zonas = zonasRaw
-  .split(/[;,]/)
-  .map((z) => z.trim())
-  .filter(Boolean);
+const mapImg = content["media.contacto_map"] || "/media/burger-close.jpg";
 const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.state}`);
+const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 ---
 
-<Layout title={`Contacto — ${SITE.name}`} description={`Ubicación, delivery y WhatsApp de ${SITE.name} en ${SITE.city}.`} forceTheme="dark">
-  <section class="relative flex flex-1 flex-col pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
-    <header class="mx-auto w-[var(--container)] shrink-0 text-center" data-animate="fade-up">
-      <Label>Contacto</Label>
-      <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] text-white md:text-[clamp(2.75rem,5vw,4.25rem)]">
+<Layout
+  title={`Contacto — ${SITE.name}`}
+  description={`Ubicación, delivery y WhatsApp de ${SITE.name} en ${SITE.city}.`}
+  forceTheme="dark"
+  preloadPacifico
+>
+  {/* Hero band — brand first, no InfoBar stack */}
+  <section class="relative isolate overflow-hidden pt-[calc(var(--header-h)+2rem)] pb-10 sm:pb-12">
+    <div
+      class="pointer-events-none absolute inset-0 -z-10"
+      aria-hidden="true"
+      style="background: radial-gradient(ellipse 65% 55% at 50% 0%, color-mix(in srgb, var(--color-orange) 16%, transparent), transparent 60%);"
+    ></div>
+
+    <div class="mx-auto w-[var(--container)] text-center" data-animate="fade-up">
+      <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
+      <h1 class="font-display mt-4 text-[clamp(2.75rem,7vw,5rem)] uppercase leading-[0.92] tracking-tight text-white">
         Delivery & <span class="text-[var(--color-orange)]">pick-up</span>
       </h1>
-      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
+      <p class="mx-auto mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/55">
         Pedí desde el menú o escribinos. Sin apps intermedias.
       </p>
-    </header>
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+        <Button href="/menu" size="lg">Ver menú</Button>
+        <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+      </div>
+    </div>
+  </section>
 
-    <div class="mx-auto mt-10 grid w-[var(--container-wide)] flex-1 gap-4 lg:mt-12 lg:grid-cols-[1fr_1.1fr] lg:gap-5 lg:items-stretch">
-      <div class="flex min-w-0 flex-col justify-center gap-3" data-animate="fade-up">
-        <InfoBar href={SITE.whatsappUrl} icon="whatsapp" label="WhatsApp" target="_blank" rel="noopener">
-          {SITE.whatsappDisplay}
-        </InfoBar>
-        <InfoBar href={SITE.instagramUrl} icon="instagram" label="Instagram" target="_blank" rel="noopener">
-          {SITE.instagramHandle}
-        </InfoBar>
-        <InfoBar icon="pin" label="Ubicación">
-          {SITE.address}<br />{SITE.city}, {SITE.state}
-        </InfoBar>
-        <InfoBar icon="clock" label="Horarios">
-          {horarios}
-        </InfoBar>
-        {zonas.length > 0 && (
-          <InfoBar icon="truck" label="Zonas de delivery">
-            <ul class="flex flex-wrap gap-x-2 gap-y-1">
-              {zonas.map((z) => (
-                <li class="inline-flex items-center rounded-[var(--radius-chip)] bg-white/5 px-2.5 py-0.5 text-[13px] text-white/80">
-                  {z}
-                </li>
-              ))}
-            </ul>
-          </InfoBar>
-        )}
+  {/* Map as the visual plane */}
+  <section class="pb-[var(--space-unit)]">
+    <div class="mx-auto w-[var(--container-wide)]" data-animate="fade-up">
+      <div class="relative overflow-hidden rounded-[var(--radius-xl)] ring-1 ring-white/10">
+        <iframe
+          title={`Mapa ${SITE.name}`}
+          class="aspect-[16/10] w-full min-h-[18rem] opacity-90 contrast-[1.05] saturate-[0.8] sm:min-h-[22rem] lg:aspect-[21/9]"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
+        ></iframe>
+        <div
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[var(--color-bg)] to-transparent"
+          aria-hidden="true"
+        ></div>
+      </div>
+      <p class="mt-4 text-center text-[13px] text-white/40">
+        {SITE.address} · {SITE.city}
+      </p>
+    </div>
+  </section>
 
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-3 pt-3">
-          <Button href="/menu" size="lg">Ver menú</Button>
-          <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+  {/* Details — editorial rows, not cards */}
+  <section class="pb-[var(--space-unit)]">
+    <div class="mx-auto grid w-[var(--container-wide)] gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start lg:gap-16">
+      <div data-animate="fade-up">
+        <h2 class="font-display text-[clamp(1.75rem,3.5vw,2.5rem)] uppercase leading-[0.95] tracking-tight text-white">
+          Cómo <span class="text-[var(--color-orange)]">encontrarnos</span>
+        </h2>
+        <p class="mt-4 max-w-sm text-[15px] leading-relaxed text-white/50">
+          Escribinos, pasá a buscar o pedí delivery. Respondemos por WhatsApp e Instagram.
+        </p>
+        <div class="mt-8 overflow-hidden rounded-[var(--radius-xl)]" data-animate="img-reveal">
+          <OptImg
+            src={mapImg}
+            alt=""
+            class="aspect-[5/4] w-full object-cover opacity-90"
+            width={800}
+            height={640}
+            loading="lazy"
+            decoding="async"
+            sizes="(min-width: 1024px) 40vw, 100vw"
+          />
         </div>
       </div>
 
-      <div data-animate="fade-up" class="flex min-w-0 flex-col">
-        <div
-          class="relative min-h-[16rem] flex-1 overflow-hidden rounded-[var(--radius-xl)] border border-white/10 ring-1 ring-white/5 sm:min-h-[20rem] lg:min-h-[28rem]"
+      <div class="divide-y divide-white/[0.06] border-y border-white/[0.06]" data-animate="fade-up">
+        <a
+          href={SITE.whatsappUrl}
+          target="_blank"
+          rel="noopener"
+          class="group flex items-baseline justify-between gap-6 py-5 transition hover:bg-white/[0.02]"
         >
-          <iframe
-            title={`Mapa ${SITE.name}`}
-            class="h-full min-h-[16rem] w-full opacity-90 contrast-[1.05] saturate-[0.85] sm:min-h-[20rem] lg:min-h-full"
-            loading="lazy"
-            referrerpolicy="no-referrer-when-downgrade"
-            src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
-          ></iframe>
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">WhatsApp</p>
+            <p class="mt-1.5 font-display text-[1.35rem] uppercase tracking-tight text-white transition group-hover:text-[var(--color-orange)]">
+              {SITE.whatsappDisplay}
+            </p>
+          </div>
+          <span class="text-[13px] text-white/30 transition group-hover:text-[var(--color-orange)]" aria-hidden>→</span>
+        </a>
+
+        <a
+          href={SITE.instagramUrl}
+          target="_blank"
+          rel="noopener"
+          class="group flex items-baseline justify-between gap-6 py-5 transition hover:bg-white/[0.02]"
+        >
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Instagram</p>
+            <p class="mt-1.5 font-display text-[1.35rem] uppercase tracking-tight text-white transition group-hover:text-[var(--color-orange)]">
+              {SITE.instagramHandle}
+            </p>
+          </div>
+          <span class="text-[13px] text-white/30 transition group-hover:text-[var(--color-orange)]" aria-hidden>→</span>
+        </a>
+
+        <a
+          href={mapsLink}
+          target="_blank"
+          rel="noopener"
+          class="group flex items-baseline justify-between gap-6 py-5 transition hover:bg-white/[0.02]"
+        >
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Ubicación</p>
+            <p class="mt-1.5 max-w-sm text-[15px] leading-snug text-white/80">
+              {SITE.address}<br />
+              <span class="text-white/45">{SITE.city}, {SITE.state}</span>
+            </p>
+          </div>
+          <span class="text-[13px] text-white/30 transition group-hover:text-[var(--color-orange)]" aria-hidden>→</span>
+        </a>
+
+        <div class="flex items-baseline justify-between gap-6 py-5">
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Horarios</p>
+            <p class="mt-1.5 text-[15px] leading-snug text-white/80">{horarios}</p>
+          </div>
         </div>
-        <p class="mt-3 text-center text-[11px] text-[var(--color-muted)]">
-          {SITE.address} · {SITE.city}
-        </p>
+
+        <div class="flex items-baseline justify-between gap-6 py-5">
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Delivery</p>
+            <p class="mt-1.5 text-[15px] leading-snug text-white/80">{zonasRaw}</p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
