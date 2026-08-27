@@ -32,6 +32,21 @@ type PagoInfo = {
   instrucciones: string;
 };
 
+const STATUS_FLOW: PedidoEstado[] = [
+  "nuevo",
+  "disponible",
+  "esperando_pago",
+  "pagado",
+  "en_preparacion",
+  "listo",
+  "entregado",
+];
+
+function statusIndex(estado: PedidoEstado): number {
+  const i = STATUS_FLOW.indexOf(estado);
+  return i >= 0 ? i : 0;
+}
+
 const calmCopy: Partial<Record<PedidoEstado, string>> = {
   nuevo: "El local está revisando tu pedido. Te avisamos cuando confirmen disponibilidad.",
   disponible: "Hay stock. En un momento te mostramos cómo pagar.",
@@ -171,6 +186,29 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             : calmCopy[estado] || pedido.estado_label}
         </p>
       </header>
+
+      {estado !== "no_disponible" && estado !== "cancelado" && (
+        <ol className="mt-8 flex items-center justify-between gap-1" aria-label="Progreso del pedido">
+          {STATUS_FLOW.map((s, idx) => {
+            const current = statusIndex(estado);
+            const done = idx <= current;
+            const active = idx === current;
+            return (
+              <li key={s} className="flex flex-1 flex-col items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-full max-w-[2.5rem] rounded-[1px] transition-colors ${
+                    done ? "bg-[var(--color-orange)]" : "bg-white/10"
+                  } ${active ? "ring-1 ring-[var(--color-orange)]/40" : ""}`}
+                  aria-hidden="true"
+                />
+                <span className={`text-[9px] font-bold uppercase tracking-wide ${done ? "text-white/70" : "text-white/25"}`}>
+                  {ESTADO_LABELS[s]?.split(" ")[0] ?? s}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       <div className="mt-10 space-y-6">
         <section>

@@ -1,7 +1,6 @@
 ---
 import Label from "../ui/Label.astro";
 import OptImg from "../ui/OptImg.astro";
-import Icon from "../ui/Icon.astro";
 import { CATEGORIES } from "../../data/menu";
 import { getCatalog, getSiteContent } from "../../lib/catalog";
 
@@ -60,14 +59,12 @@ const cats = ordered.map((c, i) => ({
       cats.map((c) => (
         <a
           href={`/menu#${c.id}`}
-          class={`cat-tile group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-raised)] transition-all duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[var(--shadow-lift)] ${c.class}`}
+          class={`cat-tile group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-soft)] transition-all duration-300 hover:-translate-y-0.5 hover:border-white/15 ${c.class}`}
         >
-          <span class="cat-sweep" aria-hidden="true"></span>
-
           <OptImg
             src={c.img}
             alt={c.label}
-            class="cat-img absolute inset-0 h-full w-full object-cover transition-[filter,transform] duration-700 ease-[var(--ease-out)] group-hover:scale-110"
+            class="cat-img absolute inset-0 h-full w-full object-cover transition-[filter,transform] duration-500 ease-[var(--ease-out)] group-hover:scale-[1.04]"
             loading="lazy"
             width={800}
             height={600}
@@ -83,14 +80,10 @@ const cats = ordered.map((c, i) => ({
             <span class="text-[11px] font-bold uppercase tracking-[0.25em] text-[var(--color-orange)]">
               {c.tagline}
             </span>
-            <h3 class="font-display mt-1 text-[clamp(1.375rem,2.2vw,1.5rem)] uppercase leading-tight text-white transition-transform duration-300 group-hover:translate-x-1.5">
+            <h3 class="font-display mt-1 text-[clamp(1.375rem,2.2vw,1.5rem)] uppercase leading-tight text-white">
               {c.label}
             </h3>
           </div>
-
-          <span class="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white opacity-0 translate-y-1 backdrop-blur-md transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0" aria-hidden="true">
-            <Icon name="arrowLong" size={16} strokeWidth={2} />
-          </span>
         </a>
       ))
     }
@@ -104,25 +97,6 @@ const cats = ordered.map((c, i) => ({
     filter: grayscale(0.45) brightness(0.85);
   }
   .cat-tile:hover .cat-img {
-    filter: grayscale(0) brightness(1);
-  }
-
-  .cat-sweep {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    background: linear-gradient(120deg, transparent 20%, rgba(242, 101, 34, 0.28) 50%, transparent 80%);
-    opacity: 0;
-    transform: translateX(-60%);
-    transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-slow) var(--ease-out);
-  }
-  .cat-tile:hover .cat-sweep {
-    opacity: 1;
-    transform: translateX(60%);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .cat-sweep { display: none; }
+    filter: grayscale(0.1) brightness(0.95);
   }
 </style>

@@ -13,9 +13,10 @@ const { title, description, heading, updated = "Agosto 2026" } = Astro.props;
 ---
 
 <Layout title={title} description={description} forceTheme="dark">
-  <article class="mx-auto w-[var(--container)] flex-1 pt-[calc(var(--header-h)+2rem)] pb-[var(--space-unit)]">
-    <header class="max-w-2xl" data-animate="fade-up">
-      <Label>Legal</Label>
+  <article class="mx-auto w-[var(--container)] flex-1 pt-[calc(var(--header-h)+2.5rem)] pb-[var(--space-unit)]">
+    <header class="max-w-2xl mx-auto text-center" data-animate="fade-up">
+      <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
+      <Label tone="white">Legal</Label>
       <h1 class="font-display mt-3 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white md:text-[clamp(2.5rem,4vw,3.75rem)]">
         {heading}
       </h1>

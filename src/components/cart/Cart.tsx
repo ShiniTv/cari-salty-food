@@ -49,6 +49,7 @@ type SuccessState = {
 export function CartTicket() {
   const { lines, total, count, setQty, remove, clear, add, revalidate } = useCart();
   const [open, setOpen] = useState(false);
+  const [sheetView, setSheetView] = useState<1 | 2 | 3>(1);
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [notas, setNotas] = useState("");
@@ -70,7 +71,6 @@ export function CartTicket() {
   }>({});
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
-  const [lastRemoved, setLastRemoved] = useState<CartLine | null>(null);
   const [copied, setCopied] = useState(false);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const usdVes = useUsdVesRate();
@@ -80,7 +80,6 @@ export function CartTicket() {
   const nombreRef = useRef<HTMLInputElement>(null);
   const telefonoRef = useRef<HTMLInputElement>(null);
   const direccionRef = useRef<HTMLInputElement>(null);
-  const undoRef = useRef<number | undefined>(undefined);
   const justAddedRef = useRef<number | undefined>(undefined);
   const titleId = useId();
   const errorId = useId();
@@ -136,13 +135,6 @@ export function CartTicket() {
   const costoEnvio = tipo === "delivery" && selectedZona ? selectedZona.costo_usd : 0;
   const descuento = descuentoPct > 0 ? Math.round(total * (descuentoPct / 100) * 100) / 100 : 0;
   const grandTotal = Math.round((total - descuento + costoEnvio) * 100) / 100;
-
-  const dataStarted = Boolean(nombre.trim()) || Boolean(telefono.trim());
-  const dataReady =
-    Boolean(nombre.trim()) &&
-    telefono.trim().replace(/\D/g, "").length >= 7 &&
-    (tipo === "pickup" || (Boolean(direccion.trim()) && Boolean(zonaId)));
-  const step = dataReady ? 3 : dataStarted ? 2 : count > 0 ? 1 : 0;
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -213,11 +205,11 @@ export function CartTicket() {
 
   function closeSheet() {
     setOpen(false);
+    setSheetView(1);
     setSuccess(null);
     setServerError("");
     setFieldErrors({});
     setLeaving(null);
-    setLastRemoved(null);
     window.setTimeout(() => openerRef.current?.focus(), 0);
   }
 
@@ -227,17 +219,17 @@ export function CartTicket() {
     window.setTimeout(() => {
       remove(line.id, line.notes || "");
       setLeaving(null);
-      setLastRemoved(line);
-      window.clearTimeout(undoRef.current);
-      undoRef.current = window.setTimeout(() => setLastRemoved(null), 4500);
+      window.dispatchEvent(
+        new CustomEvent("cari:toast", {
+          detail: {
+            label: `Quitado ${line.title}`,
+            actionLabel: "Deshacer",
+            onAction: () => add(line),
+            durationMs: 4500,
+          },
+        }),
+      );
     }, 180);
-  }
-
-  function undoRemove() {
-    if (!lastRemoved) return;
-    add(lastRemoved);
-    setLastRemoved(null);
-    window.clearTimeout(undoRef.current);
   }
 
   function addSuggestion(item: MenuItem) {
@@ -305,7 +297,6 @@ export function CartTicket() {
         }),
       );
       clear();
-      setLastRemoved(null);
       setSuccess({ codigo, total: serverTotal, stored: Boolean(data.stored) });
     } catch {
       setServerError(
@@ -376,7 +367,7 @@ export function CartTicket() {
             type="button"
             onClick={() => setOpen(true)}
             aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
-            className="group fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 bg-[var(--color-surface)]/90 py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-white/10 pointer-fine:backdrop-blur-xl transition duration-[var(--duration-fast)] hover:ring-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
+            className="group cari-frost fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 rounded-[var(--radius-lg)] py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
           >
             <span className="relative flex items-center justify-center">
               <span className="flex h-10 w-10 items-center justify-center bg-black text-white">
@@ -432,9 +423,7 @@ export function CartTicket() {
                 </h2>
                 {!success && count > 0 && (
                   <p className="mt-1 text-[12px] text-white/40">
-                    {count} {count === 1 ? "ítem" : "ítems"}
-                    <span className="text-white/25"> · </span>
-                    {step === 1 ? "Armá el pedido" : step === 2 ? "Tus datos" : "Confirmar"}
+                    Paso {sheetView} de 3 · {count} {count === 1 ? "ítem" : "ítems"}
                   </p>
                 )}
               </div>
@@ -535,12 +524,10 @@ export function CartTicket() {
               </div>
             ) : count === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center sm:px-5">
-                <span className="text-white/15">
-                  <CariIcon name="bag" size={28} />
-                </span>
-                <p className="mt-3 text-[15px] font-medium text-[var(--color-white)]">Tu pedido está vacío</p>
-                <p className="mt-1 max-w-[16rem] text-[13px] leading-relaxed text-white/45">
-                  Agregá algo rico del menú y lo armamos acá.
+                <p className="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">cari</p>
+                <p className="mt-4 font-display text-2xl uppercase text-white">Tu pedido está vacío</p>
+                <p className="mt-2 max-w-[16rem] text-[13px] leading-relaxed text-white/45">
+                  Agregá algo del menú — te lo armamos acá.
                 </p>
                 <a
                   href="/menu"
@@ -555,6 +542,8 @@ export function CartTicket() {
                   className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5"
                   data-lenis-prevent
                 >
+                  {sheetView === 1 && (
+                    <>
                   <ul className="pt-1.5">
                     {lines.map((line) => {
                       const key = `${line.id}|${line.notes || ""}`;
@@ -675,8 +664,11 @@ export function CartTicket() {
                       </ul>
                     </section>
                   )}
+                    </>
+                  )}
 
-                  <div className="space-y-3 border-t border-white/10 pb-4 pt-2">
+                  {sheetView === 2 && (
+                  <div className="space-y-3 pb-4 pt-2">
                     <section>
                       <h3 className={kicker}>Modalidad</h3>
                       <div className="mt-1.5 grid grid-cols-2 gap-px bg-white/10" role="group" aria-label="Modalidad de pedido">
@@ -731,8 +723,34 @@ export function CartTicket() {
                           )}
                         </label>
                       )}
+                      {tipo === "delivery" && (
+                        <label className="mt-3 block">
+                          <span className="text-[12px] font-medium text-[var(--color-muted)]">Dirección / referencia</span>
+                          <input
+                            ref={direccionRef}
+                            value={direccion}
+                            onChange={(e) => {
+                              setDireccion(e.target.value);
+                              if (fieldErrors.direccion) setFieldErrors((f) => ({ ...f, direccion: undefined }));
+                            }}
+                            className={fieldErrors.direccion ? fieldError : fieldOk}
+                            placeholder="Calle, punto de referencia…"
+                            aria-invalid={Boolean(fieldErrors.direccion)}
+                            aria-describedby={fieldErrors.direccion ? direccionErrId : undefined}
+                          />
+                          {fieldErrors.direccion && (
+                            <p id={direccionErrId} className="mt-1.5 text-[12px] text-red-400">
+                              {fieldErrors.direccion}
+                            </p>
+                          )}
+                        </label>
+                      )}
                     </section>
+                  </div>
+                  )}
 
+                  {sheetView === 3 && (
+                  <div className="space-y-3 pb-4 pt-2">
                     <section>
                       <h3 className={kicker}>Tus datos</h3>
                       <label className="mt-2 block">
@@ -779,28 +797,6 @@ export function CartTicket() {
                           </p>
                         )}
                       </label>
-                      {tipo === "delivery" && (
-                        <label className="mt-3 block">
-                          <span className="text-[12px] font-medium text-[var(--color-muted)]">Dirección / referencia</span>
-                          <input
-                            ref={direccionRef}
-                            value={direccion}
-                            onChange={(e) => {
-                              setDireccion(e.target.value);
-                              if (fieldErrors.direccion) setFieldErrors((f) => ({ ...f, direccion: undefined }));
-                            }}
-                            className={fieldErrors.direccion ? fieldError : fieldOk}
-                            placeholder="Calle, punto de referencia…"
-                            aria-invalid={Boolean(fieldErrors.direccion)}
-                            aria-describedby={fieldErrors.direccion ? direccionErrId : undefined}
-                          />
-                          {fieldErrors.direccion && (
-                            <p id={direccionErrId} className="mt-1.5 text-[12px] text-red-400">
-                              {fieldErrors.direccion}
-                            </p>
-                          )}
-                        </label>
-                      )}
                     </section>
 
                     <section>
@@ -845,6 +841,7 @@ export function CartTicket() {
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
 
                 <div className="shrink-0 border-t border-white/10 bg-[var(--color-bg)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
@@ -879,49 +876,62 @@ export function CartTicket() {
                   </div>
                   <button
                     type="button"
-                    disabled={sending || count === 0 || Boolean(shopOpen && !shopOpen.open)}
-                    onClick={sendOrder}
+                    disabled={
+                      sheetView === 3 &&
+                      (sending || count === 0 || Boolean(shopOpen && !shopOpen.open))
+                    }
+                    onClick={() => {
+                      if (sheetView === 1) {
+                        setSheetView(2);
+                        return;
+                      }
+                      if (sheetView === 2) {
+                        const errs: typeof fieldErrors = {};
+                        if (tipo === "delivery") {
+                          if (zonas.length > 0 && !zonaId) errs.zona = "Elegí tu zona";
+                          if (!direccion.trim()) errs.direccion = "Indicá la dirección";
+                        }
+                        if (Object.keys(errs).length) {
+                          setFieldErrors(errs);
+                          return;
+                        }
+                        setFieldErrors({});
+                        setSheetView(3);
+                        return;
+                      }
+                      void sendOrder();
+                    }}
                     className={ctaClass}
                   >
-                    {sending ? (
+                    {sheetView === 3 && sending ? (
                       <>
                         <Spinner /> Creando pedido…
                       </>
-                    ) : (
+                    ) : sheetView === 3 ? (
                       <>
                         <CariIcon name="check" size={16} />
                         Confirmar pedido
                       </>
+                    ) : (
+                      <>Continuar</>
                     )}
                   </button>
+                  {sheetView > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setSheetView((v) => (v === 3 ? 2 : 1) as 1 | 2 | 3)}
+                      className="mt-2 w-full py-1 text-center text-[13px] font-medium text-[var(--color-muted)] transition hover:text-[var(--color-white)]"
+                    >
+                      Volver
+                    </button>
+                  )}
                   <p className="mt-2 text-center text-[10px] leading-relaxed text-white/30">
-                    Recibís un código y enlace de seguimiento
+                    {sheetView === 3 ? "Recibís un código y enlace de seguimiento" : "Podés editar antes de confirmar"}
                   </p>
                 </div>
               </>
             )}
           </div>
-        </div>
-      )}
-
-      {lastRemoved && (
-        <div className="cari-undo" role="status">
-          <span className="truncate">Quitado {lastRemoved.title}</span>
-          <button
-            type="button"
-            onClick={undoRemove}
-            className="shrink-0 border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-          >
-            Deshacer
-          </button>
-          <button
-            type="button"
-            aria-label="Descartar aviso"
-            onClick={() => setLastRemoved(null)}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-[var(--color-muted)] transition hover:text-[var(--color-white)]"
-          >
-            <CariIcon name="x" size={15} />
-          </button>
         </div>
       )}
 
@@ -946,7 +956,7 @@ export function CartTicket() {
           to { transform: translateX(0); }
         }
         .cari-overlay { animation: cari-fade-in 240ms var(--ease-out) both; }
-        .cari-sheet { animation: cari-sheet-up 380ms var(--ease-crunch) both; }
+        .cari-sheet { animation: cari-sheet-up 340ms var(--ease-out) both; }
         @media (min-width: 640px) {
           .cari-sheet { animation-name: cari-sheet-right; }
         }

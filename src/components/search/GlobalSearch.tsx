@@ -1,0 +1,239 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AddToCartButton } from "../cart/AddToCartButton";
+import { formatPrice, type MenuItem } from "../../data/menu";
+import { resolveMediaSrc } from "../../lib/img";
+import { CariIcon } from "../ui/CariIcon";
+
+type CatalogItem = {
+  id: string;
+  title: string;
+  price: number;
+  disponible: boolean;
+  image: string | null;
+  category?: string;
+  description?: string;
+};
+
+function toMenuItem(row: CatalogItem): MenuItem {
+  return {
+    id: row.id,
+    title: row.title,
+    price: row.price,
+    description: row.description ?? "",
+    image: row.image || undefined,
+    category: (row.category || "extras") as MenuItem["category"],
+    disponible: row.disponible,
+    orden: 0,
+    destacado: false,
+    nuevo: false,
+  };
+}
+
+function setBodyLocked(locked: boolean) {
+  document.body.style.overflow = locked ? "hidden" : "";
+}
+
+export function GlobalSearch() {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [items, setItems] = useState<CatalogItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const loadCatalog = useCallback(async () => {
+    if (loaded) return;
+    try {
+      const res = await fetch("/api/catalog");
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.items)) {
+        setItems(data.items);
+        setLoaded(true);
+      }
+    } catch {
+      /* fallback: empty results */
+    }
+  }, [loaded]);
+
+  const openSearch = useCallback(() => {
+    void loadCatalog();
+    setOpen(true);
+    setQ("");
+  }, [loadCatalog]);
+
+  const closeSearch = useCallback(() => {
+    setOpen(false);
+    setQ("");
+  }, []);
+
+  useEffect(() => {
+    const onOpen = () => openSearch();
+    window.addEventListener("cari:search-open", onOpen);
+    return () => window.removeEventListener("cari:search-open", onOpen);
+  }, [openSearch]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing =
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable);
+
+      if (open && e.key === "Escape") {
+        e.preventDefault();
+        closeSearch();
+        return;
+      }
+
+      if (typing && !(open && t === inputRef.current)) return;
+
+      if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        if (open) {
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        } else {
+          openSearch();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, closeSearch, openSearch]);
+
+  useEffect(() => {
+    setBodyLocked(open);
+    if (open) {
+      const id = window.requestAnimationFrame(() => {
+        inputRef.current?.focus();
+      });
+      return () => {
+        window.cancelAnimationFrame(id);
+        setBodyLocked(false);
+      };
+    }
+    return () => setBodyLocked(false);
+  }, [open]);
+
+  const results = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const pool = items.filter((i) => i.disponible !== false);
+    if (!query) return pool.slice(0, 8);
+    return pool.filter(
+      (i) =>
+        i.title.toLowerCase().includes(query) ||
+        (i.description ?? "").toLowerCase().includes(query),
+    );
+  }, [q, items]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="cari-search-overlay fixed inset-0 z-[70] flex items-start justify-center bg-black/55 px-4 pt-[calc(var(--header-h)+1rem)] backdrop-blur-md sm:pt-[calc(var(--header-h)+2rem)]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeSearch();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Buscar en el menú"
+        className="cari-frost w-full max-w-lg overflow-hidden rounded-[var(--radius-lg)] ring-1 ring-white/10"
+      >
+        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+          <CariIcon name="search" size={18} className="shrink-0 text-white/40" />
+          <input
+            ref={inputRef}
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscá burgers, bebidas, extras…"
+            aria-label="Buscar productos"
+            className="min-w-0 flex-1 bg-transparent text-[16px] text-white placeholder:text-white/35 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={closeSearch}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-white/45 transition hover:bg-white/8 hover:text-white active:scale-[0.97]"
+            aria-label="Cerrar búsqueda"
+          >
+            <CariIcon name="x" size={16} />
+          </button>
+        </div>
+
+        <div className="max-h-[min(60svh,28rem)] overflow-y-auto overscroll-contain px-2 py-2" data-lenis-prevent>
+          {!loaded ? (
+            <p className="px-3 py-8 text-center text-[14px] text-white/45" role="status">
+              Cargando menú…
+            </p>
+          ) : results.length === 0 ? (
+            <div className="px-4 py-10 text-center" role="status">
+              <p className="font-display text-lg uppercase text-white/80">Sin resultados</p>
+              <p className="mt-2 text-[14px] text-white/45">
+                {q.trim()
+                  ? `No encontramos «${q.trim()}». Probá otro ingrediente.`
+                  : "No hay productos disponibles ahora."}
+              </p>
+              <a
+                href="/menu"
+                onClick={closeSearch}
+                className="mt-5 inline-flex text-[14px] font-medium text-[var(--color-orange)] transition hover:text-[var(--color-orange-soft)]"
+              >
+                Ver menú completo
+              </a>
+            </div>
+          ) : (
+            <ul className="divide-y divide-white/[0.06]">
+              {results.map((row) => {
+                const img = resolveMediaSrc(row.image);
+                const item = toMenuItem(row);
+                return (
+                  <li key={row.id} className="flex items-center gap-3 px-2 py-2.5">
+                    {img ? (
+                      <img
+                        src={img}
+                        alt=""
+                        loading="lazy"
+                        className="h-12 w-12 shrink-0 rounded-[var(--radius-sm)] object-cover bg-white/5 ring-1 ring-white/10"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-white/5 text-white/30 ring-1 ring-white/10">
+                        <CariIcon name="bag" size={18} />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-medium text-white">{row.title}</p>
+                      <p className="mt-0.5 text-[12px] tabular-nums text-white/45">{formatPrice(row.price)}</p>
+                    </div>
+                    <AddToCartButton item={item} compact tone="orange" />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[11px] text-white/35">
+          <span>
+            <kbd className="rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px]">/</kbd>
+            {" "}o{" "}
+            <kbd className="rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+            {" "}para buscar
+          </span>
+          <a
+            href="/menu"
+            onClick={closeSearch}
+            className="font-medium text-white/50 transition hover:text-[var(--color-orange)]"
+          >
+            Menú completo
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

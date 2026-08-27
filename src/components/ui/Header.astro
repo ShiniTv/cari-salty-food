@@ -40,13 +40,14 @@ const pathname = Astro.url.pathname;
 
       {/* Right slot: search (desktop) + bag + hamburger (mobile) */}
       <div class="flex items-center gap-0.5 md:flex-1 md:justify-end">
-        <a
-          href="/menu"
-          class="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:inline-flex"
+        <button
+          id="cari-search-open"
+          type="button"
+          class="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] md:inline-flex"
           aria-label="Buscar en el menú"
         >
           <StaticIcon name="search" size={17} />
-        </a>
+        </button>
         <button
           id="cari-cart-open"
           type="button"
@@ -98,12 +99,13 @@ const pathname = Astro.url.pathname;
       ))
     }
     <div class="my-5 h-px w-14 bg-white/15" aria-hidden="true"></div>
-    <a
-      href="/menu"
-      class="rounded-full bg-[var(--color-orange)] px-8 py-3 text-[15px] font-medium text-black transition hover:bg-[var(--color-orange-soft)]"
+    <button
+      type="button"
+      id="cari-search-open-mobile"
+      class="text-[14px] font-medium text-white/55 transition hover:text-[var(--color-orange)]"
     >
-      Pedir ahora
-    </a>
+      Buscar en el menú
+    </button>
   </nav>
 </div>
 
@@ -171,6 +173,12 @@ const pathname = Astro.url.pathname;
         window.dispatchEvent(new CustomEvent("cari:cart-open"));
         return;
       }
+      if (target.closest("#cari-search-open") || target.closest("#cari-search-open-mobile")) {
+        e.preventDefault();
+        setNavOpen(false);
+        window.dispatchEvent(new CustomEvent("cari:search-open"));
+        return;
+      }
       if (!target.closest("#nav-toggle")) return;
       e.preventDefault();
       const panel = document.getElementById("mobile-nav");
@@ -215,6 +223,7 @@ const pathname = Astro.url.pathname;
         cartBtn.classList.toggle("cari-cart-active", n > 0);
         cartBtn.setAttribute("aria-label", n > 0 ? `Ver pedido, ${n} ${n === 1 ? "ítem" : "ítems"}` : "Ver pedido");
       }
+      document.body.classList.toggle("cari-cart-active", n > 0);
     }
 
     window.addEventListener("cari:cart-updated", updateCartButton);

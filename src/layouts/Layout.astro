@@ -4,6 +4,7 @@ import { ClientRouter } from "astro:transitions";
 import Header from "../components/ui/Header.astro";
 import Footer from "../components/ui/Footer.astro";
 import { CartTicket } from "../components/cart/Cart";
+import { GlobalSearch } from "../components/search/GlobalSearch";
 import { SITE } from "../data/site";
 import { parseOpeningHours } from "../lib/hours";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
@@ -145,67 +146,89 @@ const closes = hoursParsed
     </main>
     {!noFooter && <Footer />}
     {!noCart && <CartTicket client:load />}
+    {!noHeader && <GlobalSearch client:load />}
     <div id="cart-live" class="sr-only" aria-live="polite"></div>
 
     <div id="cari-toast" class="cari-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
       <span id="cari-toast-label" class="min-w-0 truncate"></span>
-      <button id="cari-toast-action" type="button" class="cari-toast-action">
+      <button id="cari-toast-action" type="button" class="cari-toast-action" hidden>
         Ver pedido <span aria-hidden="true">›</span>
       </button>
       <button id="cari-toast-close" type="button" class="cari-toast-close" aria-label="Cerrar aviso">×</button>
     </div>
 
     <style is:global>
+      .cari-frost {
+        background-color: var(--color-header);
+        -webkit-backdrop-filter: saturate(180%) blur(20px);
+        backdrop-filter: saturate(180%) blur(20px);
+      }
+
       .cari-toast {
         position: fixed;
-        top: calc(var(--header-h) + 0.75rem);
+        bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + var(--cart-bar-h, 0px));
         left: 50%;
-        z-index: 80;
+        z-index: 55;
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        max-width: min(92vw, 26rem);
-        transform: translateX(-50%) translateY(-8px);
-        border-radius: var(--radius-cta);
-        background: var(--color-surface);
+        gap: 0.65rem;
+        max-width: min(92vw, 24rem);
+        transform: translateX(-50%) translateY(12px);
+        border-radius: var(--radius-lg);
+        background-color: var(--color-header);
+        -webkit-backdrop-filter: saturate(180%) blur(20px);
+        backdrop-filter: saturate(180%) blur(20px);
         border: 1px solid var(--color-border);
         box-shadow: var(--shadow-raised);
         color: var(--color-white);
-        padding: 0.5rem 0.5rem 0.5rem 1rem;
+        padding: 0.55rem 0.55rem 0.55rem 1rem;
         font-size: 13px;
         opacity: 0;
         transition: opacity var(--duration-base) var(--ease-out),
           transform var(--duration-base) var(--ease-out);
         pointer-events: none;
       }
+      body:not(.cari-cart-active) .cari-toast {
+        bottom: max(1.25rem, env(safe-area-inset-bottom));
+      }
       .cari-toast.cari-toast-visible {
         opacity: 1;
         transform: translateX(-50%) translateY(0);
         pointer-events: auto;
+      }
+      .cari-toast[data-kind="success"] {
+        border-color: rgba(242, 101, 34, 0.25);
       }
       .cari-toast-action {
         flex-shrink: 0;
         border-radius: var(--radius-cta);
         background: var(--color-orange);
         color: #000;
-        padding: 0.45rem 0.9rem;
+        padding: 0.4rem 0.85rem;
         font-weight: 600;
-        transition: background var(--duration-fast);
+        font-size: 12px;
+        transition: background var(--duration-fast), transform 100ms var(--ease-out);
       }
       .cari-toast-action:hover {
         background: var(--color-orange-soft);
+      }
+      .cari-toast-action:active {
+        transform: scale(0.97);
       }
       .cari-toast-close {
         flex-shrink: 0;
         width: 1.75rem;
         height: 1.75rem;
-        border-radius: 999px;
+        border-radius: var(--radius-chip);
         color: var(--color-muted);
-        transition: background var(--duration-fast), color var(--duration-fast);
+        transition: background var(--duration-fast), color var(--duration-fast), transform 100ms var(--ease-out);
       }
       .cari-toast-close:hover {
         background: var(--color-border);
         color: var(--color-white);
+      }
+      .cari-toast-close:active {
+        transform: scale(0.95);
       }
     </style>
     <script>
@@ -214,10 +237,13 @@ const closes = hoursParsed
     </script>
     <script>
       import { initMotion } from "../lib/animations/motion";
+      import { bindToastChrome } from "../lib/toast";
       initMotion();
+      bindToastChrome();
 
       document.addEventListener("astro:page-load", () => {
         initMotion();
+        bindToastChrome();
 
         // Scroll to anchor after any navigation (ClientRouter keeps previous scroll otherwise).
         const hash = window.location.hash;
@@ -239,36 +265,6 @@ const closes = hoursParsed
           (window as any).va("event", { name: detail?.event, data: detail });
         }
       }) as EventListener);
-
-      window.addEventListener("cari:cart-added", ((e: CustomEvent) => {
-        const live = document.getElementById("cart-live");
-        if (live) live.textContent = `${e.detail?.title || "Producto"} agregado al pedido`;
-        const toast = document.getElementById("cari-toast");
-        const label = document.getElementById("cari-toast-label");
-        if (toast && label) {
-          label.textContent = `${e.detail?.title || "Producto"} agregado al pedido`;
-          toast.hidden = false;
-          requestAnimationFrame(() => toast.classList.add("cari-toast-visible"));
-          window.clearTimeout((toast as any).__t);
-          (toast as any).__t = window.setTimeout(() => {
-            toast.classList.remove("cari-toast-visible");
-            window.setTimeout(() => (toast.hidden = true), 300);
-          }, 3200);
-        }
-      }) as EventListener);
-
-      const toastAction = document.getElementById("cari-toast-action");
-      toastAction?.addEventListener("click", () => {
-        window.dispatchEvent(new CustomEvent("cari:cart-open"));
-        const toast = document.getElementById("cari-toast");
-        toast?.classList.remove("cari-toast-visible");
-        window.setTimeout(() => (toast!.hidden = true), 300);
-      });
-      document.getElementById("cari-toast-close")?.addEventListener("click", () => {
-        const toast = document.getElementById("cari-toast");
-        toast?.classList.remove("cari-toast-visible");
-        window.setTimeout(() => (toast!.hidden = true), 300);
-      });
 
       // Live theme switching (public pages only — GM forces dark)
       if (!document.documentElement.dataset.theme) {

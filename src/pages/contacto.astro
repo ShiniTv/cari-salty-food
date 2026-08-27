@@ -24,7 +24,7 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
         Delivery & <span class="text-[var(--color-orange)]">pick-up</span>
       </h1>
       <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
-        Pedidos por WhatsApp. Sin apps intermedias.
+        Pedí desde el menú o escribinos. Sin apps intermedias.
       </p>
     </header>
 
@@ -55,18 +55,18 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
         )}
 
         <div class="flex flex-wrap items-center gap-x-5 gap-y-3 pt-3">
-          <Button href={SITE.whatsappUrl} size="lg" target="_blank" rel="noopener">Pedir por WhatsApp</Button>
-          <Button href="/menu" variant="link">Ver el menú</Button>
+          <Button href="/menu" size="lg">Ver menú</Button>
+          <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
         </div>
       </div>
 
       <div data-animate="fade-up" class="flex min-w-0 flex-col">
         <div
-          class="relative min-h-[16rem] flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-white/10 bg-[var(--color-tile)] sm:min-h-[20rem] lg:min-h-[28rem]"
+          class="relative min-h-[16rem] flex-1 overflow-hidden rounded-[var(--radius-xl)] border border-white/10 ring-1 ring-white/5 sm:min-h-[20rem] lg:min-h-[28rem]"
         >
           <iframe
             title={`Mapa ${SITE.name}`}
-            class="h-full min-h-[16rem] w-full grayscale contrast-125 sm:min-h-[20rem] lg:min-h-full"
+            class="h-full min-h-[16rem] w-full opacity-90 contrast-[1.05] saturate-[0.85] sm:min-h-[20rem] lg:min-h-full"
             loading="lazy"
             referrerpolicy="no-referrer-when-downgrade"
             src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
@@ -75,20 +75,6 @@ const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.stat
         <p class="mt-3 text-center text-[11px] text-[var(--color-muted)]">
           {SITE.address} · {SITE.city}
         </p>
-      </div>
-    </div>
-
-    <div class="mx-auto mt-14 w-[var(--container)] text-center" data-animate="fade-up">
-      <Label tone="white">¿Listo para un capricho?</Label>
-      <h2 class="font-display mt-3 text-[length:var(--text-2xl)] uppercase leading-tight text-white md:text-[clamp(2rem,4vw,3rem)]">
-        Hacé tu pedido en <span class="text-[var(--color-orange)]">2 minutos</span>
-      </h2>
-      <p class="mx-auto mt-3 max-w-md text-[length:var(--text-base)] text-[var(--color-muted)]">
-        Contanos qué querés y lo tenés caliente en tu puerta. Pagás contra entrega o por Pago Móvil.
-      </p>
-      <div class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-        <Button href={SITE.whatsappUrl} size="lg" target="_blank" rel="noopener">Pedir por WhatsApp</Button>
-        <Button href="/menu" variant="link">Elegir del menú</Button>
       </div>
     </div>
   </section>

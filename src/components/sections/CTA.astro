@@ -1,53 +1,41 @@
 ---
 import Button from "../ui/Button.astro";
-import Sunburst from "../ui/Sunburst.astro";
-import Icon from "../ui/Icon.astro";
+import OptImg from "../ui/OptImg.astro";
 import { SITE } from "../../data/site";
 ---
 
-<section class="relative isolate flex min-h-[85vh] items-center justify-center overflow-hidden py-[var(--space-16)]">
-  <Sunburst />
-  <div
-    class="cari-grain absolute inset-0 -z-10 cari-aura-center"
-    aria-hidden="true"
-  ></div>
+<section class="relative isolate flex min-h-[70vh] items-center justify-center overflow-hidden py-[var(--space-16)]">
+  <div class="hero-bg absolute inset-0 -z-10 overflow-hidden cari-grain">
+    <OptImg
+      src="/media/burger-bacon.jpg"
+      alt=""
+      class="absolute inset-0 h-full w-full scale-[1.06] object-cover object-center opacity-[0.55]"
+      width={1920}
+      height={1080}
+      loading="lazy"
+      decoding="async"
+      sizes="100vw"
+    />
+    <div
+      class="absolute inset-0 bg-gradient-to-b from-[var(--color-bg)]/80 via-[var(--color-bg)]/55 to-[var(--color-bg)]"
+      aria-hidden="true"
+    ></div>
+  </div>
 
-  <div class="relative z-10 mx-auto w-full px-4 text-center" data-animate="fade-up">
-    <div class="mx-auto flex max-w-5xl flex-col items-center">
-      <div data-animate="fade-up">
-        <span class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--color-orange)]">
-          <Icon name="lightning" size={14} strokeWidth={2} />
-          ¿Qué estás esperando?
-        </span>
-      </div>
-
-      <h2 class="font-display mt-3 uppercase leading-[0.9] tracking-tight text-white" data-animate="lines">
-        <span class="lm"><span class="text-[clamp(2.75rem,9vw,8rem)]">¿Hambre?</span></span>
-        <span class="lm" data-animate="rotate" data-from="0" data-by="4">
-          <span class="inline-block bg-gradient-to-b from-[var(--color-orange-soft)] via-[var(--color-orange)] to-[var(--color-orange-deep)] bg-clip-text text-transparent text-[clamp(2.75rem,13vw,12rem)]">
-            Pedí ya
-          </span>
-        </span>
-      </h2>
-
-      <p class="mx-auto mt-5 max-w-lg text-[length:var(--text-base)] leading-relaxed text-white/70 md:text-[length:var(--text-lg)]" data-animate="fade-up">
-        Armá tu pedido en el menú o escribinos por WhatsApp. El crunch llega caliente.
-      </p>
-
-      <div class="relative mt-10 flex flex-wrap items-center justify-center gap-4" data-animate="fade-up">
-        <div data-magnetic="0.18">
-          <Button href="/menu" size="lg">Explorar Menú &amp; Pedir</Button>
-        </div>
-        <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">
-          Chat Directo por WhatsApp
-        </Button>
-
-        <span class="absolute -left-4 -bottom-12 hidden -rotate-3 md:block" aria-hidden="true">
-          <span class="grid h-14 w-14 place-items-center rounded-full bg-[var(--color-tile)] text-[var(--color-orange)] shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-border)]">
-            <Icon name="sparkle" size={22} strokeWidth={1.6} />
-          </span>
-        </span>
-      </div>
+  <div class="relative z-10 mx-auto w-full max-w-3xl px-4 text-center" data-animate="fade-up">
+    <p class="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--color-orange)]">
+      ¿Listo para pedir?
+    </p>
+    <h2 class="font-display mt-4 text-[clamp(2.5rem,8vw,5rem)] uppercase leading-[0.92] tracking-tight text-white" data-animate="lines">
+      <span class="lm"><span>Armá tu pedido</span></span>
+      <span class="lm"><span class="text-[var(--color-orange)]">en minutos</span></span>
+    </h2>
+    <p class="mx-auto mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/70">
+      Elegí del menú, confirmá por acá y te avisamos por WhatsApp cuando esté listo.
+    </p>
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-4" data-animate="fade-up">
+      <Button href="/menu" size="lg">Ver menú</Button>
+      <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
     </div>
   </div>
 </section>

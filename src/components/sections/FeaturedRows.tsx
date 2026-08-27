@@ -12,7 +12,6 @@ export function FeaturedRows({ items }: { items: FeaturedRow[] }) {
     <div className="mx-auto mt-14 flex w-[var(--container-wide)] flex-col">
       {items.map((item, index) => {
         const isEven = index % 2 === 0;
-        const num = String(index + 1).padStart(2, "0");
         return (
           <article
             key={item.id}
@@ -22,11 +21,8 @@ export function FeaturedRows({ items }: { items: FeaturedRow[] }) {
               className={`grid items-center gap-8 md:gap-12 lg:grid-cols-2 ${isEven ? "" : "lg:[direction:rtl]"}`}
             >
               <div className="relative" data-animate={isEven ? "reveal-left" : "reveal-right"}>
-                <span className="feat-num" aria-hidden="true">
-                  {num}
-                </span>
                 <div
-                  className="group relative aspect-[16/11] overflow-hidden rounded-[var(--radius-xl)] border border-white/10 shadow-[var(--shadow-raised)]"
+                  className="group relative aspect-[16/11] overflow-hidden rounded-[var(--radius-xl)] border border-white/10 shadow-[var(--shadow-soft)]"
                   data-animate="img-reveal"
                 >
                   {item.imageSrc && (
@@ -34,7 +30,7 @@ export function FeaturedRows({ items }: { items: FeaturedRow[] }) {
                       src={item.imageSrc}
                       srcSet={item.imageSrcSet}
                       alt={item.title}
-                      className="h-full w-full object-cover transition-transform duration-[var(--duration-slow)] ease-[var(--ease-out)] group-hover:scale-105"
+                      className="h-full w-full object-cover transition-transform duration-[var(--duration-slow)] ease-[var(--ease-out)] group-hover:scale-[1.03]"
                       loading="lazy"
                       decoding="async"
                       width={960}

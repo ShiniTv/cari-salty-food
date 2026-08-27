@@ -257,8 +257,11 @@ select {
   mix-blend-mode: overlay;
 }
 .cari-grain {
-  position: relative;
   isolation: isolate;
+}
+/* Don't force position: relative over Tailwind `absolute`/`fixed` (hero/CTA backgrounds). */
+.cari-grain:where(:not(.absolute):not(.fixed):not(.sticky)) {
+  position: relative;
 }
 
 /* Ambient auras — layered radial glows for hero / CTA */

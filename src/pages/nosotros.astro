@@ -56,53 +56,43 @@ const testimonials = resenas.slice(0, 3).map((r) => ({
 ---
 
 <Layout title={`Nosotros — ${SITE.name}`} description={`La historia de ${SITE.name}: creadores de las burgers #1 de ${SITE.city}.`} forceTheme="dark">
-  {/* HERO */}
-  <section class="relative isolate overflow-hidden pt-[calc(var(--header-h)+3.5rem)] pb-[var(--space-12)]">
-    <div
-      class="pointer-events-none absolute inset-0 -z-10"
-      aria-hidden="true"
-      style="background: radial-gradient(ellipse 60% 50% at 50% 0%, rgba(242,101,34,0.16), transparent 65%);"
-    ></div>
+  {/* HERO — mismo lenguaje que inicio: foto full-bleed + tipo */}
+  <section class="relative isolate flex min-h-[85svh] flex-col justify-end overflow-hidden pt-[var(--header-h)]">
+    <div class="hero-bg absolute inset-0 -z-10 overflow-hidden cari-grain">
+      <OptImg
+        src={heroImg}
+        alt={`Burgers de ${SITE.name}`}
+        class="absolute inset-0 h-full w-full scale-[1.06] object-cover object-center opacity-[0.82]"
+        width={1920}
+        height={1080}
+        loading="eager"
+        fetchpriority="high"
+        decoding="async"
+        sizes="100vw"
+      />
+      <div
+        class="absolute inset-0 bg-gradient-to-b from-[var(--color-bg)]/80 via-[var(--color-bg)]/40 to-[var(--color-bg)]"
+        aria-hidden="true"
+      ></div>
+    </div>
 
-    <div class="mx-auto w-[var(--container)] text-center">
+    <div class="mx-auto w-[var(--container)] px-4 pb-[var(--space-12)] pt-16 text-center">
       <div data-animate="fade-up">
         <Label>Nosotros</Label>
       </div>
-      <h1 class="font-display mt-4 text-[clamp(2.75rem,7vw,6.5rem)] uppercase leading-[0.92] tracking-tight text-white" data-animate="lines">
+      <h1 class="font-display mt-4 text-[clamp(2.75rem,7vw,5.5rem)] uppercase leading-[0.92] tracking-tight text-white" data-animate="lines">
         <span class="lm"><span>Las burgers <span class="text-[var(--color-orange)]">#1</span></span></span>
         <span class="lm"><span>de la ciudad</span></span>
       </h1>
       <p class="mx-auto mt-6 max-w-2xl text-[length:var(--text-lg)] leading-relaxed text-white/70" data-animate="fade-up">
         Somos {SITE.name}: street food con actitud, pan brioche y ese crunch que pedís en stories.
-        Delivery o pick-up en {SITE.city}, siempre por WhatsApp.
+        Delivery o pick-up en {SITE.city}.
       </p>
       <div class="mt-8 flex flex-wrap items-center justify-center gap-4" data-animate="fade-up">
         <Button href="/menu" size="lg">Ver el menú</Button>
         <Button href={SITE.instagramUrl} variant="link" target="_blank" rel="noopener">
           {SITE.instagramHandle}
         </Button>
-      </div>
-    </div>
-
-    {/* Hero image */}
-    <div class="mx-auto mt-14 w-[var(--container-wide)]" data-animate="fade-up">
-      <div class="relative overflow-hidden rounded-[var(--radius-xl)] border border-white/10" data-animate="img-reveal">
-        <OptImg
-          src={heroImg}
-          alt={`Burgers de ${SITE.name}`}
-          class="aspect-[4/3] w-full object-cover sm:aspect-[16/9]"
-          width={1600}
-          height={800}
-          loading="eager"
-          fetchpriority="high"
-          decoding="async"
-          sizes="(min-width: 768px) 1200px, 100vw"
-        />
-        <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent px-6 py-6 sm:px-8 sm:py-8">
-          <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)] md:text-[length:var(--text-2xl)]">
-            aquí serás un poco feliz
-          </p>
-        </div>
       </div>
     </div>
   </section>

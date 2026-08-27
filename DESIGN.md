@@ -123,6 +123,35 @@ Do **not** use `rounded-full` on product/cart chips or menu filters.
 - **Cart ticket** — sticky bar + sheet; rectangular rows
 - **MorphIcon** — spring morphs for binary UI states (menu↔close); static `Icon.astro` for Astro sections
 
+## Hero language (north star)
+
+The home hero ([`Hero.astro`](src/components/sections/Hero.astro)) is the visual contract for the public site. Every other surface should feel like a continuation of it — not a second landing template.
+
+**Principles**
+
+- **Photography leads.** Full-bleed or large crop food imagery + dark veil (`from-bg/75 via-bg/35 to-bg`). Grain/aura support the photo; they are not the main idea.
+- **Type hierarchy:** Pacifico script (brand) → Archivo Black uppercase headline → DM Sans body. Kickers: `11px`, bold, uppercase, wide tracking (`0.16em–0.35em`).
+- **One accent:** orange `#f26522` only. White at 45–75% opacity for secondary copy.
+- **One CTA group:** near-pill primary + text link. No competing orange blocks in the same viewport.
+- **Calm motion:** fade-up, line reveals, subtle zoom on hero photo. No sunbursts, pulse badges, or polaroid stacks on marketing sections.
+- **Chrome consistency:** header, search overlay, toast, cart dock, and sheet share frosted dark material (`backdrop-blur`, hairline border, `--color-header` / `--color-surface`).
+
+**Surface modes**
+
+| Mode | Where | Density |
+|---|---|---|
+| Persuade (marketing) | Home, Nosotros, Contacto | Airy — `--space-unit`, one job per section |
+| Operate (order) | Menú, carrito, portal | Denser — scannable rows, rectangular chips |
+
+**Explicit don'ts (anti-patterns observed in legacy sections)**
+
+- Closing CTA with Sunburst + floating sparkle badge
+- Social gallery with rotated polaroids + pulsing circular Instagram button
+- Menu category blocks that switch to full orange or white “flyer skins”
+- Header search icon that navigates away instead of opening search
+- Toast/sheet/dock with mismatched radius, blur, or easing families
+- `.cari-grain` must not override Tailwind `absolute` on full-bleed backgrounds (see `global.css`)
+
 ## Do's and Don'ts
 
 **Do**
@@ -131,6 +160,7 @@ Do **not** use `rounded-full` on product/cart chips or menu filters.
 - Use `data-animate` + shared motion system for page continuity
 - Prefer `client:load` for islands that can SSR as `null`
 - Respect `prefers-reduced-motion`
+- Extend hero patterns (photo + veil + display type) to Nosotros and quiet CTAs
 
 **Don't**
 
@@ -138,3 +168,4 @@ Do **not** use `rounded-full` on product/cart chips or menu filters.
 - Pill-shape product filters, cart chips, or menu category pills
 - Overlay floating promo stickers on hero media
 - Trust client-sent prices or invent testimonials
+- Sunburst closers, polaroid social grids, or pulsing circular promo CTAs on public pages
