@@ -7,6 +7,18 @@ type Listener = () => void;
 
 let lines: CartLine[] = [];
 const listeners = new Set<Listener>();
+let clientHydrated = false;
+
+function ensureClientHydrated() {
+  if (clientHydrated || typeof window === "undefined") return;
+  clientHydrated = true;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) lines = JSON.parse(raw) as CartLine[];
+  } catch {
+    lines = [];
+  }
+}
 
 function emit() {
   listeners.forEach((l) => l());
@@ -26,6 +38,7 @@ function load() {
   } catch {
     lines = [];
   }
+  clientHydrated = true;
 }
 
 const EMPTY: CartLine[] = [];
@@ -36,6 +49,7 @@ export const cartStore = {
     return () => listeners.delete(listener);
   },
   getSnapshot() {
+    ensureClientHydrated();
     return lines;
   },
   getServerSnapshot() {

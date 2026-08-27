@@ -116,10 +116,10 @@ select {
   }
 }
 
-/* View Transitions */
+/* View Transitions — short crossfade so section swaps feel instant */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 280ms;
+  animation-duration: 90ms;
   animation-timing-function: var(--ease-out);
 }
 

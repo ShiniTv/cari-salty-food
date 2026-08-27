@@ -46,7 +46,7 @@ export default defineConfig({
     remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }],
   },
   prefetch: {
-    defaultStrategy: "viewport",
+    defaultStrategy: "hover",
     prefetchAll: true,
   },
   devToolbar: {

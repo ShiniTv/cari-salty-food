@@ -84,7 +84,7 @@ const closes = hoursParsed
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <ClientRouter />
+    <ClientRouter fallback="swap" />
     {archivoBlackUrl && (
       <link rel="preload" href={archivoBlackUrl} as="font" type="font/woff2" crossorigin />
     )}
@@ -158,11 +158,19 @@ const closes = hoursParsed
       <slot />
     </main>
     {!noFooter && <Footer />}
-    {!noCart && <CartTicket client:load />}
-    {!noHeader && <GlobalSearch client:load />}
-    <div id="cart-live" class="sr-only" aria-live="polite"></div>
+    {!noCart && (
+      <div id="cari-cart-root" transition:persist="cari-cart">
+        <CartTicket client:load />
+      </div>
+    )}
+    {!noHeader && (
+      <div id="cari-search-root" transition:persist="cari-search">
+        <GlobalSearch client:load />
+      </div>
+    )}
+    <div id="cart-live" class="sr-only" aria-live="polite" transition:persist="cari-live"></div>
 
-    <div id="cari-toast" class="cari-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <div id="cari-toast" class="cari-toast" role="status" aria-live="polite" aria-atomic="true" hidden transition:persist="cari-toast">
       <span id="cari-toast-label" class="min-w-0 truncate"></span>
       <button id="cari-toast-action" type="button" class="cari-toast-action" hidden>
         Ver pedido <span aria-hidden="true">›</span>

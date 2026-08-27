@@ -143,6 +143,22 @@ export function CartTicket() {
     return () => window.removeEventListener("cari:cart-open", onOpen);
   }, []);
 
+  // Persisted island: close the sheet on ClientRouter swaps so Lenis/body lock
+  // never leaks across pages, and the dock stays as a quiet floating CTA.
+  useEffect(() => {
+    const onNav = () => {
+      setOpen(false);
+      setSheetView(1);
+      setSuccess(null);
+      setServerError("");
+      setFieldErrors({});
+      document.body.style.overflow = "";
+      setLenisLocked(false);
+    };
+    document.addEventListener("astro:page-load", onNav);
+    return () => document.removeEventListener("astro:page-load", onNav);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     let cancelled = false;

@@ -421,6 +421,7 @@ export async function initMotion() {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const path = window.location.pathname;
   const isStaff = /^\/(gm|pos|cocina)(\/|$)/.test(path);
+  const pathChanged = lastPath !== "" && lastPath !== path;
 
   // Staff pages lock the viewport. Lenis from the public site (html.lenis { height: auto })
   // must not survive a ClientRouter swap onto /gm|/pos|/cocina.
@@ -430,12 +431,21 @@ export async function initMotion() {
     return;
   }
 
-  // View Transitions replace DOM; kill prior triggers and allow re-bind.
-  if (lastPath !== "" && lastPath !== path) {
+  // ClientRouter swap: kill old triggers and show content immediately.
+  // Re-running every entrance tween after each nav is what made section
+  // changes feel laggy (GSAP import + ScrollTrigger bind on the critical path).
+  if (pathChanged) {
     scrollTriggerRef?.getAll().forEach((t) => t.kill());
     cleanupMouse();
     resetAnimatedFlags();
+    revealBase();
+    lastPath = path;
+    if (reduced) return;
+    // Keep Lenis; only re-bind cheap scrub/hero effects when idle.
+    scheduleIdleBind(path);
+    return;
   }
+
   lastPath = path;
 
   if (reduced) {
@@ -446,36 +456,95 @@ export async function initMotion() {
   // Keep GSAP out of the critical path when the page has nothing to animate.
   if (!document.querySelector("[data-animate]")) return;
 
+  await bindMotionFull();
+}
+
+let idleHandle: number | undefined;
+
+function scheduleIdleBind(path: string) {
+  if (idleHandle) {
+    if (typeof cancelIdleCallback === "function") cancelIdleCallback(idleHandle);
+    else window.clearTimeout(idleHandle);
+  }
+  const run = () => {
+    idleHandle = undefined;
+    if (window.location.pathname !== path) return;
+    void bindMotionLight();
+  };
+  if (typeof requestIdleCallback === "function") {
+    idleHandle = requestIdleCallback(run, { timeout: 500 }) as unknown as number;
+  } else {
+    idleHandle = window.setTimeout(run, 50) as unknown as number;
+  }
+}
+
+async function ensureGsap() {
   const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
     import("gsap"),
     import("gsap/ScrollTrigger"),
   ]);
   gsap.registerPlugin(ScrollTrigger);
   scrollTriggerRef = ScrollTrigger;
+  return { gsap, ScrollTrigger };
+}
 
-  if (!IS_TOUCH && !initialized) {
-    try {
-      const { default: Lenis } = await import("lenis");
-      lenisInstance?.destroy();
-      const lenis = new Lenis({
-        duration: 1.05,
-        easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-      });
-      lenisInstance = lenis;
-      if (typeof window !== "undefined") (window as any).__cariLenis = lenis;
-      cancelAnimationFrame(rafId);
-      const raf = (time: number) => {
-        lenis.raf(time);
-        rafId = requestAnimationFrame(raf);
-      };
+async function ensureLenis(
+  gsap: typeof import("gsap").default,
+  ScrollTrigger: typeof import("gsap/ScrollTrigger").ScrollTrigger,
+) {
+  if (IS_TOUCH || initialized) return;
+  try {
+    const { default: Lenis } = await import("lenis");
+    lenisInstance?.destroy();
+    const lenis = new Lenis({
+      duration: 0.7,
+      easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+    lenisInstance = lenis;
+    (window as any).__cariLenis = lenis;
+    cancelAnimationFrame(rafId);
+    const raf = (time: number) => {
+      lenis.raf(time);
       rafId = requestAnimationFrame(raf);
-      lenis.on("scroll", ScrollTrigger.update);
-      initialized = true;
-    } catch {
-      // Lenis optional
+    };
+    rafId = requestAnimationFrame(raf);
+    lenis.on("scroll", ScrollTrigger.update);
+
+    // In-page anchors (#categorias, menu index) should jump, not ease for 1s.
+    if (!(window as any).__cariLenisAnchors) {
+      (window as any).__cariLenisAnchors = true;
+      document.addEventListener(
+        "click",
+        (e) => {
+          const t = e.target;
+          if (!(t instanceof Element)) return;
+          const a = t.closest("a[href^='#']") as HTMLAnchorElement | null;
+          if (!a || !a.hash || a.origin !== window.location.origin) return;
+          if (a.pathname !== window.location.pathname) return;
+          const el = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+          const lenisNow = (window as any).__cariLenis as
+            | { scrollTo: (t: HTMLElement, o?: object) => void }
+            | undefined;
+          if (!el || !lenisNow?.scrollTo) return;
+          e.preventDefault();
+          lenisNow.scrollTo(el, { offset: -72, duration: 0.45 });
+          history.pushState(null, "", a.hash);
+        },
+        { capture: true },
+      );
     }
+
+    initialized = true;
+  } catch {
+    // Lenis optional
   }
+}
+
+/** First load: full entrance + scrub suite. */
+async function bindMotionFull() {
+  const { gsap, ScrollTrigger } = await ensureGsap();
+  await ensureLenis(gsap, ScrollTrigger);
 
   setupFadeUp(gsap, ScrollTrigger);
   setupParallax(gsap, ScrollTrigger);
@@ -495,7 +564,27 @@ export async function initMotion() {
   ScrollTrigger.refresh();
 }
 
+/** After ClientRouter swap: only scrub/magnetic — content already visible. */
+async function bindMotionLight() {
+  if (!document.querySelector("[data-animate]")) return;
+  const { gsap, ScrollTrigger } = await ensureGsap();
+  await ensureLenis(gsap, ScrollTrigger);
+
+  setupHeroZoom(gsap, ScrollTrigger);
+  setupHeroExit(gsap, ScrollTrigger);
+  setupParallax(gsap, ScrollTrigger);
+  setupProgress(gsap, ScrollTrigger);
+  setupMagnetic(gsap);
+
+  ScrollTrigger.refresh();
+}
+
 export function destroyMotion() {
+  if (idleHandle) {
+    if (typeof cancelIdleCallback === "function") cancelIdleCallback(idleHandle);
+    else window.clearTimeout(idleHandle);
+    idleHandle = undefined;
+  }
   cancelAnimationFrame(rafId);
   lenisInstance?.destroy();
   lenisInstance = null;
