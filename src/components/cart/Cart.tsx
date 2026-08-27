@@ -38,7 +38,7 @@ const iconBtn =
   "inline-flex h-8 w-8 shrink-0 items-center justify-center text-white/45 transition hover:text-white active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 const kicker = "text-[10px] font-medium uppercase tracking-[0.16em] text-white/35";
 const ctaClass =
-  "flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
+  "flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
 
 type SuccessState = {
   codigo: string;
@@ -75,6 +75,7 @@ export function CartTicket() {
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const usdVes = useUsdVesRate();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const nombreRef = useRef<HTMLInputElement>(null);
@@ -170,6 +171,41 @@ export function CartTicket() {
       cancelled = true;
     };
   }, [open, revalidate]);
+
+  useEffect(() => {
+    if (!open || sheetView !== 3) return;
+    const root = scrollRef.current;
+    if (!root) return;
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement) || !root.contains(t)) return;
+      if (!t.matches("input, textarea, select")) return;
+      requestAnimationFrame(() => {
+        t.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    };
+    root.addEventListener("focusin", onFocus);
+    return () => root.removeEventListener("focusin", onFocus);
+  }, [open, sheetView]);
+
+  useEffect(() => {
+    if (!open || sheetView !== 3) return;
+    const vv = window.visualViewport;
+    const root = scrollRef.current;
+    if (!vv || !root) return;
+    const syncInset = () => {
+      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      root.style.paddingBottom = inset > 0 ? `${inset + 16}px` : "";
+    };
+    vv.addEventListener("resize", syncInset);
+    vv.addEventListener("scroll", syncInset);
+    syncInset();
+    return () => {
+      vv.removeEventListener("resize", syncInset);
+      vv.removeEventListener("scroll", syncInset);
+      root.style.paddingBottom = "";
+    };
+  }, [open, sheetView]);
 
   useEffect(() => {
     if (!open) return;
@@ -367,30 +403,30 @@ export function CartTicket() {
             type="button"
             onClick={() => setOpen(true)}
             aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
-            className="group cari-frost fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center justify-between gap-3 rounded-[var(--radius-lg)] py-2 pl-3 pr-2 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
+            className="group cari-frost fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3.5 rounded-[var(--radius-lg)] py-2.5 pl-3 pr-4 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/18 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
           >
             <span className="relative flex items-center justify-center">
-              <span className="flex h-10 w-10 items-center justify-center bg-black text-white">
-                <CariIcon name="bag" size={20} />
+              <span className="flex h-9 w-9 items-center justify-center text-white/90">
+                <CariIcon name="bag" size={18} />
               </span>
               <span
                 key={count}
-                className="cari-pop absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[11px] font-bold leading-none text-black ring-2 ring-[var(--color-surface)]"
+                className="cari-pop absolute -right-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[10px] font-bold leading-none text-black ring-2 ring-[var(--color-surface)]"
               >
                 {count}
               </span>
             </span>
 
             <span className="flex min-w-0 flex-col items-start leading-none">
-              <span className="text-[13px] font-medium text-[var(--color-white)]">Ver pedido</span>
-              <span className="mt-1 text-[11px] text-[var(--color-muted)]">
+              <span className="text-[13px] font-medium tracking-tight text-white">Ver pedido</span>
+              <span className="mt-1 text-[11px] text-white/40">
                 {count} {count === 1 ? "ítem" : "ítems"}
               </span>
             </span>
 
             <span
               key={total}
-              className="cari-pop flex items-center gap-1 bg-[var(--color-orange)] px-3.5 py-2 text-[14px] font-semibold tabular-nums text-black transition-colors group-hover:bg-[var(--color-orange-soft)]"
+              className="cari-pop ml-1 border-l border-white/10 pl-3.5 text-[14px] font-semibold tabular-nums tracking-tight text-white"
             >
               {formatPrice(total)}
             </span>
@@ -435,57 +471,56 @@ export function CartTicket() {
             {success ? (
               <div className="cari-scroll-ghost flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-5" data-lenis-prevent>
                 <div className="flex flex-col items-center text-center">
-                  <span className="cari-check">
-                    <CariIcon name="check" size={28} className="text-black" />
-                  </span>
-                  <h3 className="mt-4 text-[15px] font-semibold text-[var(--color-white)]">Pedido confirmado</h3>
-                  <p className="mt-1 text-[13px] text-[var(--color-muted)]">
-                    Guardá el código y compartí tu enlace para el seguimiento.
+                  <p className="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
+                  <h3 className="mt-4 font-display text-2xl uppercase leading-none tracking-tight text-white">
+                    Pedido confirmado
+                  </h3>
+                  <p className="mt-2 max-w-[16rem] text-[13px] leading-relaxed text-white/50">
+                    Guardá el código y seguí tu pedido en el enlace.
                   </p>
 
-                  <div className="mt-5 w-full bg-[var(--color-bg-elevated)] px-5 py-5">
-                    <div className="flex items-center justify-center gap-2">
+                  <div className="cari-frost mt-6 w-full rounded-[var(--radius-lg)] px-5 py-5 text-left ring-1 ring-white/10">
+                    <div className="flex items-center justify-between gap-2">
                       <span className={kicker}>Código</span>
                       <button
                         type="button"
                         onClick={copyCode}
-                        className="inline-flex items-center gap-1 border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-white/50 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                        className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-white/50 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                       >
                         <CariMorphIcon from="copy" to="check" active={copied} size={14} />
                         {copied ? "Copiado" : "Copiar"}
                       </button>
                     </div>
-                    <p className="mt-2 font-display text-[2.25rem] leading-none tracking-wide text-[var(--color-orange)]">
+                    <p className="mt-2 text-center font-display text-[2rem] leading-none tracking-wide text-[var(--color-orange)]">
                       {success.codigo}
                     </p>
-                    <p className="mt-2 text-[14px] text-[var(--color-muted)]">
+                    <p className="mt-3 text-center text-[14px] text-white/55">
                       Total estimado {formatPrice(success.total)}
                       {usdVes != null && (
                         <span className="ml-1.5">· ≈ {formatVes(toVes(success.total, usdVes))} Bs</span>
                       )}
                     </p>
-                  </div>
-
-                  <div className="mt-3 w-full space-y-1.5 bg-[var(--color-bg-elevated)] px-5 py-4 text-left text-[13px]">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--color-muted)]">Modalidad</span>
-                      <span className="font-medium text-[var(--color-white)]">
-                        {tipo === "delivery" ? "Delivery" : "Pick-up"}
-                      </span>
-                    </div>
-                    {tipo === "delivery" && direccion && (
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="text-[var(--color-muted)]">Dirección</span>
-                        <span className="max-w-[60%] truncate text-right font-medium text-[var(--color-white)]">
-                          {direccion}
+                    <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-4 text-[13px]">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-white/45">Modalidad</span>
+                        <span className="font-medium text-white">
+                          {tipo === "delivery" ? "Delivery" : "Pick-up"}
                         </span>
                       </div>
-                    )}
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--color-muted)]">Contacto</span>
-                      <span className="truncate font-medium text-[var(--color-white)]">
-                        {nombre} · {telefono}
-                      </span>
+                      {tipo === "delivery" && direccion && (
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-white/45">Dirección</span>
+                          <span className="max-w-[60%] truncate text-right font-medium text-white">
+                            {direccion}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-white/45">Contacto</span>
+                        <span className="truncate font-medium text-white">
+                          {nombre} · {telefono}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -508,7 +543,7 @@ export function CartTicket() {
                   <button
                     type="button"
                     onClick={notifyWhatsApp}
-                    className="flex min-h-10 w-full items-center justify-center gap-2 border border-white/12 text-[13px] font-medium text-white transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] border border-white/12 text-[13px] font-medium text-white/70 transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                   >
                     <CariIcon name="chat" size={15} />
                     Avisar por WhatsApp
@@ -539,6 +574,7 @@ export function CartTicket() {
             ) : (
               <>
                 <div
+                  ref={scrollRef}
                   className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5"
                   data-lenis-prevent
                 >
@@ -964,46 +1000,10 @@ export function CartTicket() {
         .cari-row { transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out); }
         .cari-row-leave { opacity: 0; transform: translateX(-1.5rem); pointer-events: none; }
 
-        .cari-check {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 3.5rem;
-          height: 3.5rem;
-          border-radius: 0;
-          background: var(--color-orange);
-        }
-        .cari-check svg { overflow: visible; }
-
-        .cari-undo {
-          position: fixed;
-          left: 50%;
-          top: calc(var(--header-h) + 0.75rem);
-          z-index: 70;
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          max-width: min(92vw, 24rem);
-          transform: translate(-50%, 0);
-          border-radius: 0;
-          background: var(--color-surface);
-          border: 1px solid var(--color-border);
-          box-shadow: var(--shadow-raised);
-          color: var(--color-white);
-          padding: 0.4rem 0.4rem 0.4rem 1rem;
-          font-size: 13px;
-          animation: cari-drop var(--duration-base) var(--ease-out) both;
-        }
-        @keyframes cari-drop {
-          from { opacity: 0; transform: translate(-50%, -8px); }
-          to { opacity: 1; transform: translate(-50%, 0); }
-        }
-
         @media (prefers-reduced-motion: reduce) {
           .cari-pop,
           .cari-overlay,
-          .cari-sheet,
-          .cari-undo {
+          .cari-sheet {
             animation: none;
           }
           .cari-row {

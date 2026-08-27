@@ -110,7 +110,7 @@ const compactField =
   "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none";
 
 const SITE_PHOTOS: { key: string; label: string; apartado: string; fallback: string }[] = [
-  { key: "hero_bg", label: "Fondo del hero", apartado: "Inicio", fallback: "/media/hero-bg.png" },
+  { key: "hero_bg", label: "Fondo del hero", apartado: "Inicio", fallback: "/media/hero-bg.avif" },
   { key: "nosotros_hero", label: "Hero nosotros", apartado: "Nosotros", fallback: "/media/burger-duo.jpg" },
   { key: "nosotros_cocina", label: "Nuestra cocina", apartado: "Nosotros", fallback: "/media/burger-hands.jpg" },
   { key: "nosotros_mesa", label: "Para la mesa", apartado: "Nosotros", fallback: "/media/food-3.jpg" },

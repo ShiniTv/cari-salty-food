@@ -24,6 +24,8 @@ interface Props {
   lockViewport?: boolean;
   /** Preload Pacifico only on pages that show script type above the fold (Home). */
   preloadPacifico?: boolean;
+  /** LCP hero / above-the-fold image preload (home). */
+  lcpImage?: { href: string; srcset?: string; sizes?: string };
 }
 
 const {
@@ -37,6 +39,7 @@ const {
   forceTheme,
   lockViewport = false,
   preloadPacifico = false,
+  lcpImage,
 } = Astro.props;
 
 const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
@@ -90,6 +93,16 @@ const closes = hoursParsed
     )}
     {dmSans400Url && (
       <link rel="preload" href={dmSans400Url} as="font" type="font/woff2" crossorigin />
+    )}
+    {lcpImage && (
+      <link
+        rel="preload"
+        as="image"
+        href={lcpImage.href}
+        imagesrcset={lcpImage.srcset}
+        imagesizes={lcpImage.sizes ?? "100vw"}
+        fetchpriority="high"
+      />
     )}
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",

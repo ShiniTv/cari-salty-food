@@ -1,5 +1,6 @@
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuItem } from "../../data/menu";
+import { CariIcon } from "../ui/CariIcon";
 
 export type FeaturedRow = MenuItem & {
   imageSrc?: string;
@@ -25,7 +26,7 @@ export function FeaturedRows({ items }: { items: FeaturedRow[] }) {
                   className="group relative aspect-[16/11] overflow-hidden rounded-[var(--radius-xl)] border border-white/10 shadow-[var(--shadow-soft)]"
                   data-animate="img-reveal"
                 >
-                  {item.imageSrc && (
+                  {item.imageSrc ? (
                     <img
                       src={item.imageSrc}
                       srcSet={item.imageSrcSet}
@@ -37,6 +38,10 @@ export function FeaturedRows({ items }: { items: FeaturedRow[] }) {
                       height={660}
                       sizes="(min-width: 1024px) 50vw, 100vw"
                     />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center bg-white/[0.03] text-white/20">
+                      <CariIcon name="bag" size={32} />
+                    </span>
                   )}
                 </div>
               </div>
@@ -47,10 +52,7 @@ export function FeaturedRows({ items }: { items: FeaturedRow[] }) {
                 data-delay="0.08"
               >
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--color-orange)]/30 bg-[var(--color-orange)]/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-orange)]">
-                    Destacado
-                  </span>
-                  <span className="inline-flex items-center rounded-[var(--radius-md)] bg-[var(--color-orange)] px-3 py-1 text-[13px] font-bold tabular-nums text-black">
+                  <span className="inline-flex items-center rounded-[var(--radius-md)] bg-white/95 px-3 py-1 text-[13px] font-bold tabular-nums text-black">
                     {formatPrice(item.price)}
                   </span>
                 </div>

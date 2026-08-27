@@ -8,7 +8,7 @@ interface Props {
   image?: string;
 }
 
-const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
+const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 ---
 
 <section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden pt-[var(--header-h)] pb-8 sm:pb-10">
@@ -20,7 +20,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.png" } = Astro.props;
       id="hero-img"
       src={image}
       alt={`Hamburguesas y comida callejera de ${SITE.name} en ${SITE.city}`}
-      class="absolute inset-0 h-full w-full scale-[1.08] object-cover object-center opacity-[0.88]"
+      class="absolute inset-0 h-full w-full scale-[1.04] object-cover object-center opacity-[0.88]"
       data-animate="hero-zoom"
       width={1920}
       height={1080}

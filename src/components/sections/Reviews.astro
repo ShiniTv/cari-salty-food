@@ -21,120 +21,121 @@ const stars = (n: number) => "★".repeat(starCount(n));
 const visible = items
   .filter((r) => (r.texto || "").trim().length > 0 && (r.autor || "").trim().length > 0)
   .slice(0, 6);
-const avg =
-  visible.length > 0
-    ? (visible.reduce((acc, r) => acc + starCount(r.estrellas), 0) / visible.length).toFixed(1)
-    : "5.0";
-/** Double the list for seamless marquee (translateX -50%). */
-const loop = (list: Resena[]) => [...list, ...list];
+const hasReviews = visible.length > 0;
+const avg = hasReviews
+  ? (visible.reduce((acc, r) => acc + starCount(r.estrellas), 0) / visible.length).toFixed(1)
+  : null;
 ---
 
-<section class="py-[var(--space-unit)] overflow-hidden">
-  <div class="mx-auto grid w-[var(--container-wide)] items-start gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-14">
-    {/* Resumen sticky */}
+<section class="py-[var(--space-unit)]">
+  <div class="mx-auto grid w-[var(--container-wide)] items-start gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
     <div class="lg:sticky lg:top-[calc(var(--header-h)+2rem)] lg:self-start">
       <div class="max-w-md">
         <div data-animate="fade-up">
           <Label>La gente opina</Label>
         </div>
-        <h2 class="font-display mt-2.5 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white" data-animate="lines">
-          <span class="lm"><span>Calificación</span></span>
-          <span class="lm"><span>{avg}<span class="text-[var(--color-orange)]">/5</span></span></span>
-        </h2>
+        {
+          hasReviews ? (
+            <>
+              <h2
+                class="font-display mt-2.5 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white"
+                data-animate="lines"
+              >
+                <span class="lm">
+                  <span>
+                    {avg}
+                    <span class="text-[var(--color-orange)]">/5</span>
+                  </span>
+                </span>
+                <span class="lm">
+                  <span>estrellas</span>
+                </span>
+              </h2>
 
-        <div class="mt-6 flex items-center gap-4" data-animate="fade-up">
-          <span class="font-display text-6xl leading-none text-[var(--color-orange)]" data-count={avg} data-suffix="">
-            {avg}
-          </span>
-          <div>
-            <p class="text-lg tracking-wider text-[var(--color-orange)]" aria-label={`${avg} de 5 estrellas`}>
-              {stars(Math.round(parseFloat(avg)))}
-            </p>
-            <p class="mt-1 text-[13px] text-[var(--color-muted)]">
-              {visible.length} {visible.length === 1 ? "reseña" : "reseñas"} reales · {SITE.city}
-            </p>
-          </div>
-        </div>
+              <p
+                class="mt-4 text-[13px] tracking-[0.12em] text-[var(--color-orange)]"
+                aria-label={`${avg} de 5 estrellas`}
+              >
+                {stars(Math.round(parseFloat(avg!)))}
+              </p>
+              <p class="mt-2 text-[13px] text-white/50">
+                {visible.length} {visible.length === 1 ? "reseña" : "reseñas"} reales · {SITE.city}
+              </p>
+            </>
+          ) : (
+            <>
+              <p class="font-script mt-3 text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">
+                cari
+              </p>
+              <h2
+                class="font-display mt-4 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white"
+                data-animate="fade-up"
+              >
+                Pronto más voces
+              </h2>
+            </>
+          )
+        }
 
-        <p class="mt-5 text-sm leading-relaxed text-[var(--color-muted)]" data-animate="fade-up">
-          Comentarios de quienes ya probaron las burgers #1 de la ciudad, tomados de nuestro Instagram.
+        <p class="mt-5 text-sm leading-relaxed text-white/60" data-animate="fade-up">
+          {
+            hasReviews
+              ? "Lo que dicen quienes ya probaron las burgers #1 de la ciudad."
+              : "Seguinos en Instagram y dejá tu reseña cuando pruebes las burgers #1 de la ciudad."
+          }
         </p>
 
-        <div class="mt-7" data-animate="fade-up">
-          <Button href="/nosotros" variant="ghost">Conocé la historia</Button>
+        <div class="mt-7 flex flex-wrap gap-4" data-animate="fade-up">
+          {hasReviews ? (
+            <Button href="/nosotros" variant="link">
+              Conocé la historia
+            </Button>
+          ) : (
+            <>
+              <Button href={SITE.instagramUrl} variant="link" target="_blank" rel="noopener">
+                Ver en Instagram
+              </Button>
+              <Button href="/menu" variant="link">
+                Ver menú
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>
 
-    {/* Carrusel marquee de reseñas */}
-    {visible.length > 0 && (
-      <div class="flex flex-col gap-4" data-animate="fade-up">
-        <div class="cari-marquee">
-          <div class="cari-marquee-track rev-track rev-track-a gap-4">
-            {loop(visible).map((r, i) => (
-              <figure
-                key={`a-${r.id}-${i}`}
-                class="w-[min(82vw,22rem)] shrink-0 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-tile)] p-6 sm:p-7"
-                aria-hidden={i > 0 ? true : undefined}
-              >
-                <p class="text-sm tracking-wider text-[var(--color-orange)]" aria-label={`${starCount(r.estrellas)} de 5 estrellas`}>
+    {
+      hasReviews ? (
+        <ul class="divide-y divide-white/[0.06] border-y border-white/[0.06]" data-animate="fade-up">
+          {
+            visible.map((r) => (
+              <li class="py-5 sm:py-6">
+                <p
+                  class="text-[12px] tracking-[0.14em] text-[var(--color-orange)]"
+                  aria-label={`${starCount(r.estrellas)} de 5 estrellas`}
+                >
                   {stars(r.estrellas)}
                 </p>
-                <blockquote class="mt-3.5 text-[15px] leading-relaxed text-white/80">“{r.texto}”</blockquote>
-                <figcaption class="mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                <blockquote class="mt-3 text-[15px] leading-relaxed text-white/80 sm:text-[16px]">
+                  “{r.texto}”
+                </blockquote>
+                <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">
                   {r.autor}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
+                </p>
+              </li>
+            ))
+          }
+        </ul>
+      ) : (
+        <div
+          class="flex flex-col items-start justify-center rounded-[var(--radius-lg)] border border-white/[0.06] bg-white/[0.02] px-6 py-10 sm:px-8"
+          data-animate="fade-up"
+        >
+          <p class="text-[15px] leading-relaxed text-white/55">
+            Todavía no hay reseñas publicadas en el sitio. Cuando sumemos las primeras, las vas a ver acá.
+          </p>
         </div>
-        <div class="cari-marquee" aria-hidden="true">
-          <div class="cari-marquee-track rev-track rev-track-b gap-4">
-            {loop([...visible].reverse()).map((r, i) => (
-              <figure
-                key={`b-${r.id}-${i}`}
-                class="w-[min(82vw,22rem)] shrink-0 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-tile)] p-6 sm:p-7"
-                aria-hidden="true"
-              >
-                <p class="text-sm tracking-wider text-[var(--color-orange)]">{stars(r.estrellas)}</p>
-                <blockquote class="mt-3.5 text-[15px] leading-relaxed text-white/80">“{r.texto}”</blockquote>
-                <figcaption class="mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">
-                  {r.autor}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
-      </div>
-    )}
+      )
+    }
   </div>
 </section>
-
-<style>
-  .rev-track {
-    width: max-content;
-  }
-  .rev-track-a {
-    animation: rev-a 38s linear infinite;
-  }
-  .rev-track-b {
-    animation: rev-b 44s linear infinite;
-  }
-  @keyframes rev-a {
-    from { transform: translateX(0); }
-    to { transform: translateX(-50%); }
-  }
-  @keyframes rev-b {
-    from { transform: translateX(-50%); }
-    to { transform: translateX(0); }
-  }
-  .cari-marquee:hover .rev-track {
-    animation-play-state: paused;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .rev-track-a,
-    .rev-track-b {
-      animation: none;
-    }
-  }
-</style>

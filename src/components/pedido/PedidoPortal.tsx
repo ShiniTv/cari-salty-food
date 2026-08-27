@@ -32,19 +32,16 @@ type PagoInfo = {
   instrucciones: string;
 };
 
-const STATUS_FLOW: PedidoEstado[] = [
-  "nuevo",
-  "disponible",
-  "esperando_pago",
-  "pagado",
-  "en_preparacion",
-  "listo",
-  "entregado",
+const MACRO_PHASES = [
+  { id: "recibido", label: "Recibido", states: ["nuevo", "disponible", "no_disponible"] as PedidoEstado[] },
+  { id: "pago", label: "Pago", states: ["esperando_pago", "pago_en_revision", "pagado"] as PedidoEstado[] },
+  { id: "cocina", label: "Cocina", states: ["en_preparacion"] as PedidoEstado[] },
+  { id: "listo", label: "Listo", states: ["listo", "entregado"] as PedidoEstado[] },
 ];
 
-function statusIndex(estado: PedidoEstado): number {
-  const i = STATUS_FLOW.indexOf(estado);
-  return i >= 0 ? i : 0;
+function macroIndex(estado: PedidoEstado): number {
+  const idx = MACRO_PHASES.findIndex((p) => p.states.includes(estado));
+  return idx >= 0 ? idx : 0;
 }
 
 const calmCopy: Partial<Record<PedidoEstado, string>> = {
@@ -188,21 +185,21 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       </header>
 
       {estado !== "no_disponible" && estado !== "cancelado" && (
-        <ol className="mt-8 flex items-center justify-between gap-1" aria-label="Progreso del pedido">
-          {STATUS_FLOW.map((s, idx) => {
-            const current = statusIndex(estado);
+        <ol className="mt-8 grid grid-cols-4 gap-2" aria-label="Progreso del pedido">
+          {MACRO_PHASES.map((phase, idx) => {
+            const current = macroIndex(estado);
             const done = idx <= current;
             const active = idx === current;
             return (
-              <li key={s} className="flex flex-1 flex-col items-center gap-1.5">
+              <li key={phase.id} className="flex flex-col items-center gap-2">
                 <span
-                  className={`h-1.5 w-full max-w-[2.5rem] rounded-[1px] transition-colors ${
+                  className={`h-1 w-full rounded-[1px] transition-colors ${
                     done ? "bg-[var(--color-orange)]" : "bg-white/10"
-                  } ${active ? "ring-1 ring-[var(--color-orange)]/40" : ""}`}
+                  } ${active ? "ring-1 ring-[var(--color-orange)]/35" : ""}`}
                   aria-hidden="true"
                 />
-                <span className={`text-[9px] font-bold uppercase tracking-wide ${done ? "text-white/70" : "text-white/25"}`}>
-                  {ESTADO_LABELS[s]?.split(" ")[0] ?? s}
+                <span className={`text-[10px] font-bold uppercase tracking-[0.12em] ${done ? "text-white/70" : "text-white/30"}`}>
+                  {phase.label}
                 </span>
               </li>
             );
@@ -243,10 +240,10 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                       src={img}
                       alt=""
                       loading="lazy"
-                      className="h-11 w-11 shrink-0 rounded-lg object-cover bg-white/5 ring-1 ring-white/10"
+                        className="h-11 w-11 shrink-0 rounded-[var(--radius-sm)] object-cover bg-white/5 ring-1 ring-white/10"
                     />
                   ) : (
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/5 text-white/30 ring-1 ring-white/10">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-white/5 text-white/30 ring-1 ring-white/10">
                       <CariIcon name="bag" size={20} />
                     </span>
                   )}
@@ -358,7 +355,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             })}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] bg-white/8 text-[14px] font-medium text-white/80 transition hover:bg-white/12"
+            className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] border border-white/12 text-[14px] font-medium text-white/70 transition hover:text-white"
           >
             Compartir por WhatsApp
           </a>

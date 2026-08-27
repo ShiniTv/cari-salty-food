@@ -1,0 +1,28 @@
+---
+import type { OpenStatus } from "../../lib/hours";
+
+interface Props {
+  status: OpenStatus;
+}
+
+const { status } = Astro.props;
+---
+
+{
+  !status.open && (
+    <div
+      class="border-y border-white/[0.06] bg-white/[0.02] px-4 py-3 text-center"
+      role="status"
+    >
+      <p class="text-[12px] font-medium tracking-wide text-white/70">
+        <span class="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-[1px] bg-[var(--color-orange)]" aria-hidden="true"></span>
+        {status.label}
+        <span class="mx-2 text-white/25" aria-hidden="true">·</span>
+        <span class="text-white/45">{status.hoursRaw}</span>
+      </p>
+      <p class="mt-1 text-[12px] text-white/40">
+        Podés ver el menú; los pedidos se confirman cuando abrimos.
+      </p>
+    </div>
+  )
+}

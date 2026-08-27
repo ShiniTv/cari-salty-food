@@ -18,23 +18,29 @@ for (const [path, mod] of Object.entries(modules)) {
 
 const EXT_FALLBACKS = [".jpg", ".jpeg", ".png", ".webp", ".avif"] as const;
 
+/** Resolve a `/media/...` key to the bundled asset key (extension fallbacks). */
+export function resolveMediaKey(src?: string | null): string | undefined {
+  if (!src) return undefined;
+  if (isRemoteImage(src)) return src;
+  if (LOCAL_MEDIA[src]) return src;
+  const m = src.match(/^(.*?)(\.[a-z0-9]+)?$/i);
+  if (m) {
+    const base = m[1];
+    for (const ext of EXT_FALLBACKS) {
+      const key = `${base}${ext}`;
+      if (LOCAL_MEDIA[key]) return key;
+    }
+  }
+  return src;
+}
+
 /** Resolve a `/media/...` key (or remote URL) to a browser-ready src. */
 export function resolveMediaSrc(src?: string | null): string | undefined {
   if (!src) return undefined;
   if (isRemoteImage(src)) return src;
 
-  const direct = LOCAL_MEDIA[src];
-  if (direct?.src) return direct.src;
-
-  // Menu may point at `.jpg` while only `.webp`/`.avif` exist on disk.
-  const m = src.match(/^(.*?)(\.[a-z0-9]+)?$/i);
-  if (m) {
-    const base = m[1];
-    for (const ext of EXT_FALLBACKS) {
-      const hit = LOCAL_MEDIA[`${base}${ext}`];
-      if (hit?.src) return hit.src;
-    }
-  }
+  const key = resolveMediaKey(src);
+  if (key && LOCAL_MEDIA[key]?.src) return LOCAL_MEDIA[key].src;
   return undefined;
 }
 

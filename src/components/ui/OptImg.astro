@@ -1,7 +1,7 @@
 ---
 import { getImage } from "astro:assets";
 import type { HTMLAttributes } from "astro/types";
-import { LOCAL_MEDIA, isRemoteImage } from "../../lib/img";
+import { LOCAL_MEDIA, isRemoteImage, resolveMediaKey } from "../../lib/img";
 
 type Props = {
   src: string;
@@ -41,13 +41,14 @@ let srcset: string | undefined;
 let avifSrcset: string | undefined;
 let webpSrcset: string | undefined;
 
-const local = LOCAL_MEDIA[src];
+const mediaKey = resolveMediaKey(src) ?? src;
+const local = LOCAL_MEDIA[mediaKey];
 if (local) {
   const optimized = await getImage({ src: local, widths: LOCAL_WIDTHS, quality: QUALITY });
   imgSrc = optimized.src;
   srcset = optimized.srcSet.attribute;
 
-  const base = src.replace(/\.[^.]+$/, "");
+  const base = mediaKey.replace(/\.[^.]+$/, "");
   const avif = LOCAL_MEDIA[`${base}.avif`];
   if (avif) {
     const img = await getImage({ src: avif, widths: LOCAL_WIDTHS, quality: QUALITY });

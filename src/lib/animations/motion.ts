@@ -45,11 +45,11 @@ function setupFadeUp(
     el.dataset.animated = "true";
     gsap.fromTo(
       el,
-      { opacity: 0, y: 28 },
+      { opacity: 0, y: 18 },
       {
         opacity: 1,
         y: 0,
-        duration: 0.75,
+        duration: 0.65,
         ease: "power3.out",
         scrollTrigger: {
           trigger: el,
@@ -144,12 +144,12 @@ function setupLines(
     if (!spans.length) return;
     gsap.fromTo(
       spans,
-      { yPercent: 110 },
+      { yPercent: 105 },
       {
         yPercent: 0,
-        duration: 0.9,
+        duration: 0.75,
         ease: "power4.out",
-        stagger: 0.09,
+        stagger: 0.06,
         scrollTrigger: {
           trigger: el,
           start: "top 88%",
@@ -178,10 +178,10 @@ function setupImgReveal(
     tl.fromTo(
       el,
       { clipPath: "inset(0 0 100% 0)" },
-      { clipPath: "inset(0 0 0% 0)", duration: 1.05, ease: "power4.inOut" },
+      { clipPath: "inset(0 0 0% 0)", duration: 0.85, ease: "power4.inOut" },
     );
     if (img) {
-      tl.fromTo(img, { scale: 1.25 }, { scale: 1, duration: 1.4, ease: "power3.out" }, 0.05);
+      tl.fromTo(img, { scale: 1.12 }, { scale: 1, duration: 1.1, ease: "power3.out" }, 0.05);
     }
   });
 }
@@ -324,11 +324,11 @@ function setupReveals(
       const delay = parseFloat(el.dataset.delay || "0");
       gsap.fromTo(
         el,
-        { opacity: 0, x: 70 * dir },
+        { opacity: 0, x: 48 * dir },
         {
           opacity: 1,
           x: 0,
-          duration: 0.9,
+          duration: 0.75,
           ease: "power3.out",
           delay,
           scrollTrigger: {
@@ -352,13 +352,13 @@ function setupStagger(
     if (!items.length) return;
     gsap.fromTo(
       items,
-      { opacity: 0, y: 44 },
+      { opacity: 0, y: 28 },
       {
         opacity: 1,
         y: 0,
-        duration: 0.7,
+        duration: 0.65,
         ease: "power3.out",
-        stagger: 0.12,
+        stagger: 0.08,
         scrollTrigger: {
           trigger: container,
           start: "top 85%",

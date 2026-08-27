@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuCategory, type MenuItem, type MenuCategoryId } from "../../data/menu";
-import { LOCAL_MEDIA } from "../../lib/img";
+import { resolveMediaSrc } from "../../lib/img";
 import { CariIcon } from "../ui/CariIcon";
 
 /** Flyer columns on desktop */
@@ -17,20 +17,13 @@ const CAT_IMG: Record<string, string> = {
   bebidas: "/media/food-6.jpg",
 };
 
-function resolveImg(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const fallback = LOCAL_MEDIA[raw]?.src ?? raw;
-  const base = raw.replace(/\.[^.]+$/, "");
-  return LOCAL_MEDIA[`${base}.avif`]?.src ?? LOCAL_MEDIA[`${base}.webp`]?.src ?? fallback;
-}
-
 function colClass(id: MenuCategoryId): string {
   return LEFT_IDS.includes(id) ? "lg:col-start-1" : "lg:col-start-2";
 }
 
 function MenuRow({ item, catId }: { item: MenuItem; catId: string }) {
   const soldOut = item.disponible === false;
-  const thumbSrc = resolveImg(item.image || CAT_IMG[catId]);
+  const thumbSrc = resolveMediaSrc(item.image || CAT_IMG[catId]);
 
   return (
     <article
@@ -142,15 +135,19 @@ export function MenuCatalog({
     <div>
       <MenuIndex categories={categories} />
 
-      <div className="mx-auto mb-8 mt-6 flex justify-center lg:mt-8">
+      <div className="mx-auto mb-10 mt-7 flex justify-center lg:mt-8">
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("cari:search-open"))}
-          className="cari-frost inline-flex items-center gap-2 rounded-[var(--radius-cta)] border border-white/10 px-5 py-2.5 text-[14px] text-white/55 transition hover:border-white/20 hover:text-white active:scale-[0.98]"
+          className="group inline-flex items-center gap-2 text-[13px] font-medium tracking-wide text-white/45 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-orange)]"
         >
-          <CariIcon name="search" size={16} />
-          Buscar en el menú
-          <kbd className="ml-1 hidden rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-white/35 sm:inline">/</kbd>
+          <CariIcon name="search" size={15} />
+          <span className="border-b border-white/15 pb-0.5 transition group-hover:border-white/40">
+            Buscar en el menú
+          </span>
+          <span className="hidden text-[11px] text-white/25 sm:inline" aria-hidden="true">
+            /
+          </span>
         </button>
       </div>
 
@@ -163,30 +160,7 @@ export function MenuCatalog({
   );
 }
 
-/** Mobile sticky chip nav */
-export function MobileMenuNav({ categories }: { categories: MenuCategory[] }) {
-  const sorted = [...categories].sort((a, b) => a.orden - b.orden);
-  return (
-    <nav
-      className="cari-frost sticky top-[var(--header-h)] z-40 -mx-4 mt-6 mb-2 flex gap-2 overflow-x-auto border-y border-white/[0.06] px-4 py-2.5 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      aria-label="Índice del menú"
-    >
-      {sorted.map((c) => (
-        <a
-          key={c.id}
-          href={`#${c.id}`}
-          className="shrink-0 whitespace-nowrap rounded-[var(--radius-chip)] border border-white/10 bg-black/30 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/70 transition hover:border-[var(--color-orange)]/40 hover:text-white"
-        >
-          {c.nombre}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
-/** Desktop typographic index with scroll-spy */
-export function MenuIndex({ categories }: { categories: MenuCategory[] }) {
-  const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
+function useMenuScrollSpy(sorted: MenuCategory[]) {
   const [active, setActive] = useState<MenuCategoryId | null>(sorted[0]?.id ?? null);
 
   useEffect(() => {
@@ -199,7 +173,8 @@ export function MenuIndex({ categories }: { categories: MenuCategory[] }) {
         return;
       }
       const header = document.querySelector<HTMLElement>("header.fixed")?.offsetHeight ?? 48;
-      const threshold = header + 24;
+      const sticky = document.querySelector<HTMLElement>("[data-menu-sticky-nav]")?.offsetHeight ?? 0;
+      const threshold = header + sticky + 16;
       let current: MenuCategoryId | null = null;
       for (const id of ids) {
         const el = document.getElementById(id);
@@ -221,32 +196,89 @@ export function MenuIndex({ categories }: { categories: MenuCategory[] }) {
     };
   }, [sorted]);
 
+  return active;
+}
+
+/** Mobile sticky editorial index (same language as desktop, not chips) */
+export function MobileMenuNav({ categories }: { categories: MenuCategory[] }) {
+  const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
+  const active = useMenuScrollSpy(sorted);
+
+  return (
+    <nav
+      data-menu-sticky-nav
+      className="sticky top-[var(--header-h)] z-40 -mx-4 mt-6 border-y border-white/[0.06] bg-[var(--color-bg)]/92 backdrop-blur-md lg:hidden"
+      aria-label="Índice del menú"
+    >
+      <ul className="flex items-baseline gap-x-0 overflow-x-auto px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {sorted.map((cat, i) => {
+          const isActive = active === cat.id;
+          return (
+            <li key={cat.id} className="inline-flex shrink-0 items-baseline">
+              {i > 0 && (
+                <span className="mx-2 text-[10px] text-white/20" aria-hidden>
+                  ·
+                </span>
+              )}
+              <a
+                href={`#${cat.id}`}
+                data-active={String(isActive)}
+                className={`relative whitespace-nowrap pb-1 text-[11px] font-bold uppercase tracking-[0.14em] transition focus-visible:outline-none ${
+                  isActive ? "text-white" : "text-white/40 hover:text-white/70"
+                }`}
+              >
+                {cat.nombre}
+                <span
+                  className={`pointer-events-none absolute bottom-0 left-1/2 h-px -translate-x-1/2 bg-[var(--color-orange)] transition-all duration-300 ${
+                    isActive ? "w-full opacity-100" : "w-0 opacity-0"
+                  }`}
+                  aria-hidden="true"
+                />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Desktop typographic index with scroll-spy */
+export function MenuIndex({ categories }: { categories: MenuCategory[] }) {
+  const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
+  const active = useMenuScrollSpy(sorted);
+
   return (
     <nav className="mt-5 hidden lg:block" aria-label="Índice del menú">
       <ul className="flex flex-wrap items-baseline justify-center gap-x-1 gap-y-1 text-[11px] font-bold uppercase tracking-[0.14em] text-white/40">
-        {sorted.map((cat, i) => (
-          <li key={cat.id} className="inline-flex items-baseline">
-            {i > 0 && (
-              <span className="mx-1.5 text-white/20" aria-hidden>
-                ·
-              </span>
-            )}
-            <a
-              href={`#${cat.id}`}
-              data-menu-index={cat.id}
-              data-active={String(active === cat.id)}
-              className="relative transition hover:text-[var(--color-orange)] focus-visible:text-[var(--color-orange)] focus-visible:outline-none"
-            >
-              {cat.nombre}
-              <span
-                className={`pointer-events-none absolute -bottom-1 left-1/2 h-px -translate-x-1/2 bg-[var(--color-orange)] transition-all duration-300 ${
-                  active === cat.id ? "w-full opacity-100" : "w-0 opacity-0"
+        {sorted.map((cat, i) => {
+          const isActive = active === cat.id;
+          return (
+            <li key={cat.id} className="inline-flex items-baseline">
+              {i > 0 && (
+                <span className="mx-1.5 text-white/20" aria-hidden>
+                  ·
+                </span>
+              )}
+              <a
+                href={`#${cat.id}`}
+                data-menu-index={cat.id}
+                data-active={String(isActive)}
+                className={`relative pb-1 transition hover:text-[var(--color-orange)] focus-visible:text-[var(--color-orange)] focus-visible:outline-none ${
+                  isActive ? "text-white" : ""
                 }`}
-                aria-hidden="true"
-              />
-            </a>
-          </li>
-        ))}
+              >
+                {cat.nombre}
+                <span
+                  className={`pointer-events-none absolute bottom-0 left-1/2 h-px -translate-x-1/2 bg-[var(--color-orange)] transition-all duration-300 ${
+                    isActive ? "w-full opacity-100" : "w-0 opacity-0"
+                  }`}
+                  aria-hidden="true"
+                />
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

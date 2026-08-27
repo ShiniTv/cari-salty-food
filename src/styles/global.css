@@ -101,45 +101,6 @@ select {
   display: none;
 }
 
-/* Menu flyer: floating image peek revealed on hover (desktop only) */
-.menu-row .menu-peek {
-  position: absolute;
-  top: 50%;
-  right: calc(100% + 0.5rem);
-  width: 3rem;
-  height: 3rem;
-  transform: translateY(-50%) scale(0.85) rotate(-6deg);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-raised);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-fast) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
-  z-index: 20;
-}
-.menu-row .menu-peek img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.menu-row:hover .menu-peek {
-  opacity: 1;
-  transform: translateY(-50%) scale(1) rotate(0deg);
-}
-@media (hover: none), (pointer: coarse) {
-  .menu-row .menu-peek {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .menu-row .menu-peek {
-    display: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -270,10 +231,6 @@ select {
     radial-gradient(ellipse 55% 42% at 50% 0%, var(--aura-orange), transparent 68%),
     radial-gradient(ellipse 90% 60% at 50% 110%, var(--aura-soft), transparent 70%);
 }
-.cari-aura-center {
-  background:
-    radial-gradient(ellipse 60% 45% at 50% 62%, var(--aura-orange-strong), transparent 70%);
-}
 .cari-aura-card {
   background: radial-gradient(ellipse 120% 90% at 50% 0%, var(--aura-soft), transparent 70%);
 }
@@ -286,19 +243,6 @@ select {
 .lm > span {
   display: block;
   will-change: transform;
-}
-
-/* Rotating circular badge */
-.cari-spin {
-  animation: cari-rotate 18s linear infinite;
-}
-@keyframes cari-rotate {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.cari-spin-reverse {
-  animation: cari-rotate 26s linear infinite reverse;
 }
 
 /* Gradient headline text (follows theme) */
@@ -431,17 +375,4 @@ select {
   .staff-sheet {
     animation: none;
   }
-}
-
-/* Marquee rows (solid / ghost) */
-.cari-marquee {
-  overflow: hidden;
-}
-.cari-marquee-track {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-}
-.cari-marquee-track[data-paused="true"] {
-  animation-play-state: paused;
 }

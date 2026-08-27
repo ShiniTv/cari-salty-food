@@ -7,7 +7,11 @@ import SocialProof from "../components/sections/SocialProof.astro";
 import Reviews from "../components/sections/Reviews.astro";
 import PromoBanner from "../components/sections/PromoBanner.astro";
 import CTA from "../components/sections/CTA.astro";
+import ShopClosedBanner from "../components/ui/ShopClosedBanner.astro";
+import { getImage } from "astro:assets";
 import { SITE } from "../data/site";
+import { LOCAL_MEDIA, resolveMediaKey } from "../lib/img";
+import { getOpenStatus } from "../lib/hours";
 import {
   getActivePromotions,
   getCatalog,
@@ -26,7 +30,27 @@ const [{ items }, content, promotions, resenas] = await Promise.all([
 const featured = getFeaturedFromItems(items, 3);
 const tagline = content["home.tagline"] || SITE.tagline;
 const slogan = content["home.slogan"] || SITE.slogan;
-const heroImage = content["media.hero_bg"] || "/media/hero-bg.png";
+const heroImage = content["media.hero_bg"] || "/media/hero-bg.avif";
+const openStatus = getOpenStatus(
+  content["ops.horario"] || SITE.openingHours,
+  content["ops.cerrado"] === "1",
+);
+
+const heroKey = resolveMediaKey(heroImage);
+const heroLocal = heroKey ? LOCAL_MEDIA[heroKey] : undefined;
+let lcpImage: { href: string; srcset?: string; sizes?: string } | undefined;
+if (heroLocal) {
+  const optimized = await getImage({
+    src: heroLocal,
+    widths: [640, 828, 1080, 1200, 1920],
+    quality: 78,
+  });
+  lcpImage = {
+    href: optimized.src,
+    srcset: optimized.srcSet.attribute,
+    sizes: "100vw",
+  };
+}
 const galleryImages = [
   content["media.social_1"] || "/media/burger-duo.jpg",
   content["media.social_2"] || "/media/burger-close.jpg",
@@ -35,18 +59,20 @@ const galleryImages = [
 ];
 ---
 
-<Layout title={`${SITE.name} — Burgers #1 en ${SITE.city}`} image={heroImage} forceTheme="dark" preloadPacifico>
+<Layout title={`${SITE.name} — Burgers #1 en ${SITE.city}`} image={heroImage} forceTheme="dark" preloadPacifico lcpImage={lcpImage}>
   {/* Hero Section */}
   <Hero tagline={tagline} image={heroImage} />
 
-  {/* Promos activas del panel GM */}
-  <PromoBanner promotions={promotions} />
+  <ShopClosedBanner status={openStatus} />
 
   {/* Categorías en Bento Grid */}
   <Categories />
 
   {/* Productos Destacados en Zig-Zag */}
   <Featured items={featured} />
+
+  {/* Promos activas del panel GM — después del fold, sin pelear con el hero */}
+  <PromoBanner promotions={promotions} />
 
   {/* Reseñas reales (panel GM) */}
   <Reviews items={resenas} />

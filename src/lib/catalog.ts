@@ -281,7 +281,7 @@ export async function getSiteContent(): Promise<SiteContentMap> {
     "nosotros.testimonio_3_quote":
       "Vinimos por una burger y nos quedamos por los tequeños. Todo para compartir, todo delicioso.",
     "nosotros.testimonio_3_author": "@losmarquitosve",
-    "media.hero_bg": "/media/hero-bg.png",
+    "media.hero_bg": "/media/hero-bg.avif",
     "media.nosotros_hero": "/media/burger-duo.jpg",
     "media.nosotros_cocina": "/media/burger-hands.jpg",
     "media.nosotros_mesa": "/media/food-3.jpg",
