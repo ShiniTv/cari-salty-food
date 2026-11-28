@@ -14,7 +14,7 @@ import {
   routesForRole,
 } from "../../lib/roles";
 import { ESTADO_LABELS } from "../../lib/orders";
-import { Spinner } from "../gm/ui";
+import { Badge, PillButton, Spinner } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   CariIcon,
@@ -44,17 +44,17 @@ const SCREEN_HINTS: Partial<Record<string, string>> = {
 };
 
 const STATUS_CARD_STYLES: Record<MesaStatus, string> = {
-  libre: "border-white/10 bg-white/[0.02] hover:border-white/25",
-  cocina: "border-[var(--color-orange)]/45 bg-[var(--color-orange)]/[0.08] hover:border-[var(--color-orange)]/75",
-  listo: "border-emerald-400/70 bg-emerald-500/[0.12] hover:border-emerald-300",
-  servido: "border-sky-400/40 bg-sky-500/[0.08] hover:border-sky-300/70",
+  libre: "border-white/10 bg-[var(--color-panel)] hover:border-white/25",
+  cocina: "border-[var(--color-orange)]/45 bg-[var(--color-panel)] hover:border-[var(--color-orange)]/75",
+  listo: "border-emerald-400/70 bg-emerald-500/[0.08] hover:border-emerald-300",
+  servido: "border-sky-400/40 bg-[var(--color-panel)] hover:border-sky-300/70",
 };
 
-const STATUS_BADGE_STYLES: Record<MesaStatus, string> = {
-  libre: "text-white/45",
-  cocina: "text-[var(--color-orange)]",
-  listo: "text-emerald-300 font-semibold",
-  servido: "text-sky-300",
+const STATUS_BADGE_TONE: Record<MesaStatus, "neutral" | "orange" | "green" | "blue"> = {
+  libre: "neutral",
+  cocina: "orange",
+  listo: "green",
+  servido: "blue",
 };
 
 export function SalonApp() {
@@ -210,21 +210,32 @@ function SalonDesk({ session }: { session: StaffSession }) {
   }
 
   const otherRoutes = routesForRole(role).filter((r) => r !== "/salon");
-  const navEntries: StaffNavEntry[] = otherRoutes.length
-    ? [
-        {
-          kind: "group",
-          id: "pantallas",
-          label: "Pantallas",
-          items: otherRoutes.map((r) => ({
-            id: r,
-            label: ROUTE_LABELS[r],
-            href: r,
-            description: SCREEN_HINTS[r],
-          })),
-        },
-      ]
-    : [];
+  const navEntries: StaffNavEntry[] = [
+    {
+      kind: "link",
+      item: {
+        id: "mesas",
+        label: "Mesas",
+        description: "Plano de mesas y rondas",
+        badge: readyCount > 0 ? readyCount : undefined,
+      },
+    },
+    ...(otherRoutes.length
+      ? [
+          {
+            kind: "group" as const,
+            id: "pantallas",
+            label: "Pantallas",
+            items: otherRoutes.map((r) => ({
+              id: r,
+              label: ROUTE_LABELS[r],
+              href: r,
+              description: SCREEN_HINTS[r],
+            })),
+          },
+        ]
+      : []),
+  ];
 
   function openMesa(mesa: MesaRow) {
     setSelectedMesaId(mesa.id);
@@ -233,261 +244,248 @@ function SalonDesk({ session }: { session: StaffSession }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-[#0b0b0c] text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
         eyebrow="Salón"
         nav={navEntries}
-        activeId=""
-        onSelect={() => {}}
+        activeId="mesas"
+        onSelect={() => {
+          setSelectedMesaId(null);
+          setComposing(false);
+        }}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
-          <div className="flex items-center gap-2">
-            {readyCount > 0 && (
-              <span className="border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                {readyCount} {readyCount === 1 ? "listo" : "listos"}
-              </span>
-            )}
-            <StaffIconButton label="Salir" onClick={() => void logout()}>
-              <CariIcon name="logout" size={17} />
-            </StaffIconButton>
-          </div>
+          <StaffIconButton label="Salir" onClick={() => void logout()}>
+            <CariIcon name="logout" size={17} />
+          </StaffIconButton>
         }
       />
 
-      <h1 className="sr-only">Salón · Mesas</h1>
+      <main className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+        <h1 className="sr-only">Salón · Mesas</h1>
 
-      {flash && (
-        <div
-          role="status"
-          className="border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-[12px] text-emerald-200"
-        >
-          {flash}
-        </div>
-      )}
-      {error && (
-        <div
-          role="alert"
-          className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-[12px] text-red-200"
-        >
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Spinner />
-        </div>
-      ) : selectedMesa && composing && catalog ? (
-        <SalonOrderComposer
-          supabase={supabase}
-          mesa={selectedMesa}
-          catalog={catalog}
-          onCancel={() => {
-            if (selectedOrders.length > 0) {
-              setComposing(false);
-            } else {
-              setSelectedMesaId(null);
-              setComposing(false);
-            }
-          }}
-          onCreated={(codigo) => {
-            setFlash(`Ronda ${codigo} enviada a cocina · Mesa ${formatMesaLabel(selectedMesa)}`);
-            setComposing(false);
-            void loadData();
-          }}
-        />
-      ) : selectedMesa ? (
-        /* ---- Table detail (open rounds) ---- */
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedMesaId(null);
-                  setComposing(false);
-                }}
-                className="border border-white/15 px-3 py-1.5 text-[12px] font-medium text-white/80 hover:border-white/30 hover:text-white"
-              >
-                ← Mesas
-              </button>
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">
-                  {selectedMesa.zona}
-                </p>
-                <h2 className="text-[17px] font-semibold text-white">
-                  Mesa {formatMesaLabel(selectedMesa)}
-                </h2>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setComposing(true)}
-              className="bg-[var(--color-orange)] px-3.5 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-black hover:brightness-110"
-            >
-              + Nueva ronda
-            </button>
-          </div>
-
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {selectedOrders.length === 0 ? (
-              <div className="border border-white/10 bg-white/[0.02] p-6 text-center">
-                <p className="text-[14px] text-white/70">Esta mesa está libre.</p>
-                <button
-                  type="button"
-                  onClick={() => setComposing(true)}
-                  className="mt-3 bg-[var(--color-orange)] px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-black"
-                >
-                  Tomar pedido
-                </button>
-              </div>
-            ) : (
-              selectedOrders.map((p) => {
-                const items = pedidoLines(p);
-                const mins = minutesAgo(p.created_at, now);
-                const isReady = p.estado === "listo";
-                return (
-                  <div
-                    key={p.id}
-                    className={`border p-4 ${
-                      isReady
-                        ? "border-emerald-400/60 bg-emerald-500/[0.08]"
-                        : "border-white/10 bg-white/[0.02]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[13px] font-semibold text-white">
-                          {p.codigo}
-                        </span>
-                        <span className="text-[11px] text-white/45">hace {mins} min</span>
-                      </div>
-                      <span
-                        className={`text-[11px] font-semibold uppercase tracking-[0.1em] ${
-                          isReady
-                            ? "text-emerald-300"
-                            : p.estado === "en_preparacion"
-                              ? "text-[var(--color-orange)]"
-                              : "text-sky-300"
-                        }`}
-                      >
-                        {ESTADO_LABELS[p.estado] ?? p.estado}
-                      </span>
-                    </div>
-
-                    <ul className="mt-3 space-y-1 text-[13px] text-white/85">
-                      {items.map((line, idx) => (
-                        <li key={`${line.id}-${idx}`} className="flex justify-between gap-2">
-                          <span>
-                            <strong className="text-white">{line.qty}×</strong> {line.title}
-                            {line.notes && (
-                              <span className="block text-[11px] text-white/50">{line.notes}</span>
-                            )}
-                          </span>
-                          <span className="text-white/55">{usd(line.price * line.qty)}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {p.notas && (
-                      <p className="mt-2 border-t border-white/10 pt-2 text-[12px] text-white/60">
-                        Nota: {p.notas}
-                      </p>
-                    )}
-
-                    <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
-                      <span className="text-[13px] font-semibold text-white">
-                        {usd(p.total_estimado)}
-                      </span>
-                      {isReady && canSetEstado(role, p.estado, "entregado") && (
-                        <button
-                          type="button"
-                          disabled={busyId === p.id}
-                          onClick={() => void markEntregado(p)}
-                          className="bg-emerald-400 px-3.5 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-black hover:brightness-110 disabled:opacity-50"
-                        >
-                          {busyId === p.id ? "Guardando..." : "Marcar entregado"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
+        {(error || flash) && (
+          <div className="shrink-0 pt-2">
+            {error && (
+              <p className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+                {error}
+              </p>
+            )}
+            {flash && (
+              <p className="border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-200" role="status">
+                {flash}
+              </p>
             )}
           </div>
+        )}
 
-          <div className="border-t border-white/10 bg-black/50 px-4 py-2.5 text-[12px] text-white/50">
-            El cobro de la cuenta se realiza en caja / recepción.
+        {loading ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <Spinner className="h-6 w-6" />
           </div>
-        </div>
-      ) : (
-        /* ---- Floor plan ---- */
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
-          {mesas.length === 0 ? (
-            <div className="border border-white/10 bg-white/[0.02] p-6 text-center text-[13px] text-white/60">
-              No hay mesas activas configuradas. Un administrador puede crearlas en GM → Salón.
+        ) : selectedMesa && composing && catalog ? (
+          <SalonOrderComposer
+            supabase={supabase}
+            mesa={selectedMesa}
+            catalog={catalog}
+            onCancel={() => {
+              if (selectedOrders.length > 0) {
+                setComposing(false);
+              } else {
+                setSelectedMesaId(null);
+                setComposing(false);
+              }
+            }}
+            onCreated={(codigo) => {
+              setFlash(`Ronda ${codigo} enviada a cocina · Mesa ${formatMesaLabel(selectedMesa)}`);
+              setComposing(false);
+              void loadData();
+            }}
+          />
+        ) : selectedMesa ? (
+          /* ---- Table detail (open rounds) ---- */
+          <div className="flex min-h-0 flex-1 flex-col py-3">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-3">
+                <PillButton
+                  onClick={() => {
+                    setSelectedMesaId(null);
+                    setComposing(false);
+                  }}
+                >
+                  ← Mesas
+                </PillButton>
+                <div>
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">
+                    {selectedMesa.zona}
+                  </p>
+                  <h2 className="font-display text-[20px] uppercase leading-none tracking-tight text-white">
+                    Mesa {formatMesaLabel(selectedMesa)}
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComposing(true)}
+                className="inline-flex min-h-9 items-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+              >
+                + Nueva ronda
+              </button>
             </div>
-          ) : (
-            mesasByZona.map(([zona, list]) => (
-              <section key={zona} className="space-y-3">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">
-                  {zona}
-                </h2>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                  {list.map((mesa) => {
-                    const open = openByMesa.get(mesa.id) ?? [];
-                    const status = mesaStatusFromEstados(open.map((o) => o.estado));
-                    const totalMesa = open.reduce((acc, o) => acc + o.total_estimado, 0);
-                    return (
-                      <button
-                        key={mesa.id}
-                        type="button"
-                        onClick={() => openMesa(mesa)}
-                        className={`flex flex-col justify-between border p-4 text-left transition ${STATUS_CARD_STYLES[status]}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-[18px] font-semibold text-white">
-                              Mesa {mesa.numero}
-                            </p>
-                            {mesa.etiqueta && (
-                              <p className="text-[12px] text-white/55">{mesa.etiqueta}</p>
+
+            <div className="cari-scroll-ghost min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-3 pr-2">
+              {selectedOrders.length === 0 ? (
+                <div className="border border-white/10 bg-[var(--color-panel)] p-8 text-center">
+                  <p className="text-[14px] text-white/65">Esta mesa está libre.</p>
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      onClick={() => setComposing(true)}
+                      className="inline-flex min-h-10 items-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+                    >
+                      Tomar pedido
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                selectedOrders.map((p) => {
+                  const items = pedidoLines(p);
+                  const mins = minutesAgo(p.created_at, now);
+                  const isReady = p.estado === "listo";
+                  return (
+                    <article
+                      key={p.id}
+                      className={`border p-4 ${
+                        isReady
+                          ? "border-emerald-400/60 bg-emerald-500/[0.08]"
+                          : "border-white/10 bg-[var(--color-panel)]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-display text-[15px] tracking-tight text-white">
+                            {p.codigo}
+                          </span>
+                          <span className="text-[12px] tabular-nums text-white/45">hace {mins} min</span>
+                        </div>
+                        <Badge tone={isReady ? "green" : p.estado === "en_preparacion" ? "orange" : "blue"}>
+                          {ESTADO_LABELS[p.estado] ?? p.estado}
+                        </Badge>
+                      </div>
+
+                      <ul className="mt-3 space-y-1.5 text-[13px] text-white/85">
+                        {items.map((line, idx) => (
+                          <li key={`${line.id}-${idx}`} className="flex justify-between gap-2">
+                            <span>
+                              <strong className="tabular-nums text-white">{line.qty}×</strong> {line.title}
+                              {line.notes && (
+                                <span className="block text-[11px] text-white/50">{line.notes}</span>
+                              )}
+                            </span>
+                            <span className="tabular-nums text-white/55">{usd(line.price * line.qty)}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      {p.notas && (
+                        <p className="mt-2.5 border-t border-white/10 pt-2 text-[12px] text-white/60">
+                          Nota: {p.notas}
+                        </p>
+                      )}
+
+                      <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+                        <span className="font-display text-[16px] tabular-nums text-white">
+                          {usd(p.total_estimado)}
+                        </span>
+                        {isReady && canSetEstado(role, p.estado, "entregado") && (
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => void markEntregado(p)}
+                            className="inline-flex min-h-9 items-center rounded-[var(--radius-cta)] bg-emerald-400 px-4 text-[13px] font-semibold text-black transition hover:brightness-110 disabled:opacity-50"
+                          >
+                            {busyId === p.id ? "Guardando..." : "Marcar entregado"}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="shrink-0 border-t border-white/10 pt-2.5 text-[12px] text-white/45">
+              El cobro de la cuenta se realiza en caja / recepción.
+            </div>
+          </div>
+        ) : (
+          /* ---- Floor plan ---- */
+          <div className="cari-scroll-ghost min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain py-3 pr-2">
+            {mesas.length === 0 ? (
+              <div className="border border-white/10 bg-[var(--color-panel)] p-8 text-center text-[13px] text-white/60">
+                No hay mesas activas configuradas. Un administrador puede crearlas en GM → Salón.
+              </div>
+            ) : (
+              mesasByZona.map(([zona, list]) => (
+                <section key={zona} className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-[15px] uppercase leading-none tracking-tight text-white">
+                      {zona}
+                    </h2>
+                    <Badge tone="neutral">{list.length}</Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                    {list.map((mesa) => {
+                      const open = openByMesa.get(mesa.id) ?? [];
+                      const status = mesaStatusFromEstados(open.map((o) => o.estado));
+                      const totalMesa = open.reduce((acc, o) => acc + o.total_estimado, 0);
+                      return (
+                        <button
+                          key={mesa.id}
+                          type="button"
+                          onClick={() => openMesa(mesa)}
+                          className={`flex flex-col justify-between border p-4 text-left transition ${STATUS_CARD_STYLES[status]}`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-display text-[18px] uppercase leading-none tracking-tight text-white">
+                                Mesa {mesa.numero}
+                              </p>
+                              {mesa.etiqueta && (
+                                <p className="mt-1 text-[12px] text-white/50">{mesa.etiqueta}</p>
+                              )}
+                            </div>
+                            <Badge tone={STATUS_BADGE_TONE[status]}>
+                              {MESA_STATUS_LABELS[status]}
+                            </Badge>
+                          </div>
+
+                          <div className="mt-5 flex items-baseline justify-between gap-2 border-t border-white/8 pt-2.5">
+                            {open.length > 0 ? (
+                              <>
+                                <span className="text-[12px] text-white/55">
+                                  {open.length} {open.length === 1 ? "ronda" : "rondas"}
+                                </span>
+                                <span className="font-display text-[15px] tabular-nums text-white">
+                                  {usd(totalMesa)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[12px] text-white/35">
+                                {mesa.capacidad ? `${mesa.capacidad} personas` : "Disponible"}
+                              </span>
                             )}
                           </div>
-                          {status === "listo" && (
-                            <span
-                              className="mt-1 h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none"
-                              aria-label="Pedido listo"
-                            />
-                          )}
-                        </div>
-
-                        <div className="mt-4 space-y-1">
-                          <p className={`text-[12px] ${STATUS_BADGE_STYLES[status]}`}>
-                            {MESA_STATUS_LABELS[status]}
-                          </p>
-                          {open.length > 0 ? (
-                            <p className="text-[12px] text-white/65">
-                              {open.length} {open.length === 1 ? "ronda" : "rondas"} ·{" "}
-                              {usd(totalMesa)}
-                            </p>
-                          ) : (
-                            mesa.capacidad && (
-                              <p className="text-[11px] text-white/35">
-                                {mesa.capacidad} personas
-                              </p>
-                            )
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))
-          )}
-        </div>
-      )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        )}
+      </main>
     </div>
   );
 }
