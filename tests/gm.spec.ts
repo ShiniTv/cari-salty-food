@@ -101,7 +101,7 @@ test.describe("GM panel", () => {
       ),
     });
 
-    const mediaCard = page.locator("div.grid > div", { hasText: fileName }).first();
+    const mediaCard = page.locator("article", { hasText: fileName }).first();
     await expect(mediaCard).toBeVisible({ timeout: 20000 });
     await mediaCard.getByRole("button", { name: "Eliminar archivo" }).click();
     await page.getByRole("dialog", { name: "Eliminar archivo" }).getByRole("button", { name: "Eliminar" }).click();
