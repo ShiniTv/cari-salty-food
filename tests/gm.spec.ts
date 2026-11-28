@@ -40,7 +40,7 @@ test.describe("GM panel", () => {
     await page.getByPlaceholder("Precio ($)").fill("7.5");
     await page.getByRole("button", { name: "Crear ítem" }).click();
 
-    const card = page.locator("div.group").filter({ has: page.locator(`input[value="${title}"]`) });
+    const card = page.locator("li").filter({ has: page.locator(`input[value="${title}"]`) });
     await expect(card).toHaveCount(1, { timeout: 15000 });
     await expect(card.locator("input[type=number]")).toHaveValue("7.5");
 
@@ -55,7 +55,7 @@ test.describe("GM panel", () => {
     await priceSaved;
 
     await page.reload();
-    const persisted = page.locator("div.group").filter({ has: page.locator(`input[value="${title}"]`) });
+    const persisted = page.locator("li").filter({ has: page.locator(`input[value="${title}"]`) });
     await expect(persisted).toHaveCount(1, { timeout: 15000 });
     await expect(persisted.locator("input[type=number]")).toHaveValue("9.9");
 
@@ -64,7 +64,7 @@ test.describe("GM panel", () => {
 
     await page.goto("/gm");
     await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toBeVisible({ timeout: 20000 });
-    const toDelete = page.locator("div.group").filter({ has: page.locator(`input[value="${title}"]`) });
+    const toDelete = page.locator("li").filter({ has: page.locator(`input[value="${title}"]`) });
     await expect(toDelete).toHaveCount(1, { timeout: 15000 });
     await toDelete.getByRole("button", { name: "Eliminar ítem" }).click();
     await page.getByRole("dialog", { name: "Eliminar ítem" }).getByRole("button", { name: "Eliminar" }).click();
@@ -92,7 +92,7 @@ test.describe("GM panel", () => {
     await page.getByRole("button", { name: /Imágenes/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Imágenes" })).toBeVisible({ timeout: 10000 });
 
-    await page.setInputFiles("label:has-text('Subir foto o video') input[type=file]", {
+    await page.setInputFiles('input[type="file"][accept*="image/*"]', {
       name: fileName,
       mimeType: "image/png",
       buffer: Buffer.from(
