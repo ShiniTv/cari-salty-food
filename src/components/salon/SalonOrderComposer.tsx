@@ -284,75 +284,102 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
             ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] flex max-h-[88svh]" : "hidden"
           } min-h-0 flex-col border border-b-0 border-white/10 bg-[var(--color-panel)] p-3.5 shadow-[var(--shadow-lift)] md:static md:flex md:h-full md:max-h-full md:border-b md:shadow-none`}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-2.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-2">
               <span className="text-[var(--color-orange)]">
                 <CariIcon name="bag" size={16} />
               </span>
-              <h3 className="font-display text-[14px] uppercase tracking-tight text-white">
-                Ticket · Mesa {mesa.numero}
+              <h3 className="text-[14px] font-bold text-white">
+                Mesa {mesa.numero}
               </h3>
-              <span className="text-[12px] tabular-nums text-white/40">{count} ítems</span>
+              <span className="text-[12px] tabular-nums text-white/35">{count} ítems</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setTicketOpen(false)}
-              aria-label="Cerrar ticket"
-              className="inline-flex h-8 w-8 items-center justify-center text-white/55 hover:text-white md:hidden"
-            >
-              <CariIcon name="x" size={16} />
-            </button>
+            <div className="flex items-center gap-0.5">
+              {lines.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLines([]);
+                    setError(null);
+                  }}
+                  aria-label="Vaciar ronda"
+                  title="Vaciar ronda"
+                  className="inline-flex h-8 w-8 items-center justify-center text-white/45 transition hover:text-red-300"
+                >
+                  <CariIcon name="trash" size={15} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setTicketOpen(false)}
+                aria-label="Cerrar ticket"
+                className="inline-flex h-8 w-8 items-center justify-center text-white/55 hover:text-white md:hidden"
+              >
+                <CariIcon name="x" size={16} />
+              </button>
+            </div>
           </div>
 
-          <div className="cari-scroll-ghost min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain py-3 pr-1">
+          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5 pr-2">
             {lines.length === 0 ? (
-              <p className="py-6 text-center text-[12px] text-white/40">
-                Tocá un producto para sumarlo a la ronda.
-              </p>
+              <div className="flex min-h-24 flex-col items-center justify-center text-center">
+                <span className="text-white/15">
+                  <CariIcon name="bag" size={24} />
+                </span>
+                <p className="mt-2 text-[13px] text-white/35">Tocá un producto para empezar</p>
+              </div>
             ) : (
-              lines.map((line) => (
-                <div key={line.id} className="flex items-center justify-between gap-2 text-[13px]">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-white">{line.title}</p>
-                    <p className="text-[11px] tabular-nums text-white/45">
-                      {line.qty} × {usd(line.price)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => stepItem(line.id, -1)}
-                      aria-label={`Quitar uno de ${line.title}`}
-                      className="flex h-6 w-6 items-center justify-center border border-white/15 bg-black/40 text-[12px] text-white/80 hover:text-white"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => stepItem(line.id, 1)}
-                      aria-label={`Agregar uno de ${line.title}`}
-                      className="flex h-6 w-6 items-center justify-center border border-white/15 bg-black/40 text-[12px] text-white/80 hover:text-white"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <span className="w-14 text-right tabular-nums text-white/80">
-                    {usd(line.price * line.qty)}
-                  </span>
-                </div>
-              ))
+              <ul>
+                {lines.map((line) => (
+                  <li
+                    key={line.id}
+                    className="flex items-center justify-between gap-2 border-b border-white/[0.06] py-1.5 text-[13px] last:border-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-white">{line.title}</p>
+                      <p className="text-[11px] tabular-nums text-white/40">
+                        {line.qty} × {usd(line.price)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => stepItem(line.id, -1)}
+                        aria-label={`Quitar uno de ${line.title}`}
+                        className="flex h-7 w-7 items-center justify-center border border-white/10 bg-black/40 text-[12px] text-white/80 hover:border-white/25 hover:text-white"
+                      >
+                        −
+                      </button>
+                      <span className="w-5 text-center text-[12px] font-bold tabular-nums text-white">
+                        {line.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => stepItem(line.id, 1)}
+                        aria-label={`Agregar uno de ${line.title}`}
+                        className="flex h-7 w-7 items-center justify-center border border-white/10 bg-black/40 text-[12px] text-white/80 hover:border-white/25 hover:text-white"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <span className="w-14 text-right tabular-nums text-white/80">
+                      {usd(line.price * line.qty)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
 
-          <div className="shrink-0 space-y-2 border-t border-white/10 pt-3">
+          <div className="shrink-0 space-y-2 border-t border-white/10 pt-2.5">
             <input
               type="text"
               aria-label="Nombre del cliente"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               maxLength={80}
-              placeholder="Nombre del cliente (opcional)"
-              className="h-9 w-full border border-white/10 bg-black/40 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+              placeholder="Nombre (opcional)"
+              className="h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
             />
             <input
               type="text"
@@ -360,8 +387,8 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
               maxLength={500}
-              placeholder="Notas para cocina (sin cebolla, término...)"
-              className="h-9 w-full border border-white/10 bg-black/40 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+              placeholder="Nota del pedido (opcional)"
+              className="h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
             />
 
             {error && (
@@ -370,8 +397,10 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               </p>
             )}
 
-            <div className="flex items-baseline justify-between pt-1">
-              <span className="text-[11px] uppercase tracking-[0.12em] text-white/45">Total ronda</span>
+            <div className="flex items-baseline justify-between border-t border-white/10 pt-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                Total
+              </span>
               <span className="text-right">
                 <span className="block font-display text-[20px] leading-none tabular-nums text-[var(--color-orange)]">
                   {usd(total)}
@@ -388,9 +417,10 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               type="button"
               disabled={lines.length === 0 || submitting}
               onClick={() => void submit()}
-              className="flex min-h-11 w-full items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
             >
-              {submitting ? "Enviando..." : "Enviar a cocina"}
+              <CariIcon name="check" size={16} />
+              {submitting ? "Enviando…" : "Enviar a cocina"}
             </button>
           </div>
         </aside>
