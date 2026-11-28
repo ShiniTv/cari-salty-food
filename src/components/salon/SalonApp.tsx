@@ -305,7 +305,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
         ) : selectedMesa ? (
           /* ---- Table detail (open rounds) ---- */
           <div className="flex min-h-0 flex-1 flex-col py-3">
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 pb-3">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
               <div className="flex items-center gap-3">
                 <PillButton
                   onClick={() => {
@@ -444,9 +444,9 @@ function SalonDesk({ session }: { session: StaffSession }) {
                           key={mesa.id}
                           type="button"
                           onClick={() => openMesa(mesa)}
-                          className={`flex flex-col justify-between border p-4 text-left transition ${STATUS_CARD_STYLES[status]}`}
+                          className={`flex flex-col justify-between border p-3 text-left transition sm:p-4 ${STATUS_CARD_STYLES[status]}`}
                         >
-                          <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2">
                             <div>
                               <p className="font-display text-[18px] uppercase leading-none tracking-tight text-white">
                                 Mesa {mesa.numero}
