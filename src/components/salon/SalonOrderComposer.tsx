@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { CATEGORIES } from "../../data/menu";
 import { formatMesaLabel, type MesaRow } from "../../lib/mesas";
+import { EmptyState } from "../gm/ui";
+import { CariIcon } from "../ui/CariIcon";
 import { usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "../pos/types";
 
 const CATEGORY_LABELS = new Map<string, string>(CATEGORIES.map((c) => [c.id, c.nombre]));
@@ -19,11 +21,31 @@ type Props = {
 export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreated }: Props) {
   const [lines, setLines] = useState<TicketLine[]>([]);
   const [category, setCategory] = useState<string>("all");
+  const [catOpen, setCatOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [nombre, setNombre] = useState("");
   const [notas, setNotas] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!catOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCatOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [catOpen]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: 0 };
+    for (const item of catalog.items) {
+      if (!item.disponible) continue;
+      counts.all += 1;
+      counts[item.category] = (counts[item.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [catalog.items]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -32,6 +54,8 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
     }
     return ["all", ...Array.from(set)];
   }, [catalog.items]);
+
+  const activeCategoryLabel = category === "all" ? "Todo" : (CATEGORY_LABELS.get(category) ?? category);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -153,101 +177,86 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
 
       {/* 2-column POS-style layout on desktop, stacked on mobile */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 pt-3 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        {/* Left: search + categories + products */}
+        {/* Left: search + category modal trigger + POS-style product grid */}
         <section aria-label="Productos" className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-          <div className="shrink-0 space-y-2 pb-3">
-            <input
-              type="search"
-              aria-label="Buscar plato o bebida"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar plato o bebida..."
-              className="h-9 w-full border border-white/12 bg-black/45 px-3 text-[13px] text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/70 focus:outline-none"
-            />
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-              {categories.map((cat) => {
-                const active = cat === category;
+          <div className="flex shrink-0 items-center gap-2 pb-2">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Buscar producto</span>
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/35">
+                <CariIcon name="search" size={16} />
+              </span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar producto…"
+                className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute inset-y-0 right-0.5 flex w-9 items-center justify-center text-white/40 transition hover:text-white"
+                >
+                  <CariIcon name="x" size={15} />
+                </button>
+              )}
+            </label>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={catOpen}
+              aria-label={`Categoría: ${activeCategoryLabel}`}
+              title={activeCategoryLabel}
+              onClick={() => setCatOpen(true)}
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                category !== "all"
+                  ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-[var(--color-orange)]"
+                  : "border-white/10 bg-[var(--color-panel)] text-white/70 hover:border-white/25 hover:text-white"
+              }`}
+            >
+              <CariIcon name="grid" size={17} />
+            </button>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="mt-2 min-h-0 flex-1">
+              <EmptyState icon="search" title="Sin productos" description="Probá otra categoría o limpiá la búsqueda." />
+            </div>
+          ) : (
+            <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pr-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {filtered.map((item) => {
+                const qty = qtyById.get(item.id) ?? 0;
                 return (
                   <button
-                    key={cat}
+                    key={item.id}
                     type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`shrink-0 border px-3 py-1 text-[12px] font-medium transition ${
-                      active
-                        ? "border-[var(--color-orange)] bg-[var(--color-orange)]/15 text-white"
-                        : "border-white/10 bg-[var(--color-panel)] text-white/60 hover:border-white/25 hover:text-white"
+                    onClick={() => addItem(item)}
+                    className={`group relative flex min-h-[4.5rem] flex-col justify-between overflow-hidden border px-2.5 py-2 text-left transition duration-[var(--duration-fast)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                      qty > 0
+                        ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/[0.08]"
+                        : "border-white/10 bg-[var(--color-panel)] hover:border-[var(--color-orange)]/55 hover:bg-white/[0.035]"
                     }`}
                   >
-                    {cat === "all" ? "Todo" : (CATEGORY_LABELS.get(cat) ?? cat)}
+                    <span className="pr-6 text-[13px] font-semibold leading-snug text-white/90">{item.title}</span>
+                    <span className="mt-1.5 text-[13px] font-bold tabular-nums text-[var(--color-orange)]">
+                      {usd(item.price)}
+                    </span>
+                    {qty > 0 ? (
+                      <span className="absolute right-2 top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[11px] font-bold tabular-nums text-black">
+                        {qty}
+                      </span>
+                    ) : (
+                      <span className="absolute right-2 top-2 text-white/25 transition group-hover:text-[var(--color-orange)]">
+                        <CariIcon name="plus" size={15} />
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
-          </div>
-
-          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2">
-            {filtered.length === 0 ? (
-              <p className="border border-white/10 bg-[var(--color-panel)] p-6 text-center text-[13px] text-white/55">
-                No encontramos productos con ese filtro.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {filtered.map((item) => {
-                  const qty = qtyById.get(item.id) ?? 0;
-                  return (
-                    <div
-                      key={item.id}
-                      className={`flex items-center justify-between gap-3 border p-3 transition ${
-                        qty > 0
-                          ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/[0.08]"
-                          : "border-white/10 bg-[var(--color-panel)] hover:border-white/25"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => addItem(item)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="truncate text-[14px] font-medium text-white">{item.title}</p>
-                        <p className="mt-0.5 text-[12px] tabular-nums text-white/55">{usd(item.price)}</p>
-                      </button>
-                      {qty > 0 ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => stepItem(item.id, -1)}
-                            aria-label={`Quitar ${item.title}`}
-                            className="flex h-8 w-8 items-center justify-center border border-white/15 bg-black/45 text-white hover:border-white/35"
-                          >
-                            −
-                          </button>
-                          <span className="w-6 text-center text-[13px] font-semibold tabular-nums text-white">
-                            {qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => stepItem(item.id, 1)}
-                            aria-label={`Sumar ${item.title}`}
-                            className="flex h-8 w-8 items-center justify-center border border-[var(--color-orange)]/60 bg-[var(--color-orange)]/20 text-white hover:bg-[var(--color-orange)]/30"
-                          >
-                            +
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => addItem(item)}
-                          className="h-8 border border-white/15 bg-black/30 px-3 text-[12px] font-medium text-white/80 hover:border-[var(--color-orange)]/60 hover:text-white"
-                        >
-                          + Agregar
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          )}
         </section>
 
         {/* Right: Ticket (matches POS Register aside) */}
@@ -346,6 +355,60 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
           </div>
         </aside>
       </div>
+
+      {/* Category picker modal (matches POS Register) */}
+      {catOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filtrar por categoría"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCatOpen(false);
+          }}
+        >
+          <div className="w-full max-w-sm border border-white/15 bg-[var(--color-bg-elevated)] shadow-[var(--shadow-lift)]">
+            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <h3 className="font-display text-[15px] uppercase tracking-tight text-white">Categorías</h3>
+              <button
+                type="button"
+                onClick={() => setCatOpen(false)}
+                aria-label="Cerrar"
+                className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white"
+              >
+                <CariIcon name="x" size={16} />
+              </button>
+            </header>
+            <ul className="cari-scroll-ghost max-h-[min(28rem,70svh)] overflow-y-auto overscroll-contain">
+              {categories.map((cat) => {
+                const selected = cat === category;
+                const label = cat === "all" ? "Todo" : (CATEGORY_LABELS.get(cat) ?? cat);
+                const catCount = categoryCounts[cat] ?? 0;
+                return (
+                  <li key={cat}>
+                    <button
+                      type="button"
+                      aria-current={selected ? "true" : undefined}
+                      onClick={() => {
+                        setCategory(cat);
+                        setQuery("");
+                        setCatOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 text-left transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-orange)] ${
+                        selected ? "text-[var(--color-orange)]" : "text-white/85"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold">{label}</span>
+                      <span className="text-[12px] tabular-nums text-white/35">{catCount}</span>
+                      {selected ? <CariIcon name="check" size={16} /> : <span className="w-4" aria-hidden="true" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
