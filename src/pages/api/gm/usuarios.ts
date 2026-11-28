@@ -11,7 +11,10 @@ import {
 } from "../../../lib/staffUsers";
 import { logError } from "../../../lib/observability";
 
-const headers = { "Content-Type": "application/json" };
+const headers = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+};
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 
@@ -71,7 +74,7 @@ export const POST: APIRoute = async ({ request }) => {
     const g = await gate(request);
     if (!g.ok) return g.response;
 
-    const parsed = createStaffUserSchema.safeParse(await request.json());
+    const parsed = createStaffUserSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);
     }
@@ -118,7 +121,7 @@ export const PATCH: APIRoute = async ({ request }) => {
     const g = await gate(request);
     if (!g.ok) return g.response;
 
-    const parsed = updateStaffRoleSchema.safeParse(await request.json());
+    const parsed = updateStaffRoleSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);
     }
@@ -128,19 +131,31 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (selfError) return json({ ok: false, error: selfError }, 400);
 
     const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
-    if (readErr) return json({ ok: false, error: readErr.message }, 502);
+    if (readErr) return json({ ok: false, error: "No pudimos leer los perfiles" }, 502);
 
     const adminError = lastAdminError(profiles ?? [], user_id, role);
     if (adminError) return json({ ok: false, error: adminError }, 400);
 
-    const { error: updateErr } = await g.supabase.from("profiles").update({ role }).eq("user_id", user_id);
-    if (updateErr) return json({ ok: false, error: updateErr.message }, 502);
+    const { data: updated, error: updateErr } = await g.supabase
+      .from("profiles")
+      .update({ role })
+      .eq("user_id", user_id)
+      .select("user_id");
+    if (updateErr) return json({ ok: false, error: "No pudimos actualizar el rol" }, 502);
+    if (!updated?.length) return json({ ok: false, error: "Usuario no encontrado" }, 404);
 
     // Keep any legacy app_metadata claim in sync — is_gm() reads it as a fallback, so
     // a stale value would silently keep access the profile no longer grants.
-    const { data: target } = await g.supabase.auth.admin.getUserById(user_id);
-    if (target?.user?.app_metadata?.role) {
-      await g.supabase.auth.admin.updateUserById(user_id, { app_metadata: { role } });
+    const { data: target, error: targetErr } = await g.supabase.auth.admin.getUserById(user_id);
+    if (targetErr) {
+      logError("api.gm.usuarios.patch.getUser", targetErr, { user_id });
+    } else if (target?.user?.app_metadata?.role) {
+      const { error: metaErr } = await g.supabase.auth.admin.updateUserById(user_id, {
+        app_metadata: { role },
+      });
+      if (metaErr) {
+        logError("api.gm.usuarios.patch.meta", metaErr, { user_id });
+      }
     }
 
     return json({ ok: true, user_id, role });
@@ -155,7 +170,7 @@ export const DELETE: APIRoute = async ({ request }) => {
     const g = await gate(request);
     if (!g.ok) return g.response;
 
-    const parsed = deleteStaffUserSchema.safeParse(await request.json());
+    const parsed = deleteStaffUserSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ ok: false, error: "Datos inválidos" }, 400);
     const { user_id } = parsed.data;
 

@@ -17,11 +17,13 @@ const TYPE_ICONS: Record<PosTipo, CariIconName> = {
 
 export function Register({
   catalog,
+  mesas = [],
   usdVes,
   onSubmit,
   onDone,
 }: {
   catalog: CatalogSnapshot;
+  mesas?: { id: string; numero: number; etiqueta: string | null }[];
   usdVes: number | null;
   onSubmit: (payload: Record<string, unknown>) => Promise<SubmitResult>;
   onDone: (codigo: string) => void;
@@ -31,6 +33,7 @@ export function Register({
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState<PosTipo>("local");
   const [mesa, setMesa] = useState("");
+  const [mesaId, setMesaId] = useState("");
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
@@ -159,6 +162,7 @@ export function Register({
   function reset() {
     setLines([]);
     setMesa("");
+    setMesaId("");
     setNombre("");
     setTelefono("");
     setDireccion("");
@@ -179,6 +183,7 @@ export function Register({
       telefono: telefono.trim() || null,
       direccion: direccion.trim() || null,
       mesa: mesa.trim() || null,
+      mesa_id: tipo === "local" && mesaId ? mesaId : null,
       zona_id: tipo === "delivery" ? zonaId : null,
       notas: notas.trim() || null,
       cobrado,
@@ -409,17 +414,38 @@ export function Register({
             </div>
 
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-              {tipo === "local" && (
-                <input
-                  type="text"
-                  value={mesa}
-                  onChange={(e) => setMesa(e.target.value)}
-                  placeholder="Mesa (opcional)"
-                  aria-label="Mesa"
-                  maxLength={20}
-                  className="h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
-                />
-              )}
+              {tipo === "local" &&
+                (mesas.length > 0 ? (
+                  <select
+                    value={mesaId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setMesaId(nextId);
+                      const found = mesas.find((m) => m.id === nextId);
+                      setMesa(found ? (found.etiqueta ? `${found.numero} · ${found.etiqueta}` : String(found.numero)) : "");
+                    }}
+                    aria-label="Mesa"
+                    className="h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                  >
+                    <option value="">Mesa (opcional)</option>
+                    {mesas.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        Mesa {m.numero}
+                        {m.etiqueta ? ` · ${m.etiqueta}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={mesa}
+                    onChange={(e) => setMesa(e.target.value)}
+                    placeholder="Mesa (opcional)"
+                    aria-label="Mesa"
+                    maxLength={20}
+                    className="h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                  />
+                ))}
               <input
                 type="text"
                 value={nombre}

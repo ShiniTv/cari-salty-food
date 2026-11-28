@@ -89,11 +89,11 @@ describe("recalculatePedido", () => {
     }
   });
 
-  it("falls back to client image when catalog has none", () => {
+  it("ignores client-supplied image when catalog has none", () => {
     const result = recalculatePedido([{ id: "cari", qty: 1, image: "https://cdn.example/x.jpg" }], catalog);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.items[0].image).toBe("https://cdn.example/x.jpg");
+      expect(result.items[0].image).toBeNull();
     }
   });
 

@@ -58,7 +58,8 @@ export const posPedidoRequestSchema = z
     telefono: z.string().max(30).nullable().optional(),
     notas: z.string().max(500).nullable().optional(),
     direccion: z.string().max(240).nullable().optional(),
-    mesa: z.string().max(20).nullable().optional(),
+    mesa: z.string().max(40).nullable().optional(),
+    mesa_id: z.uuid().nullable().optional(),
     zona_id: z.string().min(1).max(80).nullable().optional(),
     /** True when the cashier already took the money. */
     cobrado: z.boolean().default(false),
@@ -106,8 +107,13 @@ export function initialEstadoForPos(tipo: PosTipo, cobrado: boolean): PedidoEsta
 
 /** An order the cashier still has to collect on. */
 export function isCuentaAbierta(estado: PedidoEstado, canal: string): boolean {
-  if (canal !== "pos") return false;
-  return estado === "en_preparacion" || estado === "listo" || estado === "esperando_pago";
+  if (canal !== "pos" && canal !== "salon") return false;
+  return (
+    estado === "en_preparacion" ||
+    estado === "listo" ||
+    estado === "entregado" ||
+    estado === "esperando_pago"
+  );
 }
 
 export async function deleteStaffPedido(

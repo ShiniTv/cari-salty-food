@@ -3,6 +3,7 @@ import { ROUTE_LABELS } from "../../lib/roles";
 export type Tab =
   | "menu"
   | "pedidos"
+  | "salon"
   | "ventas"
   | "promos"
   | "media"
@@ -23,6 +24,7 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
     title: "Operación",
     items: [
       { id: "pedidos", label: "Pedidos", short: "O", description: "Cola en vivo, estados y cobros" },
+      { id: "salon", label: "Salón", short: "S", description: "Mesas, zonas y capacidad" },
       { id: "ventas", label: "Ventas", short: "V", description: "Cierres, totales y métodos de pago" },
     ],
   },
@@ -55,6 +57,7 @@ export const TAB_ITEMS: TabItem[] = TAB_GROUPS.flatMap((g) => g.items);
 /** Other staff screens an admin can jump to, plus the public site. */
 export const STAFF_LINKS = [
   { href: "/pos", label: ROUTE_LABELS["/pos"], description: "Tomar pedidos y cobrar" },
+  { href: "/salon", label: ROUTE_LABELS["/salon"], description: "Plano de mesas y rondas" },
   { href: "/cocina", label: ROUTE_LABELS["/cocina"], description: "Tablero de preparación" },
   { href: "/", label: "Sitio público", description: "Ver el menú como lo ve el cliente" },
 ] as const;

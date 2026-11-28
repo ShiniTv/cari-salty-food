@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { resolveMediaSrc } from "../../lib/img";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
@@ -177,6 +178,7 @@ export function PhotoPicker({
   className?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const resolved = resolveMediaSrc(image);
   return (
     <button
       type="button"
@@ -184,8 +186,8 @@ export function PhotoPicker({
       className={`group relative block shrink-0 overflow-hidden border border-white/10 bg-[var(--color-tile)] transition hover:border-[var(--color-orange)]/50 ${className}`}
       aria-label={`Cambiar foto de ${alt}`}
     >
-      {image ? (
-        <img src={image} alt="" className="h-full w-full object-cover" />
+      {resolved ? (
+        <img src={resolved} alt="" className="h-full w-full object-cover" />
       ) : (
         <span className="flex h-full w-full items-center justify-center text-white/25">
           <Icon name="image" />

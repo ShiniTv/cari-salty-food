@@ -13,6 +13,7 @@ const ROLE_TONES: Record<StaffRole, "orange" | "blue" | "green" | "neutral"> = {
   gm: "orange",
   recepcion: "blue",
   cocina: "green",
+  mesero: "orange",
   viewer: "neutral",
 };
 
@@ -20,6 +21,7 @@ const ROLE_ICONS: Record<StaffRole, CariIconName> = {
   gm: "sparkle",
   recepcion: "bag",
   cocina: "clock",
+  mesero: "home",
   viewer: "info",
 };
 
@@ -27,6 +29,7 @@ const ROLE_HINTS: Record<StaffRole, string> = {
   gm: "Acceso total: menú, precios, promos, contenido y pedidos.",
   recepcion: "Solo caja y pedidos. No puede tocar el menú ni los precios.",
   cocina: "Solo la pantalla de cocina. No ve teléfonos ni montos.",
+  mesero: "Solo salón y mesas (/salon). Toma pedidos en local y marca entregados; no cobra.",
   viewer: "Sin acceso a ninguna pantalla.",
 };
 

@@ -1,0 +1,19 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { SalonApp } from "../../components/salon/SalonApp";
+---
+
+<Layout
+  title="Salón · Cari Salty Food"
+  description="Toma de pedidos en salón"
+  noCart
+  noIndex
+  noHeader
+  noFooter
+  forceTheme="dark"
+  lockViewport
+>
+  <section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+    <SalonApp client:load />
+  </section>
+</Layout>

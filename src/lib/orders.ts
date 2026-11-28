@@ -41,8 +41,13 @@ export const cartLineSchema = z.object({
 export const pedidoRequestSchema = z.object({
   items_json: z.array(cartLineSchema).min(1).max(40),
   total_estimado: z.number().optional(),
-  nombre_cliente: z.string().min(1).max(80),
-  telefono: z.string().min(7).max(30),
+  nombre_cliente: z.string().trim().min(1).max(80),
+  telefono: z
+    .string()
+    .trim()
+    .min(7)
+    .max(30)
+    .refine((v) => /\d{7,}/.test(v.replace(/\D/g, "")), "Teléfono inválido"),
   notas: z.string().max(500).nullable().optional(),
   tipo: z.enum(["delivery", "pickup"]),
   direccion: z.string().max(240).nullable().optional(),
@@ -99,7 +104,7 @@ export function recalculatePedido(
       price,
       qty: line.qty,
       notes: line.notes,
-      image: row.imagen_url || line.image || null,
+      image: row.imagen_url || null,
     });
     subtotal += price * line.qty;
   }

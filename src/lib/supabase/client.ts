@@ -38,12 +38,26 @@ export function createServiceClient(): SupabaseClient<Database> | null {
   });
 }
 
+export async function getStaffProfile(
+  client: SupabaseClient<Database>,
+  userId: string,
+): Promise<{ role: StaffRole; displayName: string | null }> {
+  const { data } = await client
+    .from("profiles")
+    .select("role, display_name")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return {
+    role: parseStaffRole(data?.role),
+    displayName: data?.display_name?.trim() || null,
+  };
+}
+
 export async function getStaffRole(
   client: SupabaseClient<Database>,
   userId: string,
 ): Promise<StaffRole> {
-  const { data } = await client.from("profiles").select("role").eq("user_id", userId).maybeSingle();
-  return parseStaffRole(data?.role);
+  return (await getStaffProfile(client, userId)).role;
 }
 
 export async function isGmUser(client: SupabaseClient<Database>, userId: string): Promise<boolean> {

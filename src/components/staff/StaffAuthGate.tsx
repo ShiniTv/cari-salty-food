@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
   createBrowserClient,
-  getStaffRole,
+  getStaffProfile,
   getSupabaseEnv,
   type Database,
 } from "../../lib/supabase/client";
@@ -22,6 +22,7 @@ export type StaffSession = {
   supabase: SupabaseClient<Database>;
   user: User;
   role: StaffRole;
+  displayName: string | null;
   logout: () => Promise<void>;
 };
 
@@ -41,6 +42,7 @@ export function StaffAuthGate({
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<StaffRole>("viewer");
+  const [displayName, setDisplayName] = useState<string | null>(null);
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,13 +53,21 @@ export function StaffAuthGate({
     }
     const sync = async (next: User | null) => {
       setUser(next);
-      setRole(next ? await getStaffRole(supabase, next.id) : "viewer");
+      if (!next) {
+        setRole("viewer");
+        setDisplayName(null);
+        return;
+      }
+      const profile = await getStaffProfile(supabase, next.id);
+      setRole(profile.role);
+      setDisplayName(profile.displayName);
     };
     supabase.auth.getSession().then(async ({ data }) => {
       await sync(data.session?.user ?? null);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION") return;
       void sync(session?.user ?? null);
     });
     return () => sub.subscription.unsubscribe();
@@ -152,5 +162,5 @@ export function StaffAuthGate({
     );
   }
 
-  return <>{children({ supabase, user, role, logout })}</>;
+  return <>{children({ supabase, user, role, displayName, logout })}</>;
 }

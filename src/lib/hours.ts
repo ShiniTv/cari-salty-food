@@ -27,8 +27,13 @@ export function parseOpeningHours(raw: string): HoursParsed | null {
   const startDay = DAY_MAP[m[1]];
   const endDay = DAY_MAP[m[2]];
   if (startDay === undefined || endDay === undefined) return null;
-  const openMin = Number(m[3]) * 60 + Number(m[4]);
-  const closeMin = Number(m[5]) * 60 + Number(m[6]);
+  const openH = Number(m[3]);
+  const openM = Number(m[4]);
+  const closeH = Number(m[5]);
+  const closeM = Number(m[6]);
+  if (openH > 23 || closeH > 23 || openM > 59 || closeM > 59) return null;
+  const openMin = openH * 60 + openM;
+  const closeMin = closeH * 60 + closeM;
   if (!Number.isFinite(openMin) || !Number.isFinite(closeMin)) return null;
 
   const days = new Set<number>();
@@ -54,11 +59,11 @@ function caracasNowParts(now = new Date()): { day: number; minutes: number } {
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
   });
   const parts = fmt.formatToParts(now);
   const weekday = parts.find((p) => p.type === "weekday")?.value || "";
-  const hour = Number(parts.find((p) => p.type === "hour")?.value || 0);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value || 0) % 24;
   const minute = Number(parts.find((p) => p.type === "minute")?.value || 0);
   const dayMap: Record<string, number> = {
     Sun: 0,
@@ -96,13 +101,25 @@ export function getOpenStatus(
     return { open: true, reason: "bad_config", label: "Abierto", hoursRaw };
   }
   const { day, minutes } = caracasNowParts(now);
+  const isOvernight = parsed.openMin > parsed.closeMin;
+  if (isOvernight) {
+    const prevDay = (day + 6) % 7;
+    const inEvening = parsed.days.has(day) && minutes >= parsed.openMin;
+    const inAfterMidnight = parsed.days.has(prevDay) && minutes < parsed.closeMin;
+    if (!inEvening && !inAfterMidnight) {
+      return {
+        open: false,
+        reason: "outside_hours",
+        label: parsed.days.has(day) ? "Fuera de horario" : "Cerrado hoy",
+        hoursRaw,
+      };
+    }
+    return { open: true, label: "Abierto", hoursRaw };
+  }
   if (!parsed.days.has(day)) {
     return { open: false, reason: "outside_hours", label: "Cerrado hoy", hoursRaw };
   }
-  const inWindow =
-    parsed.openMin <= parsed.closeMin
-      ? minutes >= parsed.openMin && minutes < parsed.closeMin
-      : minutes >= parsed.openMin || minutes < parsed.closeMin; // overnight
+  const inWindow = minutes >= parsed.openMin && minutes < parsed.closeMin;
   if (!inWindow) {
     return { open: false, reason: "outside_hours", label: "Fuera de horario", hoursRaw };
   }

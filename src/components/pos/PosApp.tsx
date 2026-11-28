@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PedidoEstado } from "../../lib/orders";
 import { isCuentaAbierta, deleteStaffPedido, type MetodoPago } from "../../lib/pos";
+import type { MesaRow } from "../../lib/mesas";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
@@ -29,6 +30,7 @@ const VIEWS: { id: View; nav: string; label: string }[] = [
 
 const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/gm": "Menú, precios, ventas y equipo",
+  "/salon": "Plano de mesas y rondas",
   "/cocina": "Tablero de preparación",
 };
 
@@ -37,9 +39,10 @@ export function PosApp() {
 }
 
 function Desk({ session }: { session: StaffSession }) {
-  const { supabase, user, role, logout } = session;
+  const { supabase, user, role, displayName, logout } = session;
   const [view, setView] = useState<View>("caja");
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [mesas, setMesas] = useState<MesaRow[]>([]);
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -50,11 +53,13 @@ function Desk({ session }: { session: StaffSession }) {
     if (typeof window === "undefined") return true;
     return localStorage.getItem("cari-pos-sound") !== "0";
   });
+  const soundOnRef = useRef(soundOn);
+  soundOnRef.current = soundOn;
   const knownWebIds = useRef<Set<string>>(new Set());
   const firstLoad = useRef(true);
 
   const playPing = useCallback(() => {
-    if (!soundOn) return;
+    if (!soundOnRef.current) return;
     try {
       const ctx = new AudioContext();
       const o = ctx.createOscillator();
@@ -70,7 +75,7 @@ function Desk({ session }: { session: StaffSession }) {
     } catch {
       /* autoplay blocked until the screen is touched once */
     }
-  }, [soundOn]);
+  }, []);
 
   /* ---- Catalog (public endpoint, same source the website prices from) ---- */
   useEffect(() => {
@@ -118,11 +123,28 @@ function Desk({ session }: { session: StaffSession }) {
     void loadPedidos();
   }, [loadPedidos]);
 
+  const loadMesas = useCallback(async () => {
+    const { data } = await supabase
+      .from("mesas")
+      .select("*")
+      .eq("activa", true)
+      .order("sort_order", { ascending: true })
+      .order("numero", { ascending: true });
+    if (data) setMesas(data as MesaRow[]);
+  }, [supabase]);
+
+  useEffect(() => {
+    void loadMesas();
+  }, [loadMesas]);
+
   useEffect(() => {
     const channel = supabase
       .channel("pos-pedidos")
       .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => {
         void loadPedidos();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "mesas" }, () => {
+        void loadMesas();
       })
       .subscribe();
     const poll = window.setInterval(() => void loadPedidos(), POLL_MS);
@@ -130,7 +152,7 @@ function Desk({ session }: { session: StaffSession }) {
       void supabase.removeChannel(channel);
       window.clearInterval(poll);
     };
-  }, [supabase, loadPedidos]);
+  }, [supabase, loadPedidos, loadMesas]);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 15_000);
@@ -244,7 +266,10 @@ function Desk({ session }: { session: StaffSession }) {
   /* ---- Derived lists ---- */
 
   const webInbox = useMemo(
-    () => pedidos.filter((p) => p.canal !== "pos" && WEB_INBOX_ESTADOS.includes(p.estado)),
+    () =>
+      pedidos.filter(
+        (p) => p.canal !== "pos" && p.canal !== "salon" && WEB_INBOX_ESTADOS.includes(p.estado),
+      ),
     [pedidos],
   );
   const cuentas = useMemo(() => pedidos.filter((p) => isCuentaAbierta(p.estado, p.canal)), [pedidos]);
@@ -286,7 +311,7 @@ function Desk({ session }: { session: StaffSession }) {
         nav={navEntries}
         activeId={view}
         onSelect={(id) => setView(id as View)}
-        user={{ email: user.email ?? "", roleLabel: ROLE_LABELS[role] }}
+        user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
           <>
             <StaffIconButton
@@ -325,6 +350,7 @@ function Desk({ session }: { session: StaffSession }) {
           <div className={`min-h-0 flex-1 overflow-hidden ${view === "caja" ? "flex flex-col" : "hidden"}`} aria-hidden={view !== "caja"}>
             <Register
               catalog={catalog}
+              mesas={mesas}
               usdVes={usdVes}
               onSubmit={createPedido}
               onDone={(codigo) => setFlash(`Pedido ${codigo} registrado`)}

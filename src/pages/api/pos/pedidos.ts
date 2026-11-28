@@ -3,6 +3,8 @@ import { createServiceClient } from "../../../lib/supabase/client";
 import { getActiveDiscountPct, getAllItemsForPricing, getDeliveryZonaById } from "../../../lib/catalog";
 import { generatePedidoCodigo, getClientIp, recalculatePedido } from "../../../lib/orders";
 import { initialEstadoForPos, posPedidoRequestSchema, deletePedidoRequestSchema } from "../../../lib/pos";
+import { canCreatePosPedido } from "../../../lib/roles";
+import { formatMesaLabel } from "../../../lib/mesas";
 import { authorizeStaff } from "../../../lib/staffAuth";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../../lib/rates";
@@ -20,7 +22,7 @@ export const POST: APIRoute = async ({ request }) => {
   const headers = { "Content-Type": "application/json" };
 
   try {
-    const auth = await authorizeStaff(request, ["gm", "recepcion"]);
+    const auth = await authorizeStaff(request, ["gm", "recepcion", "mesero"]);
     if (!auth.ok) {
       return new Response(JSON.stringify({ ok: false, error: auth.error }), {
         status: auth.status,
@@ -43,7 +45,8 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const parsed = posPedidoRequestSchema.safeParse(await request.json());
+    const rawBody = await request.json().catch(() => null);
+    const parsed = posPedidoRequestSchema.safeParse(rawBody);
     if (!parsed.success) {
       return new Response(
         JSON.stringify({ ok: false, error: parsed.error.issues[0]?.message || "Payload inválido" }),
@@ -51,10 +54,63 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
     const body = parsed.data;
+    const isMesero = auth.role === "mesero";
+
+    if (!canCreatePosPedido(auth.role, body.tipo, body.cobrado)) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: "Un mesero solo puede crear pedidos en local sin cobrar",
+        }),
+        { status: 403, headers },
+      );
+    }
+
+    if (isMesero && !body.mesa_id) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Seleccioná una mesa para enviar el pedido" }),
+        { status: 400, headers },
+      );
+    }
+
+    const supabase = createServiceClient();
+    if (!supabase) {
+      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+        status: 503,
+        headers,
+      });
+    }
+
+    let mesaId: string | null = null;
+    let mesaLabel: string | null = body.tipo === "local" ? body.mesa?.trim() || null : null;
+    if (body.tipo === "local" && body.mesa_id) {
+      const { data: mesaRow, error: mesaErr } = await supabase
+        .from("mesas")
+        .select("id, numero, etiqueta, activa")
+        .eq("id", body.mesa_id)
+        .maybeSingle();
+
+      if (mesaErr) {
+        logError("api.pos.pedidos.mesa_lookup", mesaErr, { userId: auth.userId, mesaId: body.mesa_id });
+        return new Response(JSON.stringify({ ok: false, error: "No pudimos validar la mesa" }), {
+          status: 502,
+          headers,
+        });
+      }
+
+      if (!mesaRow || !mesaRow.activa) {
+        return new Response(JSON.stringify({ ok: false, error: "La mesa seleccionada no está disponible" }), {
+          status: 400,
+          headers,
+        });
+      }
+      mesaId = mesaRow.id;
+      mesaLabel = formatMesaLabel(mesaRow);
+    }
 
     let costoEnvio = 0;
     let zonaId: string | null = null;
-    if (body.tipo === "delivery") {
+    if (!isMesero && body.tipo === "delivery") {
       const zona = await getDeliveryZonaById(body.zona_id!.trim());
       if (!zona) {
         return new Response(JSON.stringify({ ok: false, error: "Zona de delivery no válida" }), {
@@ -74,20 +130,13 @@ export const POST: APIRoute = async ({ request }) => {
 
     const rate = await getUsdVesRate();
     const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
-    const estado = initialEstadoForPos(body.tipo, body.cobrado);
+    const cobrado = isMesero ? false : body.cobrado;
+    const estado = initialEstadoForPos(body.tipo, cobrado);
     // The stamp trigger only fires on UPDATE, and a counter order is born already
     // paid or already cooking — set the clocks the kitchen reads from.
     const nowIso = new Date().toISOString();
     const preparacionAt = estado === "en_preparacion" ? nowIso : null;
     const pagadoAt = estado === "pagado" ? nowIso : null;
-
-    const supabase = createServiceClient();
-    if (!supabase) {
-      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
-        status: 503,
-        headers,
-      });
-    }
 
     let inserted: { id: string; codigo: string } | null = null;
     let lastError: string | null = null;
@@ -108,13 +157,14 @@ export const POST: APIRoute = async ({ request }) => {
           total_bs: totalBs,
           tasa_usd_ves: rate?.tasa ?? null,
           nombre_cliente: body.nombre_cliente?.trim() || null,
-          telefono: body.telefono?.trim() || null,
+          telefono: isMesero ? null : body.telefono?.trim() || null,
           notas: body.notas?.trim() || null,
           tipo: body.tipo,
-          direccion: body.tipo === "delivery" ? body.direccion!.trim() : null,
-          mesa: body.mesa?.trim() || null,
-          canal: "pos",
-          metodo_pago: body.cobrado ? body.metodo_pago : null,
+          direccion: !isMesero && body.tipo === "delivery" ? body.direccion!.trim() : null,
+          mesa: mesaLabel,
+          mesa_id: mesaId,
+          canal: isMesero ? "salon" : "pos",
+          metodo_pago: cobrado ? body.metodo_pago : null,
           atendido_por: auth.userId,
           estado,
           preparacion_at: preparacionAt,
@@ -190,7 +240,7 @@ export const DELETE: APIRoute = async ({ request }) => {
       });
     }
 
-    const parsed = deletePedidoRequestSchema.safeParse(await request.json());
+    const parsed = deletePedidoRequestSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return new Response(JSON.stringify({ ok: false, error: "Código inválido" }), { status: 400, headers });
     }
@@ -221,13 +271,6 @@ export const DELETE: APIRoute = async ({ request }) => {
       return new Response(JSON.stringify({ ok: false, error: "Pedido no encontrado" }), { status: 404, headers });
     }
 
-    if (pedido.comprobante_url) {
-      const { error: storageErr } = await supabase.storage.from("payment-proofs").remove([pedido.comprobante_url]);
-      if (storageErr) {
-        logWarn("api.pos.pedidos.delete.proof", storageErr.message, { codigo, userId: auth.userId });
-      }
-    }
-
     const { error: delErr } = await supabase.from("pedidos").delete().eq("id", pedido.id);
     if (delErr) {
       logError("api.pos.pedidos.delete", delErr, { codigo, userId: auth.userId });
@@ -235,6 +278,13 @@ export const DELETE: APIRoute = async ({ request }) => {
         status: 502,
         headers,
       });
+    }
+
+    if (pedido.comprobante_url) {
+      const { error: storageErr } = await supabase.storage.from("payment-proofs").remove([pedido.comprobante_url]);
+      if (storageErr) {
+        logWarn("api.pos.pedidos.delete.proof", storageErr.message, { codigo, userId: auth.userId });
+      }
     }
 
     logWarn("api.pos.pedidos.deleted", codigo, { userId: auth.userId, email: auth.email });

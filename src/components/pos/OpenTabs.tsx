@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { ESTADO_LABELS } from "../../lib/orders";
@@ -27,6 +27,19 @@ export function OpenTabs({
   onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, { label: string; items: PosPedidoRow[]; total: number }>();
+    for (const p of pedidos) {
+      const key = p.mesa_id ? `mesa:${p.mesa_id}` : p.mesa ? `label:${p.mesa}` : "__other__";
+      const label = p.mesa ? `Mesa ${p.mesa}` : "Sin mesa asignada";
+      const entry = map.get(key) ?? { label, items: [], total: 0 };
+      entry.items.push(p);
+      entry.total += Number(p.total_estimado);
+      map.set(key, entry);
+    }
+    return Array.from(map.entries());
+  }, [pedidos]);
+
   if (pedidos.length === 0) {
     return (
       <div className="flex h-full min-h-0 items-center justify-center">
@@ -41,20 +54,35 @@ export function OpenTabs({
   }
 
   return (
-    <div className="cari-scroll-ghost h-full min-h-0 overflow-y-auto overscroll-contain pr-3">
-      <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {pedidos.map((pedido) => (
-          <TabCard
-            key={pedido.id}
-            pedido={pedido}
-            now={now}
-            usdVes={usdVes}
-            busy={busyId === pedido.id}
-            onCobrar={onCobrar}
-            onDelete={onDelete}
-          />
-        ))}
-      </div>
+    <div className="cari-scroll-ghost h-full min-h-0 space-y-5 overflow-y-auto overscroll-contain pr-3">
+      {groups.map(([key, group]) => (
+        <section key={key} className="space-y-2.5">
+          <header className="flex items-center justify-between border-b border-white/10 pb-1.5">
+            <h2 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/70">
+              {group.label}
+              <span className="ml-2 text-white/40">
+                ({group.items.length} {group.items.length === 1 ? "ronda" : "rondas"})
+              </span>
+            </h2>
+            <span className="text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">
+              {usd(group.total)}
+            </span>
+          </header>
+          <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {group.items.map((pedido) => (
+              <TabCard
+                key={pedido.id}
+                pedido={pedido}
+                now={now}
+                usdVes={usdVes}
+                busy={busyId === pedido.id}
+                onCobrar={onCobrar}
+                onDelete={onDelete}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -123,7 +151,9 @@ function TabCard({
               size="settle"
               disabled={busy}
               ariaPrefix={`Cobrar ${pedido.codigo} con`}
-              onChange={(metodo) => void onCobrar(pedido, metodo)}
+              onChange={(metodo) => {
+                void onCobrar(pedido, metodo).finally(() => setPicking(false));
+              }}
             />
             <button
               type="button"

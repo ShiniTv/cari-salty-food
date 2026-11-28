@@ -67,9 +67,25 @@ export const POST: APIRoute = async ({ params, request }) => {
       );
     }
 
-    const form = await request.formData();
+    const contentLength = Number(request.headers.get("content-length") || 0);
+    if (contentLength > 7 * 1024 * 1024) {
+      return new Response(JSON.stringify({ ok: false, error: "Archivo máximo 5MB" }), {
+        status: 413,
+        headers,
+      });
+    }
+
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return new Response(JSON.stringify({ ok: false, error: "Solicitud multipart inválida" }), {
+        status: 400,
+        headers,
+      });
+    }
     const file = form.get("file");
-    const referencia = String(form.get("referencia") || "").slice(0, 80);
+    const referencia = String(form.get("referencia") || "").trim().slice(0, 80);
 
     if (!(file instanceof File)) {
       return new Response(JSON.stringify({ ok: false, error: "Archivo requerido" }), {
@@ -102,13 +118,13 @@ export const POST: APIRoute = async ({ params, request }) => {
     });
     if (upErr) {
       logError("api.comprobante.upload", upErr, { codigo });
-      return new Response(JSON.stringify({ ok: false, error: upErr.message }), {
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos guardar el comprobante" }), {
         status: 500,
         headers,
       });
     }
 
-    const { error: updErr } = await supabase
+    const { data: updated, error: updErr } = await supabase
       .from("pedidos")
       .update({
         comprobante_url: path,
@@ -116,18 +132,26 @@ export const POST: APIRoute = async ({ params, request }) => {
         pago_referencia: referencia || null,
         estado: "pago_en_revision",
       })
-      .eq("id", pedido.id);
+      .eq("id", pedido.id)
+      .in("estado", ["esperando_pago", "pago_en_revision"])
+      .select("id");
 
-    if (updErr) {
-      logError("api.comprobante.update", updErr, { codigo, path });
-      // Upload already landed — remove the orphan so the order isn't stuck with a
-      // dead storage object the customer can't replace after a failed estado flip.
+    if (updErr || !updated?.length) {
+      if (updErr) logError("api.comprobante.update", updErr, { codigo, path });
       const { error: rmErr } = await supabase.storage.from("payment-proofs").remove([path]);
       if (rmErr) logError("api.comprobante.orphan_cleanup", rmErr, { codigo, path });
-      return new Response(JSON.stringify({ ok: false, error: updErr.message }), {
-        status: 500,
-        headers,
-      });
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: updErr ? "No pudimos actualizar el pedido" : "Este pedido ya cambió de estado",
+        }),
+        { status: updErr ? 500 : 409, headers },
+      );
+    }
+
+    // Clean up previous proof if a rejected upload was replaced.
+    if (pedido.comprobante_url && pedido.comprobante_url !== path) {
+      await supabase.storage.from("payment-proofs").remove([pedido.comprobante_url]).catch(() => {});
     }
 
     return new Response(JSON.stringify({ ok: true, estado: "pago_en_revision" }), {

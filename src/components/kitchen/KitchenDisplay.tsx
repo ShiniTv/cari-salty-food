@@ -88,7 +88,7 @@ export function KitchenDisplay() {
 }
 
 function Board({ session }: { session: StaffSession }) {
-  const { supabase, user, role, logout } = session;
+  const { supabase, user, role, displayName, logout } = session;
   const [pedidos, setPedidos] = useState<KitchenPedido[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,11 +98,13 @@ function Board({ session }: { session: StaffSession }) {
     if (typeof window === "undefined") return true;
     return localStorage.getItem("cari-cocina-sound") !== "0";
   });
+  const soundOnRef = useRef(soundOn);
+  soundOnRef.current = soundOn;
   const knownIds = useRef<Set<string>>(new Set());
   const firstLoad = useRef(true);
 
   const playPing = useCallback(() => {
-    if (!soundOn) return;
+    if (!soundOnRef.current) return;
     try {
       const ctx = new AudioContext();
       const o = ctx.createOscillator();
@@ -118,7 +120,7 @@ function Board({ session }: { session: StaffSession }) {
     } catch {
       /* autoplay blocked until the screen is touched once */
     }
-  }, [soundOn]);
+  }, []);
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase
@@ -246,7 +248,7 @@ function Board({ session }: { session: StaffSession }) {
       <StaffHeader
         eyebrow="Cocina"
         nav={navEntries}
-        user={{ email: user.email ?? "", roleLabel: ROLE_LABELS[role] }}
+        user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
           <>
             <StaffIconButton

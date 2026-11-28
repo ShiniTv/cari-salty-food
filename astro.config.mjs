@@ -25,6 +25,7 @@ export default defineConfig({
         /^\/admin/,
         /^\/cocina/,
         /^\/pos/,
+        /^\/salon/,
         /^\/api/,
       ],
     },
@@ -36,7 +37,7 @@ export default defineConfig({
       lastmod: new Date(),
       filter: (page) => {
         // Excluir secciones privadas/dinámicas del índice público.
-        return !/(\/pedido\/|\/gm\/?$|\/admin|\/cocina|\/pos|\/design-system)/.test(
+        return !/(\/pedido\/|\/gm\/?$|\/admin|\/cocina|\/pos|\/salon|\/design-system)/.test(
           new URL(page).pathname,
         );
       },

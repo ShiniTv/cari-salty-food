@@ -16,7 +16,7 @@ const tones = {
   tile: "border border-white/10 bg-[var(--color-tile)] text-white",
 };
 
-const { tone = "tile", class: className = "", as: Tag = "div", padded = true } = Astro.props;
+const { tone = "tile", class: className = "", as: Tag = "div", padded = true } = Astro.props as Props;
 ---
 
 <Tag

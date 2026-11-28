@@ -1,11 +1,12 @@
 import type { PedidoEstado } from "./orders";
+import type { PosTipo } from "./pos";
 
 /**
  * Staff roles. `gm` is the admin superuser (matches `is_gm()` in Postgres);
- * `recepcion` and `cocina` only ever reach `pedidos`. Keep in sync with the
- * `profiles_role_check` constraint.
+ * `recepcion`, `cocina` and `mesero` only ever reach `pedidos` (and `mesas`).
+ * Keep in sync with the `profiles_role_check` constraint.
  */
-export const STAFF_ROLES = ["gm", "recepcion", "cocina", "viewer"] as const;
+export const STAFF_ROLES = ["gm", "recepcion", "cocina", "mesero", "viewer"] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
@@ -13,22 +14,25 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
   gm: "Administrador",
   recepcion: "Recepción",
   cocina: "Cocina",
+  mesero: "Mesero",
   viewer: "Sin acceso",
 };
 
-export type StaffRoute = "/gm" | "/pos" | "/cocina";
+export type StaffRoute = "/gm" | "/pos" | "/salon" | "/cocina";
 
 export const ROUTE_LABELS: Record<StaffRoute, string> = {
   "/gm": "Panel de administración",
   "/pos": "Caja / Recepción",
+  "/salon": "Salón / Mesas",
   "/cocina": "Pantalla de cocina",
 };
 
 /** Routes each role may open, in the order they should be offered. */
 const ROLE_ROUTES: Record<StaffRole, readonly StaffRoute[]> = {
-  gm: ["/gm", "/pos", "/cocina"],
-  recepcion: ["/pos", "/cocina"],
+  gm: ["/gm", "/pos", "/salon", "/cocina"],
+  recepcion: ["/pos", "/salon", "/cocina"],
   cocina: ["/cocina"],
+  mesero: ["/salon"],
   viewer: [],
 };
 
@@ -94,6 +98,10 @@ export function allowedEstadoTransitions(role: StaffRole, from: PedidoEstado): P
     if (from === "en_preparacion") return ["listo"];
     return [];
   }
+  if (role === "mesero") {
+    if (from === "listo") return ["entregado"];
+    return [];
+  }
   return [];
 }
 
@@ -101,7 +109,14 @@ export function canSetEstado(role: StaffRole, from: PedidoEstado, to: PedidoEsta
   return allowedEstadoTransitions(role, from).includes(to);
 }
 
-/** Caja and GM can wipe a mistaken/duplicate order. Kitchen never can. */
+/** Whether a role can create an order through `/api/pos/pedidos`. */
+export function canCreatePosPedido(role: StaffRole, tipo: PosTipo, cobrado: boolean): boolean {
+  if (role === "gm" || role === "recepcion") return true;
+  if (role === "mesero") return tipo === "local" && !cobrado;
+  return false;
+}
+
+/** Caja and GM can wipe a mistaken/duplicate order. Kitchen and mesero never can. */
 export function canDeletePedido(role: StaffRole): boolean {
   return role === "gm" || role === "recepcion";
 }

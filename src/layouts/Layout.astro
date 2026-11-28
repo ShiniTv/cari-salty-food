@@ -7,6 +7,7 @@ import { CartTicket } from "../components/cart/Cart";
 import { GlobalSearch } from "../components/search/GlobalSearch";
 import { SITE } from "../data/site";
 import { parseOpeningHours } from "../lib/hours";
+import { resolveMediaSrc } from "../lib/img";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
 import pacificoUrl from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff2?url";
 import dmSans400Url from "@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2?url";
@@ -44,7 +45,10 @@ const {
 
 const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
 const canonical = new URL(Astro.url.pathname, siteOrigin);
-const ogImage = image.startsWith("http") ? image : new URL(image, siteOrigin).href;
+const resolvedOgSource = resolveMediaSrc(image) ?? image;
+const ogImage = resolvedOgSource.startsWith("http")
+  ? resolvedOgSource
+  : new URL(resolvedOgSource, siteOrigin).href;
 const htmlTheme = forceTheme ?? undefined;
 const hoursParsed = parseOpeningHours(SITE.openingHours);
 const opens = hoursParsed
@@ -259,8 +263,6 @@ const closes = hoursParsed
     <script>
       import { initMotion } from "../lib/animations/motion";
       import { bindToastChrome } from "../lib/toast";
-      initMotion();
-      bindToastChrome();
 
       document.addEventListener("astro:page-load", () => {
         initMotion();

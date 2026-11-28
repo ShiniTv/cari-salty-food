@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { createBrowserClient, getStaffRole, getSupabaseEnv } from "../../lib/supabase/client";
+import { createBrowserClient, getStaffProfile, getSupabaseEnv } from "../../lib/supabase/client";
 import { ROLE_LABELS, ROUTE_LABELS, homeRouteForRole, type StaffRole } from "../../lib/roles";
 import { staffAuthMessage } from "../../lib/staffSignIn";
 import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
+import { resolveMediaSrc } from "../../lib/img";
 import { validateMediaFile } from "../../lib/mediaUpload";
 import {
   Badge,
@@ -33,6 +34,7 @@ import { PedidosDesk } from "./PedidosDesk";
 import { SalesDashboard } from "./SalesDashboard";
 import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
 import { UsuariosPanel } from "./UsuariosPanel";
+import { MesasPanel } from "./MesasPanel";
 
 type MediaRow = {
   id: string;
@@ -84,22 +86,30 @@ function toLocalItems(
     orden: number;
     destacado: boolean;
     nuevo: boolean;
+    media_assets?: { public_url: string } | { public_url: string }[] | null;
   }[],
   mediaUrlById?: Map<string, string>,
 ): MenuItem[] {
-  return rows.map((r) => ({
-    id: r.id,
-    category: r.categoria as MenuItem["category"],
-    title: r.titulo,
-    description: r.descripcion || "",
-    price: Number(r.precio),
-    image: (r.media_id && mediaUrlById?.get(r.media_id)) || r.imagen_url || undefined,
-    mediaId: r.media_id || undefined,
-    disponible: r.disponible,
-    orden: r.orden,
-    destacado: r.destacado,
-    nuevo: r.nuevo,
-  }));
+  return rows.map((r) => {
+    const joinedMedia = Array.isArray(r.media_assets) ? r.media_assets[0] : r.media_assets;
+    return {
+      id: r.id,
+      category: r.categoria as MenuItem["category"],
+      title: r.titulo,
+      description: r.descripcion || "",
+      price: Number(r.precio),
+      image:
+        joinedMedia?.public_url ||
+        (r.media_id && mediaUrlById?.get(r.media_id)) ||
+        r.imagen_url ||
+        undefined,
+      mediaId: r.media_id || undefined,
+      disponible: r.disponible,
+      orden: r.orden,
+      destacado: r.destacado,
+      nuevo: r.nuevo,
+    };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -282,6 +292,7 @@ export function GmApp() {
   const supabase = useMemo(() => createBrowserClient(), []);
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<StaffRole>("viewer");
+  const [displayName, setDisplayName] = useState<string | null>(null);
   const isGm = role === "gm";
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -395,7 +406,7 @@ export function GmApp() {
         { data: remoteCats },
         { data: remoteResenas },
       ] = await Promise.all([
-        supabase.from("items").select("*").order("orden"),
+        supabase.from("items").select("*, media_assets(public_url)").order("orden"),
         supabase.from("site_content").select("section_key, field_key, value_text"),
         supabase.from("media_assets").select("*").order("created_at", { ascending: false }).limit(100),
         supabase.from("promotions").select("*").order("orden"),
@@ -454,17 +465,20 @@ export function GmApp() {
       setUser(u);
       if (!u) {
         setRole("viewer");
+        setDisplayName(null);
         return;
       }
-      const next = await getStaffRole(supabase, u.id);
-      setRole(next);
-      if (next === "gm") await loadAll();
+      const profile = await getStaffProfile(supabase, u.id);
+      setRole(profile.role);
+      setDisplayName(profile.displayName);
+      if (profile.role === "gm") await loadAll();
     };
     supabase.auth.getSession().then(async ({ data }) => {
       await sync(data.session?.user ?? null);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION") return;
       void sync(session?.user ?? null);
     });
     return () => sub.subscription.unsubscribe();
@@ -1476,7 +1490,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
         nav={navEntries}
         activeId={tab}
         onSelect={(id) => setTab(id as Tab)}
-        user={{ email: user.email ?? "", roleLabel: ROLE_LABELS[role] }}
+        user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
           <>
             {lastSavedAt !== null && (
@@ -1734,12 +1748,21 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                                   $
                                 </span>
                                 <input
+                                  key={`${item.id}-price-${item.price}`}
                                   type="number"
                                   step="0.1"
+                                  min="0"
                                   aria-label={`Precio de ${item.title}`}
                                   className="h-7 w-[4.25rem] border border-white/10 bg-black/40 pl-4 pr-1 text-[12px] tabular-nums text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
-                                  value={item.price}
-                                  onChange={(e) => saveItemPatch(item, { price: Number(e.target.value) })}
+                                  defaultValue={item.price}
+                                  onBlur={(e) => {
+                                    const next = Number(e.target.value);
+                                    if (!Number.isFinite(next) || next < 0 || next === item.price) return;
+                                    void saveItemPatch(item, { price: next });
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") e.currentTarget.blur();
+                                  }}
                                 />
                               </label>
                               <span className="text-[10px] tabular-nums text-white/25">#{item.orden}</span>
@@ -2020,6 +2043,8 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           )}
 
           {/* EQUIPO */}
+          {tab === "salon" && supabase && <MesasPanel supabase={supabase} />}
+
           {tab === "equipo" && supabase && (
             <UsuariosPanel
               supabase={supabase}
@@ -2435,9 +2460,10 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                       .map((cat, i) => {
                         const pending = pendingCatPhotos[cat.id];
                         const big = i === 0;
-                        const display =
+                        const display = resolveMediaSrc(
                           pending?.previewUrl ||
-                          sitePhotoValue(`cat_${cat.id}`, CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg");
+                            sitePhotoValue(`cat_${cat.id}`, CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg"),
+                        );
                         return (
                           <div
                             key={cat.id}
@@ -2451,7 +2477,9 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                               className="group absolute inset-0 block w-full text-left"
                               aria-label={`Cambiar foto de ${cat.nombre}`}
                             >
-                              <img src={display} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                              {display && (
+                                <img src={display} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                              )}
                               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
                               <span className="absolute inset-x-0 bottom-0 p-2">
                                 <span className="block text-[8px] font-bold uppercase tracking-[0.18em] text-[var(--color-orange)]">

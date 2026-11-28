@@ -6,16 +6,39 @@ export type Database = {
       profiles: {
         Row: {
           user_id: string;
-          role: "gm" | "recepcion" | "cocina" | "viewer";
+          role: "gm" | "recepcion" | "cocina" | "mesero" | "viewer";
           display_name: string | null;
           created_at: string;
         };
         Insert: {
           user_id: string;
-          role?: "gm" | "recepcion" | "cocina" | "viewer";
+          role?: "gm" | "recepcion" | "cocina" | "mesero" | "viewer";
           display_name?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      mesas: {
+        Row: {
+          id: string;
+          numero: number;
+          etiqueta: string | null;
+          zona: string;
+          capacidad: number | null;
+          activa: boolean;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          numero: number;
+          etiqueta?: string | null;
+          zona?: string;
+          capacidad?: number | null;
+          activa?: boolean;
+          sort_order?: number;
+        };
+        Update: Partial<Database["public"]["Tables"]["mesas"]["Insert"]>;
         Relationships: [];
       };
       categorias: {
@@ -68,7 +91,15 @@ export type Database = {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["items"]["Insert"]>;
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "items_media_id_fkey";
+            columns: ["media_id"];
+            isOneToOne: false;
+            referencedRelation: "media_assets";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       pedidos: {
         Row: {
@@ -95,6 +126,7 @@ export type Database = {
           motivo: string | null;
           canal: string;
           mesa: string | null;
+          mesa_id: string | null;
           metodo_pago: string | null;
           atendido_por: string | null;
           preparacion_at: string | null;
@@ -125,6 +157,7 @@ export type Database = {
           motivo?: string | null;
           canal?: string;
           mesa?: string | null;
+          mesa_id?: string | null;
           metodo_pago?: string | null;
           atendido_por?: string | null;
           preparacion_at?: string | null;

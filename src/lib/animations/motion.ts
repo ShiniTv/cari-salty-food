@@ -1,12 +1,13 @@
-import type ScrollTriggerNS from "gsap/ScrollTrigger";
+import type { ScrollTrigger as ScrollTriggerClass } from "gsap/ScrollTrigger";
 
+type ScrollTriggerStatic = typeof ScrollTriggerClass;
 type LenisLike = { raf: (t: number) => void; destroy: () => void; on: Function };
 
 let lenisInstance: LenisLike | null = null;
 let rafId = 0;
 let initialized = false;
 let lastPath = "";
-let scrollTriggerRef: typeof ScrollTriggerNS.ScrollTrigger | null = null;
+let scrollTriggerRef: ScrollTriggerStatic | null = null;
 
 const mouseCleanups = new Map<Element, () => void>();
 
@@ -38,7 +39,7 @@ function revealBase() {
 
 function setupFadeUp(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   document.querySelectorAll<HTMLElement>("[data-animate='fade-up']").forEach((el) => {
     if (el.dataset.animated === "true") return;
@@ -63,7 +64,7 @@ function setupFadeUp(
 
 function setupParallax(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='parallax']").forEach((el) => {
@@ -86,7 +87,7 @@ function setupParallax(
 
 function setupHeroExit(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='hero-exit']").forEach((el) => {
@@ -109,7 +110,7 @@ function setupHeroExit(
 
 function setupHeroZoom(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='hero-zoom']").forEach((el) => {
@@ -135,7 +136,7 @@ function setupHeroZoom(
 
 function setupLines(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   document.querySelectorAll<HTMLElement>("[data-animate='lines']").forEach((el) => {
     if (el.dataset.animated === "true") return;
@@ -162,7 +163,7 @@ function setupLines(
 
 function setupImgReveal(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   document.querySelectorAll<HTMLElement>("[data-animate='img-reveal']").forEach((el) => {
     if (el.dataset.animated === "true") return;
@@ -188,7 +189,7 @@ function setupImgReveal(
 
 function setupCount(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   document.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
     if (el.dataset.animated === "true") return;
@@ -273,7 +274,7 @@ function setupTilt(gsap: typeof import("gsap").default) {
   });
 }
 
-function setupProgress(gsap: typeof import("gsap").default, ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger) {
+function setupProgress(gsap: typeof import("gsap").default, _ScrollTrigger: ScrollTriggerStatic) {
   if (IS_TOUCH) return;
   const el = document.querySelector<HTMLElement>("[data-progress-bar]");
   if (!el) return;
@@ -286,7 +287,7 @@ function setupProgress(gsap: typeof import("gsap").default, ScrollTrigger: typeo
 
 function setupScrollRotate(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   if (IS_TOUCH) return;
   document.querySelectorAll<HTMLElement>("[data-animate='rotate']").forEach((el) => {
@@ -313,7 +314,7 @@ function setupScrollRotate(
 
 function setupReveals(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   document
     .querySelectorAll<HTMLElement>("[data-animate='reveal-left'], [data-animate='reveal-right']")
@@ -343,7 +344,7 @@ function setupReveals(
 
 function setupStagger(
   gsap: typeof import("gsap").default,
-  ScrollTrigger: typeof ScrollTriggerNS.ScrollTrigger,
+  _ScrollTrigger: ScrollTriggerStatic,
 ) {
   document.querySelectorAll<HTMLElement>("[data-animate='stagger']").forEach((container) => {
     if (container.dataset.animated === "true") return;
@@ -420,11 +421,11 @@ export async function initMotion() {
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const path = window.location.pathname;
-  const isStaff = /^\/(gm|pos|cocina)(\/|$)/.test(path);
+  const isStaff = /^\/(gm|pos|cocina|salon)(\/|$)/.test(path);
   const pathChanged = lastPath !== "" && lastPath !== path;
 
   // Staff pages lock the viewport. Lenis from the public site (html.lenis { height: auto })
-  // must not survive a ClientRouter swap onto /gm|/pos|/cocina.
+  // must not survive a ClientRouter swap onto /gm|/pos|/cocina|/salon.
   if (isStaff) {
     destroyMotion();
     lastPath = path;
@@ -489,7 +490,7 @@ async function ensureGsap() {
 }
 
 async function ensureLenis(
-  gsap: typeof import("gsap").default,
+  _gsap: typeof import("gsap").default,
   ScrollTrigger: typeof import("gsap/ScrollTrigger").ScrollTrigger,
 ) {
   if (IS_TOUCH || initialized) return;

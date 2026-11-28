@@ -3,7 +3,7 @@ import { formatPrice } from "../../data/menu";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
-import { LOCAL_MEDIA } from "../../lib/img";
+import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
 import { CariIcon } from "../ui/CariIcon";
 
@@ -86,11 +86,22 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     }
   }, [codigo]);
 
+  const isTerminal =
+    pedido?.estado === "entregado" ||
+    pedido?.estado === "cancelado" ||
+    pedido?.estado === "no_disponible";
+
   useEffect(() => {
     void load();
-    const id = window.setInterval(() => void load(), 12_000);
-    return () => window.clearInterval(id);
   }, [load]);
+
+  useEffect(() => {
+    if (isTerminal) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, 12_000);
+    return () => window.clearInterval(id);
+  }, [load, isTerminal]);
 
   async function onUpload(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -225,14 +236,14 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
               )}
             </div>
             <p className="pb-1 text-[12px] text-white/35">
-              {pedido.tipo === "delivery" ? "Delivery" : "Pick-up"}
+              {pedido.tipo === "delivery" ? "Delivery" : pedido.tipo === "local" ? "En local" : "Pick-up"}
               {pedido.nombre_cliente ? ` · ${pedido.nombre_cliente}` : ""}
             </p>
           </div>
           <ul className="mt-3 divide-y divide-white/[0.06]">
             {(Array.isArray(pedido.items_json) ? pedido.items_json : []).map((line, idx) => {
               const rawImg = line.image || undefined;
-              const img = rawImg && LOCAL_MEDIA[rawImg] ? LOCAL_MEDIA[rawImg].src : rawImg;
+              const img = resolveMediaSrc(rawImg);
               return (
                 <li key={idx} className="flex items-center gap-3 py-2.5 text-[14px]">
                   {img ? (

@@ -34,10 +34,10 @@ export function resolveMediaKey(src?: string | null): string | undefined {
   return src;
 }
 
-/** Resolve a `/media/...` key (or remote URL) to a browser-ready src. */
+/** Resolve a `/media/...` key (or remote/blob/data URL) to a browser-ready src. */
 export function resolveMediaSrc(src?: string | null): string | undefined {
   if (!src) return undefined;
-  if (isRemoteImage(src)) return src;
+  if (isRemoteImage(src) || src.startsWith("blob:") || src.startsWith("data:")) return src;
 
   const key = resolveMediaKey(src);
   if (key && LOCAL_MEDIA[key]?.src) return LOCAL_MEDIA[key].src;

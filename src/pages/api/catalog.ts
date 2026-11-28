@@ -7,9 +7,13 @@ import { SITE } from "../../data/site";
  * Lightweight catalog snapshot for cart revalidation + checkout UI.
  */
 export const GET: APIRoute = async () => {
-  const headers = {
+  const okHeaders = {
     "Content-Type": "application/json",
     "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+  };
+  const noStoreHeaders = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
   };
 
   try {
@@ -20,6 +24,7 @@ export const GET: APIRoute = async () => {
       getSiteContent(),
     ]);
     const open = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
+    const hasItems = catalog.items.length > 0;
 
     return new Response(
       JSON.stringify({
@@ -40,12 +45,12 @@ export const GET: APIRoute = async () => {
           hours: open.hoursRaw,
         },
       }),
-      { status: 200, headers },
+      { status: 200, headers: hasItems ? okHeaders : noStoreHeaders },
     );
   } catch {
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {
       status: 500,
-      headers,
+      headers: noStoreHeaders,
     });
   }
 };

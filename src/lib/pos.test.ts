@@ -27,19 +27,24 @@ describe("initialEstadoForPos", () => {
 });
 
 describe("isCuentaAbierta", () => {
-  it("only counts counter orders", () => {
+  it("counts counter and salon orders, never web", () => {
     expect(isCuentaAbierta("en_preparacion", "web")).toBe(false);
     expect(isCuentaAbierta("en_preparacion", "pos")).toBe(true);
+    expect(isCuentaAbierta("en_preparacion", "salon")).toBe(true);
   });
 
-  it("closes the tab once it is paid or delivered", () => {
+  it("closes the tab once it is paid or cancelled", () => {
     expect(isCuentaAbierta("pagado", "pos")).toBe(false);
-    expect(isCuentaAbierta("entregado", "pos")).toBe(false);
+    expect(isCuentaAbierta("pagado", "salon")).toBe(false);
     expect(isCuentaAbierta("cancelado", "pos")).toBe(false);
+    expect(isCuentaAbierta("cancelado", "salon")).toBe(false);
   });
 
-  it("keeps a served but unpaid tab open", () => {
+  it("keeps ready and delivered but unpaid tabs open", () => {
     expect(isCuentaAbierta("listo", "pos")).toBe(true);
+    expect(isCuentaAbierta("listo", "salon")).toBe(true);
+    expect(isCuentaAbierta("entregado", "pos")).toBe(true);
+    expect(isCuentaAbierta("entregado", "salon")).toBe(true);
   });
 });
 

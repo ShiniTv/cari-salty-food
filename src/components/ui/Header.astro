@@ -127,7 +127,7 @@ const pathname = Astro.url.pathname;
 </style>
 
 <script>
-  function setNavOpen(open) {
+  function setNavOpen(open: boolean) {
     const btn = document.getElementById("nav-toggle");
     const panel = document.getElementById("mobile-nav");
     if (!btn || !panel) return;
@@ -144,7 +144,7 @@ const pathname = Astro.url.pathname;
     }
   }
 
-  function trapMobileNav(e) {
+  function trapMobileNav(e: KeyboardEvent) {
     const panel = document.getElementById("mobile-nav");
     if (!panel || panel.classList.contains("hidden") || e.key !== "Tab") return;
     const focusable = panel.querySelectorAll("a, button, [tabindex]:not([tabindex='-1'])");
@@ -153,14 +153,14 @@ const pathname = Astro.url.pathname;
     const last = focusable[focusable.length - 1];
     if (e.shiftKey && document.activeElement === first) {
       e.preventDefault();
-      last.focus();
+      if (last instanceof HTMLElement) last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
       e.preventDefault();
-      first.focus();
+      if (first instanceof HTMLElement) first.focus();
     }
   }
 
-  const w = window;
+  const w = window as Window & { __cariNavBound?: boolean };
   if (!w.__cariNavBound) {
     w.__cariNavBound = true;
 
@@ -188,7 +188,10 @@ const pathname = Astro.url.pathname;
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      setNavOpen(false);
+      const panel = document.getElementById("mobile-nav");
+      if (panel && !panel.classList.contains("hidden")) {
+        setNavOpen(false);
+      }
     });
 
     document.addEventListener("astro:page-load", () => {
@@ -200,7 +203,7 @@ const pathname = Astro.url.pathname;
       try {
         const raw = localStorage.getItem("cari-cart-v1");
         if (!raw) return 0;
-        return JSON.parse(raw).reduce(function (sum, l) {
+        return (JSON.parse(raw) as { qty?: number }[]).reduce(function (sum: number, l: { qty?: number }) {
           return sum + (l.qty || 0);
         }, 0);
       } catch {

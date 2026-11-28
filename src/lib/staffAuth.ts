@@ -31,11 +31,15 @@ export async function authorizeStaff(
   const user = data?.user;
   if (error || !user) return { ok: false, status: 401, error: "Sesión inválida o expirada" };
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileErr } = await supabase
     .from("profiles")
     .select("role")
     .eq("user_id", user.id)
     .maybeSingle();
+
+  if (profileErr) {
+    return { ok: false, status: 503, error: "No pudimos verificar tu rol. Reintentá." };
+  }
 
   const role = parseStaffRole(profile?.role);
   if (!allowed.includes(role)) {

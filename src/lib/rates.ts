@@ -1,5 +1,4 @@
 import { createServiceClient } from "./supabase/client";
-import { toVes } from "./money";
 import https from "node:https";
 
 export { formatVes, toVes } from "./money";
@@ -75,11 +74,28 @@ export function parseBcvRate(html: string): BcvRate | null {
   return { tasa, fecha };
 }
 
+const BCV_TIMEOUT_MS = 6_000;
+const BCV_MAX_BYTES = 512 * 1024;
+
+function isTlsCertError(err: unknown): boolean {
+  const rec = err as { code?: string; message?: string; cause?: { code?: string; message?: string } } | null;
+  const text = `${rec?.code ?? ""} ${rec?.message ?? ""} ${rec?.cause?.code ?? ""} ${rec?.cause?.message ?? ""}`;
+  return /UNABLE_TO_VERIFY|CERT_|SELF_SIGNED|DEPTH_ZERO|TLS|SSL/i.test(text);
+}
+
+/**
+ * BCV publishes value dates (`Fecha Valor`) for the next banking day on Friday
+ * afternoons, weekends, and holidays. Treat any rate dated today or later as current.
+ */
+export function isRateCurrent(fecha: string, today = todayCaracas()): boolean {
+  return Boolean(fecha) && fecha >= today;
+}
+
 /**
  * BCV publica su sitio con un certificado TLS de cadena incompleta; Node lo
  * rechaza con `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. Intentamos primero un fetch
- * estándar (verificación estricta) y solo para este origen público de
- * confianza reintentamos con verificación relajada vía `node:https`.
+ * estándar (verificación estricta) y solo ante error de certificado reintentamos
+ * con verificación relajada vía `node:https` para este origen público.
  */
 function getBcvWithRelaxedTls(url: string, timeoutMs: number): Promise<string | null> {
   return new Promise((resolve) => {
@@ -96,8 +112,17 @@ function getBcvWithRelaxedTls(url: string, timeoutMs: number): Promise<string | 
           return;
         }
         let body = "";
+        let bytes = 0;
         res.setEncoding("utf8");
-        res.on("data", (chunk) => (body += chunk));
+        res.on("data", (chunk: string) => {
+          bytes += Buffer.byteLength(chunk, "utf8");
+          if (bytes > BCV_MAX_BYTES) {
+            res.destroy();
+            resolve(null);
+            return;
+          }
+          body += chunk;
+        });
         res.on("end", () => resolve(body));
       },
     );
@@ -110,12 +135,13 @@ async function fetchBcvHtml(): Promise<string | null> {
   try {
     const res = await fetch(BCV_URL, {
       headers: { "User-Agent": BCV_UA, Accept: "text/html" },
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(BCV_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     return await res.text();
-  } catch {
-    return getBcvWithRelaxedTls(BCV_URL, 20_000);
+  } catch (err) {
+    if (!isTlsCertError(err)) return null;
+    return getBcvWithRelaxedTls(BCV_URL, BCV_TIMEOUT_MS);
   }
 }
 
@@ -172,32 +198,39 @@ export async function getUsdVesRate(opts?: { force?: boolean }): Promise<UsdVesR
 
   const stored = await getStoredUsdVesRate();
   const today = todayCaracas();
-  const isToday = stored?.fecha === today;
+  const isCurrent = Boolean(stored && isRateCurrent(stored.fecha, today));
 
   let result: UsdVesRate | null = stored;
-  if (opts?.force || !isToday) {
+  if (opts?.force || !isCurrent) {
     result = await withSingleFlight(() => refreshFromBcv(stored));
   }
 
-  memoryCache = { value: result, at: Date.now() };
+  if (result) {
+    memoryCache = { value: result, at: Date.now() };
+  }
   return result;
 }
 
 async function refreshFromBcv(fallback: UsdVesRate | null): Promise<UsdVesRate | null> {
   try {
     const bcv = await fetchBcvUsdRate();
-    if (bcv && bcv.fecha === todayCaracas()) {
+    if (bcv) {
       await saveUsdVesRate(bcv.tasa, bcv.fecha);
-      return { tasa: bcv.tasa, fecha: bcv.fecha, fuente: "BCV" };
+      const current = isRateCurrent(bcv.fecha);
+      return {
+        tasa: bcv.tasa,
+        fecha: bcv.fecha,
+        fuente: "BCV",
+        ...(current ? {} : { stale: true }),
+      };
     }
-    if (bcv) await saveUsdVesRate(bcv.tasa, bcv.fecha);
   } catch {
     // fall through to fallback
   }
   return fallback ? { ...fallback, stale: true } : null;
 }
 
-function withSingleFlight<T>(fn: () => Promise<T>): Promise<T> {
+function withSingleFlight(fn: () => Promise<UsdVesRate | null>): Promise<UsdVesRate | null> {
   if (!refreshPromise) {
     refreshPromise = fn().finally(() => {
       refreshPromise = null;

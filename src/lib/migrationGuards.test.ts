@@ -31,12 +31,16 @@ describe("staff roles migration", () => {
     join(ROOT, "supabase", "migrations", "20260825000012_staff_roles.sql"),
     "utf8",
   );
-  const sqlV2 = readFileSync(
-    join(ROOT, "supabase", "migrations", "20260827000013_staff_proofs_and_cocina_guard.sql"),
+  const sqlV3 = readFileSync(
+    join(ROOT, "supabase", "migrations", "20261128000014_mesero_salon.sql"),
+    "utf8",
+  );
+  const sqlV4 = readFileSync(
+    join(ROOT, "supabase", "migrations", "20261128000015_hardening_and_realtime_mesas.sql"),
     "utf8",
   );
   // Latest definition wins for column-guard checks.
-  const sqlGuard = sqlV2;
+  const sqlGuard = sqlV4;
 
   it("only guards columns that exist on pedidos", () => {
     const columns = pedidoColumns();
@@ -75,17 +79,29 @@ describe("staff roles migration", () => {
     expect(sqlGuard).toContain("metodo_pago");
   });
 
-  it("opens payment-proofs read to is_staff()", () => {
-    expect(sqlGuard).toContain("payment_proofs_staff_read");
-    expect(sqlGuard).toContain("is_staff()");
+  it("restricts payment-proofs read to gm and recepcion only", () => {
+    expect(sqlV4).toContain("payment_proofs_staff_read");
+    expect(sqlV4).toContain("in ('gm', 'recepcion')");
+  });
+
+  it("allows service_role and guards canal/proofs in the latest guard trigger", () => {
+    expect(sqlGuard).toContain("auth.role() = 'service_role'");
+    expect(sqlGuard).toContain("new.canal is distinct from old.canal");
+    expect(sqlGuard).toContain("new.comprobante_url is distinct from old.comprobante_url");
+  });
+
+  it("restricts mesero in the guard trigger", () => {
+    expect(sqlGuard).toContain("Mesero no puede registrar pagos");
+    expect(sqlGuard).toContain("Mesero no puede cambiar la mesa del pedido");
+    expect(sqlGuard).toContain("Mesero solo puede marcar como entregado un pedido listo");
   });
 
   it("keeps the role list in sync with src/lib/roles.ts", () => {
     const roles = readFileSync(join(ROOT, "src", "lib", "roles.ts"), "utf8");
-    const declared = [...roles.matchAll(/"(gm|recepcion|cocina|viewer)"/g)].map((m) => m[1]);
-    const constraint = sqlV1.match(/profiles_role_check check \(role in \(([^)]+)\)\)/);
+    const declared = [...roles.matchAll(/"(gm|recepcion|cocina|mesero|viewer)"/g)].map((m) => m[1]);
+    const constraint = sqlV3.match(/profiles_role_check check \(role in \(([^)]+)\)\)/);
     expect(constraint).toBeTruthy();
-    for (const role of ["gm", "recepcion", "cocina", "viewer"]) {
+    for (const role of ["gm", "recepcion", "cocina", "mesero", "viewer"]) {
       expect(constraint![1]).toContain(`'${role}'`);
       expect(declared).toContain(role);
     }

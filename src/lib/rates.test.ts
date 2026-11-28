@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBcvRate, parseVesNumber, todayCaracas } from "./rates";
+import { isRateCurrent, parseBcvRate, parseVesNumber, todayCaracas } from "./rates";
 import { formatVes, toVes, resolveBsTotal } from "./money";
 import { buildWhatsAppMessage } from "./whatsapp";
 
@@ -62,6 +62,14 @@ describe("parseBcvRate", () => {
   it("returns null when the dolar block is missing", () => {
     const stripped = SAMPLE_HTML.replace(/id="dolar"/, 'id="euro"');
     expect(parseBcvRate(stripped)).toBeNull();
+  });
+});
+
+describe("isRateCurrent", () => {
+  it("treats today and future BCV Fecha Valor dates as current", () => {
+    expect(isRateCurrent("2026-11-28", "2026-11-28")).toBe(true);
+    expect(isRateCurrent("2026-11-30", "2026-11-28")).toBe(true);
+    expect(isRateCurrent("2026-11-27", "2026-11-28")).toBe(false);
   });
 });
 

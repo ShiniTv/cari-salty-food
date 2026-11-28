@@ -40,7 +40,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     // Shape is checked before the schedule: a malformed request is malformed whether
     // we are open or closed, and this way junk payloads never hit the database.
-    const raw = await request.json();
+    const raw = await request.json().catch(() => null);
     const parsed = pedidoRequestSchema.safeParse(raw);
     if (!parsed.success) {
       return new Response(JSON.stringify({ ok: false, error: "payload inválido" }), {
@@ -108,6 +108,9 @@ export const POST: APIRoute = async ({ request }) => {
     const codigo = generatePedidoCodigo();
     const supabase = createServiceClient();
     if (!supabase) {
+      logWarn("api.pedidos.unconfigured", "SUPABASE_SERVICE_ROLE_KEY missing; returning unstored code", {
+        codigo,
+      });
       return new Response(
         JSON.stringify({
           ok: true,
@@ -144,11 +147,11 @@ export const POST: APIRoute = async ({ request }) => {
           zona_id: zonaId,
           total_bs: totalBs,
           tasa_usd_ves: rate?.tasa ?? null,
-          nombre_cliente: body.nombre_cliente,
-          telefono: body.telefono,
-          notas: body.notas ?? null,
+          nombre_cliente: body.nombre_cliente.trim(),
+          telefono: body.telefono.trim(),
+          notas: body.notas?.trim() || null,
           tipo: body.tipo,
-          direccion: body.tipo === "delivery" ? body.direccion : null,
+          direccion: body.tipo === "delivery" ? body.direccion?.trim() || null : null,
           estado: "nuevo",
         })
         .select("id, codigo")

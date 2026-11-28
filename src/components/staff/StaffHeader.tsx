@@ -29,7 +29,15 @@ export type StaffNavEntry =
   | { kind: "link"; item: StaffNavItem }
   | { kind: "group"; id: string; label: string; items: StaffNavItem[] };
 
-export type StaffUser = { email: string; roleLabel: string };
+export type StaffUser = { email: string; name?: string | null; roleLabel: string };
+
+function formatStaffDisplayName(user: StaffUser): string {
+  const raw = user.name?.trim();
+  if (raw && !raw.includes("@")) return raw;
+  const fallback = (raw || user.email || "").trim();
+  const at = fallback.indexOf("@");
+  return at > 0 ? fallback.slice(0, at) : fallback;
+}
 
 const triggerClass =
   "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold tracking-[0.01em] transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
@@ -229,7 +237,7 @@ export function StaffHeader({
 
           {nav.length > 0 ? (
           <nav
-            className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 md:flex"
+            className="hidden shrink-0 items-center gap-0.5 md:flex"
             aria-label="Secciones"
           >
             {nav.map((entry) => {
@@ -285,13 +293,14 @@ export function StaffHeader({
             </p>
           ) : null}
 
-          <div className="flex items-center gap-0.5 md:flex-1 md:justify-end">
+          <div className="flex min-w-0 items-center gap-1 md:flex-1 md:justify-end">
             {user && (
               <span
-                className="mr-1.5 hidden max-w-48 truncate text-[11px] text-white/35 xl:inline"
-                title={user.email}
+                className="mr-1.5 hidden min-w-0 max-w-52 truncate text-[12px] text-white/55 lg:inline"
+                title={user.email ? `${user.roleLabel} · ${user.email}` : user.roleLabel}
               >
-                {user.roleLabel} · {user.email}
+                <span className="text-white/80">{user.roleLabel}</span>
+                {formatStaffDisplayName(user) ? ` · ${formatStaffDisplayName(user)}` : ""}
               </span>
             )}
             {actions}
