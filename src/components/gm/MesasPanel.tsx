@@ -147,9 +147,9 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
   }
 
   return (
-    <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto overscroll-contain py-2 lg:grid-cols-[19rem_minmax(0,1fr)] lg:overflow-hidden">
+    <div className="staff-split">
       {/* Left: create form (matches UsuariosPanel) */}
-      <div className="shrink-0">
+      <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
         <Card className="p-3.5">
           <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva mesa</h2>
           <p className="mt-1 text-[11px] leading-snug text-white/45">

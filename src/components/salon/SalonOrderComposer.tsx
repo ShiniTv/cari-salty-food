@@ -174,8 +174,8 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
         </div>
       </div>
 
-      {/* POS-style responsive layout: full-screen grid + bottom bar on mobile, 2 columns on md+ */}
-      <div className="flex min-h-0 flex-1 flex-col pt-2 md:grid md:grid-cols-[minmax(0,1fr)_21rem] md:gap-4 md:pt-3">
+      {/* POS-style responsive layout via global .staff-pos-split (survives Astro ClientRouter) */}
+      <div className="staff-pos-split pt-2 md:pt-3">
         {/* Left: search + category modal trigger + POS-style product grid */}
         <section
           aria-label="Productos"
