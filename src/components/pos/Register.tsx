@@ -200,6 +200,11 @@ export function Register({
   }
 
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
+  const qtyById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of lines) map.set(l.id, (map.get(l.id) ?? 0) + l.qty);
+    return map;
+  }, [lines]);
   const totalBs = resolveBsTotal(totals.total, usdVes);
   const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
 
@@ -256,22 +261,35 @@ export function Register({
           </div>
         ) : (
           <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[5.5rem] sm:grid-cols-3 md:pb-1 lg:grid-cols-4 xl:grid-cols-5">
-            {visible.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => add(item)}
-                className="group relative flex min-h-[4.5rem] flex-col justify-between overflow-hidden border border-white/10 bg-[var(--color-panel)] px-2.5 py-2 text-left transition duration-[var(--duration-fast)] hover:border-[var(--color-orange)]/55 hover:bg-white/[0.035] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-              >
-                <span className="pr-6 text-[13px] font-semibold leading-snug text-white/90">{item.title}</span>
-                <span className="mt-1.5 text-[13px] font-bold tabular-nums text-[var(--color-orange)]">
-                  {usd(item.price)}
-                </span>
-                <span className="absolute right-2 top-2 text-white/25 transition group-hover:text-[var(--color-orange)]">
-                  <CariIcon name="plus" size={15} />
-                </span>
-              </button>
-            ))}
+            {visible.map((item) => {
+              const qty = qtyById.get(item.id) ?? 0;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => add(item)}
+                  className={`group relative flex min-h-[4.5rem] flex-col justify-between overflow-hidden border px-2.5 py-2 text-left transition duration-[var(--duration-fast)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                    qty > 0
+                      ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/[0.08]"
+                      : "border-white/10 bg-[var(--color-panel)] hover:border-[var(--color-orange)]/55 hover:bg-white/[0.035]"
+                  }`}
+                >
+                  <span className="pr-6 text-[13px] font-semibold leading-snug text-white/90">{item.title}</span>
+                  <span className="mt-1.5 text-[13px] font-bold tabular-nums text-[var(--color-orange)]">
+                    {usd(item.price)}
+                  </span>
+                  {qty > 0 ? (
+                    <span className="absolute right-2 top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[11px] font-bold tabular-nums text-black">
+                      {qty}
+                    </span>
+                  ) : (
+                    <span className="absolute right-2 top-2 text-white/25 transition group-hover:text-[var(--color-orange)]">
+                      <CariIcon name="plus" size={15} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </section>

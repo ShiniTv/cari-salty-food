@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { CATEGORIES } from "../../data/menu";
+import { formatVes, resolveBsTotal } from "../../lib/money";
 import { formatMesaLabel, type MesaRow } from "../../lib/mesas";
 import { EmptyState } from "../gm/ui";
 import { CariIcon } from "../ui/CariIcon";
@@ -14,11 +15,12 @@ type Props = {
   supabase: SupabaseClient<Database>;
   mesa: MesaRow;
   catalog: CatalogSnapshot;
+  usdVes: number | null;
   onCancel: () => void;
   onCreated: (codigo: string) => void;
 };
 
-export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreated }: Props) {
+export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, onCreated }: Props) {
   const [lines, setLines] = useState<TicketLine[]>([]);
   const [category, setCategory] = useState<string>("all");
   const [catOpen, setCatOpen] = useState(false);
@@ -81,6 +83,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
     () => lines.reduce((acc, l) => acc + l.price * l.qty, 0),
     [lines],
   );
+  const totalBs = resolveBsTotal(total, usdVes);
   const count = useMemo(() => lines.reduce((acc, l) => acc + l.qty, 0), [lines]);
 
   function addItem(item: CatalogItem) {
@@ -369,7 +372,16 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
 
             <div className="flex items-baseline justify-between pt-1">
               <span className="text-[11px] uppercase tracking-[0.12em] text-white/45">Total ronda</span>
-              <span className="font-display text-[20px] tabular-nums text-white">{usd(total)}</span>
+              <span className="text-right">
+                <span className="block font-display text-[20px] leading-none tabular-nums text-[var(--color-orange)]">
+                  {usd(total)}
+                </span>
+                {totalBs != null && (
+                  <span className="mt-0.5 block text-[12px] font-semibold tabular-nums text-white/75">
+                    Bs {formatVes(totalBs)}
+                  </span>
+                )}
+              </span>
             </div>
 
             <button
@@ -462,6 +474,11 @@ export function SalonOrderComposer({ supabase, mesa, catalog, onCancel, onCreate
         </span>
         <span className="text-right">
           <span className="block text-lg font-bold tabular-nums">{usd(total)}</span>
+          {totalBs != null && (
+            <span className="block text-[11px] font-semibold tabular-nums text-black/65">
+              Bs {formatVes(totalBs)}
+            </span>
+          )}
         </span>
       </button>
     </div>

@@ -29,6 +29,8 @@ import {
   type CatalogSnapshot,
   type PosPedidoRow,
 } from "../pos/types";
+import { useUsdVesRate } from "../../lib/useUsdVesRate";
+import { StaffTotal } from "../staff/StaffTotal";
 import { SalonOrderComposer } from "./SalonOrderComposer";
 
 const POLL_MS = 20_000;
@@ -63,6 +65,7 @@ export function SalonApp() {
 
 function SalonDesk({ session }: { session: StaffSession }) {
   const { supabase, user, role, displayName, logout } = session;
+  const usdVes = useUsdVesRate();
   const [mesas, setMesas] = useState<MesaRow[]>([]);
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
@@ -288,6 +291,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
             supabase={supabase}
             mesa={selectedMesa}
             catalog={catalog}
+            usdVes={usdVes}
             onCancel={() => {
               if (selectedOrders.length > 0) {
                 setComposing(false);
@@ -394,9 +398,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
                       )}
 
                       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
-                        <span className="font-display text-[16px] tabular-nums text-white">
-                          {usd(p.total_estimado)}
-                        </span>
+                        <StaffTotal usdAmount={Number(p.total_estimado)} tasa={usdVes} storedBs={p.total_bs} />
                         {isReady && canSetEstado(role, p.estado, "entregado") && (
                           <button
                             type="button"
