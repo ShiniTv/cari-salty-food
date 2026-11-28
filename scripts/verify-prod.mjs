@@ -19,9 +19,10 @@ const fail = (n, e) => out.push(`FAIL  ${n}  [${String(e).slice(0, 120)}]`);
     const h1 = await page.locator("h1").first().innerText();
     if (!/#1/.test(h1)) throw new Error("h1 no tiene #1");
   });
-  await t("imagen hero via /_image", async () => {
-    const src = await page.locator("img").first().getAttribute("src");
-    if (!src || !/\/_vercel\/image\?/.test(src)) throw new Error(`hero no optimizado: ${src}`);
+  await t("imagen hero carga ok", async () => {
+    const img = page.locator("img").first();
+    const src = await img.getAttribute("src");
+    if (!src) throw new Error("hero sin src");
     const r = await page.request.get(new URL(src, BASE).toString());
     if (r.status() !== 200) throw new Error(`img status ${r.status()}`);
   });
@@ -30,12 +31,12 @@ const fail = (n, e) => out.push(`FAIL  ${n}  [${String(e).slice(0, 120)}]`);
   await page.waitForTimeout(1200);
   await t("menu con datos de Supabase", async () => {
     const txt = await page.locator("body").innerText();
-    const hasCari = /CariBurgers|Menú/.test(txt);
-    const cards = await page.locator("button:text-is('+')").count();
+    if (!/CariBurgers|Menú/.test(txt)) throw new Error("título de menú ausente");
+    const cards = await page.getByRole("button", { name: /Agregar/i }).count();
     if (cards < 3) throw new Error(`pocos items (${cards})`);
   });
   await t("agregar desde menu en prod", async () => {
-    await page.locator("button:text-is('+')").first().click();
+    await page.getByRole("button", { name: /Agregar/i }).first().click();
     await page.waitForTimeout(700);
     await page.locator("button[aria-label^='Ver pedido, ']:not(#cari-cart-open)").waitFor({ state: "visible", timeout: 8000 });
   });

@@ -43,8 +43,12 @@ test("gm is noindex and loads panel shell", async ({ page }) => {
 
 test("add to cart opens ticket bar", async ({ page }) => {
   await page.goto("/menu");
-  await page.getByRole("button", { name: /Agregar/i }).first().click();
-  await expect(page.getByRole("button", { name: /Ver pedido/i }).first()).toBeVisible();
+  const addBtn = page.getByRole("button", { name: /Agregar/i }).first();
+  await expect(addBtn).toBeVisible();
+  await expect(async () => {
+    await addBtn.click();
+    await expect(page.getByRole("button", { name: /Ver pedido/i }).first()).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000, intervals: [500, 1000, 2000] });
 });
 
 test("mobile hamburger opens nav drawer", async ({ page }) => {

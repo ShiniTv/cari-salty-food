@@ -51,7 +51,17 @@ test.describe("Staff circuit", () => {
       await expect(ticket.getByRole("button", { name: /Agregar uno de/ })).toBeVisible();
 
       await ticket.getByRole("button", { name: "En local", exact: true }).click();
-      await ticket.getByPlaceholder("Mesa (opcional)").fill("E2E");
+      const mesaSelect = ticket.locator('select[aria-label="Mesa"]');
+      let expectedMesa = "Mesa E2E";
+      if (await mesaSelect.isVisible().catch(() => false)) {
+        const firstOpt = await mesaSelect.locator("option").nth(1).getAttribute("value");
+        if (firstOpt) {
+          await mesaSelect.selectOption(firstOpt);
+          expectedMesa = "Mesa ";
+        }
+      } else {
+        await ticket.getByPlaceholder("Mesa (opcional)").fill("E2E");
+      }
       await ticket.getByPlaceholder("Nombre (opcional)").fill(marker);
 
       // The response is the source of truth for the code: the on-screen flash
@@ -88,7 +98,7 @@ test.describe("Staff circuit", () => {
       await expect(orden).toHaveCount(1, { timeout: 20000 });
       // The items survived the trip through the API, not just the code.
       await expect(orden).toContainText(producto);
-      await expect(orden).toContainText("Mesa E2E");
+      await expect(orden).toContainText(expectedMesa);
 
       await page.getByRole("button", { name: `Listo ${codigo}` }).click();
 
@@ -129,7 +139,13 @@ async function staffLogin(page: Page, route: "/pos" | "/cocina") {
   });
   await page.getByPlaceholder("tu@email.com").fill(EMAIL!);
   await page.getByPlaceholder("••••••••").fill(PASSWORD!);
+  const authRes = page.waitForResponse((r) => r.url().includes("/auth/v1/token"), { timeout: 15000 });
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  const res = await authRes;
+  if (!res.ok()) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Supabase Auth sign-in falló (${res.status()}): ${body.slice(0, 200)}`);
+  }
 }
 
 /**

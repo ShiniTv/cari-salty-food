@@ -51,6 +51,7 @@ test.describe("GM panel", () => {
       { timeout: 15000 },
     );
     await card.locator("input[type=number]").fill("9.9");
+    await card.locator("input[type=number]").press("Enter");
     await priceSaved;
 
     await page.reload();
@@ -87,7 +88,8 @@ test.describe("GM panel", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toBeVisible({ timeout: 20000 });
 
     const fileName = `e2e-${Date.now().toString(36)}.png`;
-    await page.getByRole("button", { name: "Imágenes" }).click();
+    await page.getByRole("button", { name: "Sitio" }).click();
+    await page.getByRole("button", { name: /Imágenes/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Imágenes" })).toBeVisible({ timeout: 10000 });
 
     await page.setInputFiles("label:has-text('Subir foto o video') input[type=file]", {
@@ -112,5 +114,11 @@ async function login(page: Page, email: string, password: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Entrar al panel" })).toBeVisible({ timeout: 20000 });
   await page.getByPlaceholder("tu@email.com").fill(email);
   await page.getByPlaceholder("••••••••").fill(password);
+  const authRes = page.waitForResponse((r) => r.url().includes("/auth/v1/token"), { timeout: 15000 });
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  const res = await authRes;
+  if (!res.ok()) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Supabase Auth sign-in falló (${res.status()}): ${body.slice(0, 200)}`);
+  }
 }
