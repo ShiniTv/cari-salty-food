@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import type { MesaRow } from "../../lib/mesas";
-import { Card, Spinner } from "./ui";
+import { Badge, Card, Icon, IconButton, Spinner, Toggle } from "./ui";
+import { CariIcon } from "../ui/CariIcon";
+
+const compactField =
+  "h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none";
 
 export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
   const [mesas, setMesas] = useState<MesaRow[]>([]);
@@ -143,111 +147,145 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
   }
 
   return (
-    <div className="space-y-6">
-      <Card className="p-5">
-        <h2 className="text-[16px] font-semibold text-white">Nueva mesa</h2>
-        <p className="mt-1 text-[13px] text-white/55">
-          Las mesas activas aparecen en el plano de <code>/salon</code> y en el selector del POS.
-        </p>
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden py-2 lg:grid-cols-[19rem_minmax(0,1fr)]">
+      {/* Left: create form (matches UsuariosPanel) */}
+      <div className="shrink-0">
+        <Card className="p-3.5">
+          <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva mesa</h2>
+          <p className="mt-1 text-[11px] leading-snug text-white/45">
+            Las mesas activas aparecen en <code className="text-white/70">/salon</code> y en el selector del POS.
+          </p>
 
-        <form onSubmit={(e) => void createMesa(e)} className="mt-4 grid gap-3 sm:grid-cols-4">
-          <input
-            type="number"
-            min={1}
-            max={999}
-            required
-            value={numero}
-            onChange={(e) => setNumero(e.target.value)}
-            placeholder="Número (ej. 6)"
-            className="h-10 border border-white/15 bg-black/40 px-3 text-[13px] text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/70 focus:outline-none"
-          />
-          <input
-            type="text"
-            maxLength={40}
-            value={etiqueta}
-            onChange={(e) => setEtiqueta(e.target.value)}
-            placeholder="Etiqueta (ej. Ventana)"
-            className="h-10 border border-white/15 bg-black/40 px-3 text-[13px] text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/70 focus:outline-none"
-          />
-          <input
-            type="text"
-            maxLength={40}
-            value={zona}
-            onChange={(e) => setZona(e.target.value)}
-            placeholder="Zona (salon, terraza)"
-            className="h-10 border border-white/15 bg-black/40 px-3 text-[13px] text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/70 focus:outline-none"
-          />
-          <input
-            type="number"
-            min={1}
-            max={50}
-            value={capacidad}
-            onChange={(e) => setCapacidad(e.target.value)}
-            placeholder="Capacidad"
-            className="h-10 border border-white/15 bg-black/40 px-3 text-[13px] text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/70 focus:outline-none"
-          />
-          <div className="sm:col-span-4 flex items-center justify-between gap-3">
-            <div className="text-[12px]">
-              {error && <span className="text-red-400">{error}</span>}
-              {flash && <span className="text-emerald-300">{flash}</span>}
-            </div>
+          <form onSubmit={(e) => void createMesa(e)} className="mt-3 grid grid-cols-2 gap-2">
+            <input
+              type="number"
+              min={1}
+              max={999}
+              required
+              aria-label="Número de mesa"
+              value={numero}
+              onChange={(e) => setNumero(e.target.value)}
+              placeholder="Número (ej. 6)"
+              className={compactField}
+            />
+            <input
+              type="number"
+              min={1}
+              max={50}
+              aria-label="Capacidad"
+              value={capacidad}
+              onChange={(e) => setCapacidad(e.target.value)}
+              placeholder="Capacidad"
+              className={compactField}
+            />
+            <input
+              type="text"
+              maxLength={40}
+              aria-label="Etiqueta"
+              value={etiqueta}
+              onChange={(e) => setEtiqueta(e.target.value)}
+              placeholder="Etiqueta (ej. Ventana)"
+              className={`${compactField} col-span-2`}
+            />
+            <input
+              type="text"
+              maxLength={40}
+              aria-label="Zona"
+              value={zona}
+              onChange={(e) => setZona(e.target.value)}
+              placeholder="Zona (salon, terraza)"
+              className={`${compactField} col-span-2`}
+            />
+
+            {error && (
+              <p
+                className="col-span-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200"
+                role="alert"
+              >
+                {error}
+              </p>
+            )}
+            {flash && !error && (
+              <p
+                className="col-span-2 border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200"
+                role="status"
+              >
+                {flash}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={busy}
-              className="bg-[var(--color-orange)] px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-black transition hover:brightness-110 disabled:opacity-40"
+              className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
             >
-              {busy ? "Guardando..." : "Agregar mesa"}
+              {busy ? <Spinner /> : <CariIcon name="plus" size={15} />}
+              Agregar mesa
             </button>
-          </div>
-        </form>
-      </Card>
+          </form>
+        </Card>
+      </div>
 
-      <Card className="p-5">
-        <h2 className="text-[16px] font-semibold text-white">Mesas configuradas ({mesas.length})</h2>
-        {loading ? (
-          <div className="py-8 flex justify-center">
-            <Spinner />
+      {/* Right: list of tables */}
+      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
+          <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
+            Salón
+            {loading && <Spinner className="ml-2 align-middle" />}
+          </h2>
+          <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+            {mesas.length} {mesas.length === 1 ? "mesa" : "mesas"}
+          </span>
+        </div>
+
+        {!loading && mesas.length === 0 ? (
+          <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+            <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+              <CariIcon name="grid" size={18} />
+            </span>
+            <p className="mt-3 text-[13px] font-semibold text-white">Sin mesas</p>
+            <p className="mt-1 text-[12px] text-white/40">Creá la primera a la izquierda.</p>
           </div>
-        ) : mesas.length === 0 ? (
-          <p className="mt-3 text-[13px] text-white/55">Todavía no hay mesas creadas.</p>
         ) : (
-          <div className="mt-4 divide-y divide-white/10">
+          <ul className="cari-scroll-ghost min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-2">
             {mesas.map((m) => (
-              <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="text-[14px] font-semibold text-white">
-                    Mesa {m.numero}
-                    {m.etiqueta ? ` · ${m.etiqueta}` : ""}
-                  </p>
-                  <p className="text-[12px] text-white/50">
+              <li
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-3 border border-white/10 bg-[var(--color-panel)] px-3.5 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-display text-[14px] uppercase tracking-tight text-white">
+                      Mesa {m.numero}
+                    </span>
+                    {m.etiqueta && <span className="truncate text-[12px] text-white/60">{m.etiqueta}</span>}
+                    <Badge tone={m.activa ? "green" : "neutral"}>{m.activa ? "Activa" : "Inactiva"}</Badge>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-white/45">
                     Zona: {m.zona}
                     {m.capacidad ? ` · ${m.capacidad} personas` : ""}
-                    {!m.activa ? " · Inactiva" : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void toggleActiva(m)}
-                    className="border border-white/15 px-3 py-1.5 text-[12px] text-white/80 hover:border-white/35 hover:text-white"
-                  >
-                    {m.activa ? "Desactivar" : "Activar"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
+                  <Toggle
+                    checked={m.activa}
+                    label={`Mesa ${m.numero} activa`}
+                    onChange={() => void toggleActiva(m)}
+                  />
+                  <IconButton
+                    size="sm"
+                    label={`Eliminar Mesa ${m.numero}`}
+                    variant="danger"
                     onClick={() => void removeMesa(m)}
-                    className="border border-red-500/30 px-3 py-1.5 text-[12px] text-red-300 hover:border-red-400/60"
                   >
-                    Eliminar
-                  </button>
+                    <Icon name="trash" className="h-3.5 w-3.5" />
+                  </IconButton>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </Card>
+      </div>
     </div>
   );
 }
