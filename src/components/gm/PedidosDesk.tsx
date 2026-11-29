@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
-import { deleteStaffPedido } from "../../lib/pos";
+import { deleteStaffPedido, labelMetodoPago } from "../../lib/pos";
+import { printPedidoTicket } from "../../lib/printTicket";
+import { orderUsdtAmount } from "../pos/types";
 import { mapsDirectionsUrl } from "../../lib/geo";
 import { hasDestinoPin } from "../../lib/reparto";
 import { formatVes, resolveBsTotal } from "../../lib/money";
@@ -31,6 +33,8 @@ type PedidoRow = {
   comprobante_at: string | null;
   pago_referencia: string | null;
   metodo_pago?: string | null;
+  metodo_pago_id?: string | null;
+  tasa_usdt_ves?: number | null;
   motivo: string | null;
   repartidor_id: string | null;
   asignado_at: string | null;
@@ -171,6 +175,7 @@ export function PedidosDesk({
   const [signed, setSigned] = useState<Record<string, string>>({});
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
   const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
+  const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
   const usdVes = useUsdVesRate();
   const idsRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<number | null>(null);
@@ -238,6 +243,15 @@ export function PedidosDesk({
       .eq("role", "repartidor")
       .then(({ data }) => {
         if (!cancelled && data) setRepartidores(data);
+      });
+    supabase
+      .from("metodos_pago")
+      .select("id, nombre")
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const map: Record<string, string> = {};
+        for (const m of data) map[m.id] = m.nombre;
+        setMetodoNames(map);
       });
     return () => {
       cancelled = true;
@@ -419,6 +433,8 @@ export function PedidosDesk({
       url = data.signedUrl;
       setSigned((prev) => ({ ...prev, [p.id]: url }));
     }
+    const cuentaNombre = (p.metodo_pago_id && metodoNames[p.metodo_pago_id]) || null;
+    const usdtAmount = orderUsdtAmount(p.total_bs, p.tasa_usdt_ves, p.metodo_pago);
     setActiveProof({
       url,
       path: p.comprobante_url,
@@ -426,8 +442,10 @@ export function PedidosDesk({
       cliente: p.nombre_cliente,
       totalUsd: Number(p.total_estimado),
       totalBs: p.total_bs,
+      usdtAmount,
       referencia: p.pago_referencia,
       metodoPago: p.metodo_pago,
+      cuentaNombre,
     });
   }
 
@@ -607,6 +625,26 @@ export function PedidosDesk({
                           ))}
                         </ul>
                         <div className="mt-3 grid gap-1.5 text-[12px] text-white/50 sm:grid-cols-2">
+                          {(p.metodo_pago_id || p.metodo_pago || p.pago_referencia) && (
+                            <p className="flex flex-wrap items-center gap-1.5 sm:col-span-2">
+                              <span className="text-white/35">Pago:</span>
+                              <span className="border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[11px] text-white/80">
+                                {(p.metodo_pago_id && metodoNames[p.metodo_pago_id]) ||
+                                  labelMetodoPago(p.metodo_pago)}
+                              </span>
+                              {(() => {
+                                const usdt = orderUsdtAmount(p.total_bs, p.tasa_usdt_ves, p.metodo_pago);
+                                return usdt != null ? (
+                                  <span className="border border-emerald-400/35 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-300">
+                                    {usdt.toFixed(2)} USDT
+                                  </span>
+                                ) : null;
+                              })()}
+                              {p.pago_referencia && (
+                                <span className="font-mono text-white/70">Ref: {p.pago_referencia}</span>
+                              )}
+                            </p>
+                          )}
                           {p.tipo === "delivery" && p.direccion && <p>Dirección: {p.direccion}</p>}
                           {p.tipo === "delivery" && p.referencia && <p>Referencia: {p.referencia}</p>}
                           {p.tipo === "delivery" && hasDestinoPin(p) && (
@@ -668,16 +706,76 @@ export function PedidosDesk({
                             className="mt-1.5 w-full border border-white/10 bg-black/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
                           />
                         </label>
-                        {p.comprobante_url && (
+                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                          {p.comprobante_url && (
+                            <button
+                              type="button"
+                              onClick={() => void openComprobante(p)}
+                              className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-sky-300 underline underline-offset-4 hover:opacity-70"
+                            >
+                              <CariIcon name="image" size={14} />
+                              Ver comprobante
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => void openComprobante(p)}
-                            className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-sky-300 underline underline-offset-4 hover:opacity-70"
+                            onClick={() =>
+                              printPedidoTicket(
+                                {
+                                  codigo: p.codigo,
+                                  createdAt: p.created_at,
+                                  tipo: p.tipo,
+                                  estado: p.estado,
+                                  cliente: p.nombre_cliente,
+                                  telefono: p.telefono,
+                                  direccion: p.direccion,
+                                  referencia: p.referencia,
+                                  notas: p.notas,
+                                  lines: lines.map((l) => ({
+                                    title: l.title || l.id || "Ítem",
+                                    qty: l.qty || 1,
+                                    price: l.price,
+                                    notes: l.notes,
+                                  })),
+                                  totalUsd: usdTotal,
+                                  totalBs: bsTotal,
+                                  usdtAmount: orderUsdtAmount(p.total_bs, p.tasa_usdt_ves, p.metodo_pago),
+                                  metodoLabel: (p.metodo_pago_id && metodoNames[p.metodo_pago_id]) || null,
+                                  metodoPago: p.metodo_pago,
+                                  pagoReferencia: p.pago_referencia,
+                                },
+                                "ticket",
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[12px] font-medium text-white/80 transition hover:border-white/35 hover:text-white"
                           >
-                            <CariIcon name="image" size={14} />
-                            Ver comprobante
+                            Imprimir ticket
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              printPedidoTicket(
+                                {
+                                  codigo: p.codigo,
+                                  createdAt: p.created_at,
+                                  tipo: p.tipo,
+                                  cliente: p.nombre_cliente,
+                                  notas: p.notas,
+                                  lines: lines.map((l) => ({
+                                    title: l.title || l.id || "Ítem",
+                                    qty: l.qty || 1,
+                                    notes: l.notes,
+                                  })),
+                                  totalUsd: usdTotal,
+                                },
+                                "comanda",
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[12px] font-medium text-white/70 transition hover:border-white/35 hover:text-white"
+                          >
+                            Comanda cocina
+                          </button>
+                        </div>
                         <div className="mt-4 max-w-md">
                           <ConfirmDeletePedido
                             codigo={p.codigo}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
+import { printPedidoTicket } from "../../lib/printTicket";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { ESTADO_LABELS } from "../../lib/orders";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
@@ -175,6 +176,29 @@ function TabCard({
             >
               {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
               Cobrar
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                printPedidoTicket(
+                  {
+                    codigo: pedido.codigo,
+                    createdAt: pedido.created_at,
+                    tipo: pedido.tipo,
+                    mesa: pedido.mesa,
+                    estado: pedido.estado,
+                    cliente: pedido.nombre_cliente,
+                    notas: pedido.notas,
+                    lines,
+                    totalUsd: total,
+                    totalBs: pedido.total_bs,
+                  },
+                  "ticket",
+                )
+              }
+              className="min-h-9 w-full border border-white/12 bg-white/[0.03] text-[12px] font-medium text-white/75 transition hover:border-white/30 hover:text-white"
+            >
+              Imprimir cuenta
             </button>
             <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={() => onDelete(pedido)} />
           </div>

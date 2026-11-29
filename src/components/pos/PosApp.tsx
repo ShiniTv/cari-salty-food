@@ -15,17 +15,19 @@ import {
 } from "../staff/StaffHeader";
 import { Register } from "./Register";
 import { OpenTabs } from "./OpenTabs";
+import { CajaArqueo } from "./CajaArqueo";
 import { WEB_INBOX_ESTADOS, WebOrders } from "./WebOrders";
 import { PEDIDO_COLUMNS, type CatalogSnapshot, type PosPedidoRow } from "./types";
 
 const POLL_MS = 30_000;
 
-type View = "caja" | "web" | "cuentas";
+type View = "caja" | "web" | "cuentas" | "arqueo";
 
 const VIEWS: { id: View; nav: string; label: string }[] = [
   { id: "caja", nav: "Nuevo", label: "Nuevo pedido" },
   { id: "web", nav: "Web", label: "Pedidos web" },
   { id: "cuentas", nav: "Cuentas", label: "Cuentas abiertas" },
+  { id: "arqueo", nav: "Arqueo", label: "Arqueo de caja" },
 ];
 
 const SCREEN_HINTS: Partial<Record<string, string>> = {
@@ -44,6 +46,7 @@ function Desk({ session }: { session: StaffSession }) {
   const [view, setView] = useState<View>("caja");
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [mesas, setMesas] = useState<MesaRow[]>([]);
+  const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -96,6 +99,29 @@ function Desk({ session }: { session: StaffSession }) {
       alive = false;
     };
   }, []);
+
+  /* ---- Payment method names (id -> nombre) for proof verification ---- */
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      const token = data.session?.access_token;
+      if (!token || !alive) return;
+      fetch("/api/pos/metodos-pago", { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => r.json())
+        .then((body) => {
+          if (!alive || !body?.ok || !Array.isArray(body.metodos)) return;
+          const map: Record<string, string> = {};
+          for (const m of body.metodos as { id: string; nombre: string }[]) {
+            map[m.id] = m.nombre;
+          }
+          setMetodoNames(map);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      alive = false;
+    };
+  }, [supabase]);
 
   const loadPedidos = useCallback(async () => {
     const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
@@ -279,6 +305,7 @@ function Desk({ session }: { session: StaffSession }) {
     caja: null,
     web: webInbox.length,
     cuentas: cuentas.length,
+    arqueo: null,
   };
 
   const otherScreens = routesForRole(role).filter((r) => r !== "/pos");
@@ -370,6 +397,7 @@ function Desk({ session }: { session: StaffSession }) {
               now={now}
               usdVes={usdVes}
               busyId={busyId}
+              metodoNames={metodoNames}
               onEstado={setEstado}
               onProof={signProof}
               onDelete={borrar}
@@ -380,6 +408,12 @@ function Desk({ session }: { session: StaffSession }) {
         {view === "cuentas" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
             <OpenTabs pedidos={cuentas} now={now} usdVes={usdVes} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
+          </div>
+        )}
+
+        {view === "arqueo" && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
+            <CajaArqueo supabase={supabase} />
           </div>
         )}
       </main>

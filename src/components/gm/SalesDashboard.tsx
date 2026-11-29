@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
+import type { CajaTurnoRow } from "../../lib/caja";
 import { Badge, EmptyState, Spinner } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
@@ -51,18 +52,27 @@ const COUNTED = new Set([
 
 export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database> }) {
   const [pedidos, setPedidos] = useState<PedidoRow[]>([]);
+  const [cierres, setCierres] = useState<CajaTurnoRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const usdVes = useUsdVesRate();
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
-    const { data } = await supabase
-      .from("pedidos")
-      .select("id, codigo, items_json, total_estimado, total_bs, estado, created_at")
-      .order("created_at", { ascending: false })
-      .limit(500);
-    setPedidos((data as PedidoRow[]) || []);
+    const [pedRes, cajaRes] = await Promise.all([
+      supabase
+        .from("pedidos")
+        .select("id, codigo, items_json, total_estimado, total_bs, estado, created_at")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase
+        .from("caja_turnos")
+        .select("*")
+        .order("abierto_at", { ascending: false })
+        .limit(12),
+    ]);
+    setPedidos((pedRes.data as PedidoRow[]) || []);
+    setCierres((cajaRes.data as unknown as CajaTurnoRow[]) || []);
     setRefreshing(false);
     setLoading(false);
   }, [supabase]);
@@ -167,7 +177,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
           <Spinner /> Cargando ventas…
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden md:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden md:grid-cols-2 lg:grid-cols-3">
           <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Por estado</h2>
@@ -228,6 +238,68 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
                     </span>
                   </li>
                 ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden md:col-span-2 lg:col-span-1">
+            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+              <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Cierres de caja</h2>
+              <Badge tone="neutral">{cierres.length}</Badge>
+            </div>
+            {cierres.length === 0 ? (
+              <EmptyState
+                icon="bag"
+                title="Sin arqueos"
+                description="Los turnos abiertos y cerrados desde /pos aparecen acá."
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                {cierres.map((c) => {
+                  const diff = Number(c.diferencia_usd ?? 0);
+                  const isOpen = c.estado === "abierto";
+                  const tone = isOpen
+                    ? "orange"
+                    : Math.abs(diff) < 0.01
+                      ? "green"
+                      : diff > 0
+                        ? "orange"
+                        : "red";
+                  const label = isOpen
+                    ? "Abierto"
+                    : Math.abs(diff) < 0.01
+                      ? "Cuadrado"
+                      : diff > 0
+                        ? `+$${diff.toFixed(2)}`
+                        : `-$${Math.abs(diff).toFixed(2)}`;
+                  const dt = new Intl.DateTimeFormat("es-VE", {
+                    timeZone: "America/Caracas",
+                    day: "2-digit",
+                    month: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }).format(new Date(c.cerrado_at || c.abierto_at));
+                  return (
+                    <li
+                      key={c.id}
+                      className="flex items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-[12px]"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-white/85">
+                          {c.cerrado_por_nombre || c.abierto_por_nombre || "Staff"}
+                        </p>
+                        <p className="text-[11px] text-white/40">
+                          {dt}
+                          {!isOpen && c.total_contado_usd != null
+                            ? ` · $${Number(c.total_contado_usd).toFixed(2)}`
+                            : ""}
+                        </p>
+                      </div>
+                      <Badge tone={tone}>{label}</Badge>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

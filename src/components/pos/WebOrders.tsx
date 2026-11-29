@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
-import { TIPO_LABELS } from "../../lib/pos";
+import { labelMetodoPago, TIPO_LABELS } from "../../lib/pos";
+import { printPedidoTicket } from "../../lib/printTicket";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
-import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
+import { minutesAgo, orderUsdtAmount, pedidoLines, usd, type PosPedidoRow } from "./types";
 
 /** Estados a web order can be sitting in while it waits for the counter. */
 export const WEB_INBOX_ESTADOS: readonly PedidoEstado[] = [
@@ -32,6 +33,7 @@ export function WebOrders({
   now,
   usdVes,
   busyId,
+  metodoNames,
   onEstado,
   onProof,
   onDelete,
@@ -40,6 +42,7 @@ export function WebOrders({
   now: number;
   usdVes: number | null;
   busyId: string | null;
+  metodoNames?: Record<string, string>;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
@@ -69,6 +72,7 @@ export function WebOrders({
             now={now}
             usdVes={usdVes}
             busy={busyId === pedido.id}
+            metodoNames={metodoNames}
             onEstado={onEstado}
             onProof={onProof}
             onOpenProof={setActiveProof}
@@ -86,6 +90,7 @@ function WebCard({
   now,
   usdVes,
   busy,
+  metodoNames,
   onEstado,
   onProof,
   onOpenProof,
@@ -95,6 +100,7 @@ function WebCard({
   now: number;
   usdVes: number | null;
   busy: boolean;
+  metodoNames?: Record<string, string>;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
   onOpenProof: (proof: ProofModalData) => void;
@@ -106,6 +112,8 @@ function WebCard({
   const [loadingProof, setLoadingProof] = useState(false);
   const lines = pedidoLines(pedido);
   const minutes = minutesAgo(pedido.created_at, now);
+  const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
+  const usdtAmount = orderUsdtAmount(pedido.total_bs, pedido.tasa_usdt_ves, pedido.metodo_pago);
 
   const primary = nextStepFor(pedido.estado);
 
@@ -159,6 +167,24 @@ function WebCard({
           <StaffTotal usdAmount={Number(pedido.total_estimado)} tasa={usdVes} storedBs={pedido.total_bs} />
         </div>
 
+        {(cuentaNombre || pedido.metodo_pago || usdtAmount || pedido.pago_referencia) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {(cuentaNombre || pedido.metodo_pago) && (
+              <span className="border border-white/12 bg-white/[0.04] px-2 py-0.5 text-white/75">
+                {cuentaNombre || labelMetodoPago(pedido.metodo_pago)}
+              </span>
+            )}
+            {usdtAmount != null && (
+              <span className="border border-emerald-400/35 bg-emerald-500/12 px-2 py-0.5 font-semibold tabular-nums text-emerald-300">
+                {usdtAmount.toFixed(2)} USDT
+              </span>
+            )}
+            {pedido.pago_referencia && (
+              <span className="font-mono text-white/55">Ref: {pedido.pago_referencia}</span>
+            )}
+          </div>
+        )}
+
         {pedido.comprobante_url && (
           <div className="mt-3">
             <button
@@ -180,8 +206,10 @@ function WebCard({
                     cliente: pedido.nombre_cliente,
                     totalUsd: Number(pedido.total_estimado),
                     totalBs: pedido.total_bs,
+                    usdtAmount,
                     referencia: pedido.pago_referencia,
                     metodoPago: pedido.metodo_pago,
+                    cuentaNombre,
                   });
                 }
               }}
@@ -192,6 +220,62 @@ function WebCard({
             </button>
           </div>
         )}
+
+        <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              printPedidoTicket(
+                {
+                  codigo: pedido.codigo,
+                  createdAt: pedido.created_at,
+                  tipo: pedido.tipo,
+                  mesa: pedido.mesa,
+                  estado: pedido.estado,
+                  cliente: pedido.nombre_cliente,
+                  telefono: pedido.telefono,
+                  direccion: pedido.direccion,
+                  notas: pedido.notas,
+                  lines,
+                  subtotalUsd: pedido.subtotal,
+                  descuentoUsd: pedido.descuento,
+                  envioUsd: pedido.costo_envio,
+                  totalUsd: Number(pedido.total_estimado),
+                  totalBs: pedido.total_bs,
+                  usdtAmount,
+                  metodoLabel: cuentaNombre,
+                  metodoPago: pedido.metodo_pago,
+                  pagoReferencia: pedido.pago_referencia,
+                },
+                "ticket",
+              )
+            }
+            className="min-h-8 border border-white/12 bg-white/[0.03] px-2 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white"
+          >
+            Imprimir ticket
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              printPedidoTicket(
+                {
+                  codigo: pedido.codigo,
+                  createdAt: pedido.created_at,
+                  tipo: pedido.tipo,
+                  mesa: pedido.mesa,
+                  cliente: pedido.nombre_cliente,
+                  notas: pedido.notas,
+                  lines,
+                  totalUsd: Number(pedido.total_estimado),
+                },
+                "comanda",
+              )
+            }
+            className="min-h-8 border border-white/12 bg-white/[0.03] px-2 text-[11px] font-medium text-white/65 transition hover:border-white/30 hover:text-white"
+          >
+            Comanda cocina
+          </button>
+        </div>
 
         {rejecting ? (
           <div className="mt-3 space-y-2">

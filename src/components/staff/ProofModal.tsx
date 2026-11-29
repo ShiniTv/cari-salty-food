@@ -11,8 +11,10 @@ export type ProofModalData = {
   cliente?: string | null;
   totalUsd?: number | null;
   totalBs?: number | null;
+  usdtAmount?: number | null;
   referencia?: string | null;
   metodoPago?: string | null;
+  cuentaNombre?: string | null;
 };
 
 const MIN_ZOOM = 1;
@@ -159,9 +161,14 @@ export function ProofModal({
               {proof.totalBs != null ? ` · Bs ${formatVes(proof.totalBs)}` : ""}
             </span>
           )}
-          {metodoLabel && (
+          {proof.usdtAmount != null && proof.usdtAmount > 0 && (
+            <span className="border border-emerald-400/40 bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-emerald-300">
+              {proof.usdtAmount.toFixed(2)} USDT
+            </span>
+          )}
+          {(proof.cuentaNombre || metodoLabel) && (
             <span className="border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[11px] text-white/75">
-              {metodoLabel}
+              {proof.cuentaNombre || metodoLabel}
             </span>
           )}
           {proof.referencia && (

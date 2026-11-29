@@ -271,6 +271,48 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["metodos_pago"]["Insert"]>;
         Relationships: [];
       };
+      caja_turnos: {
+        Row: {
+          id: string;
+          abierto_por: string | null;
+          abierto_por_nombre: string | null;
+          cerrado_por: string | null;
+          cerrado_por_nombre: string | null;
+          abierto_at: string;
+          cerrado_at: string | null;
+          estado: "abierto" | "cerrado";
+          fondo_usd: number;
+          fondo_ves: number;
+          esperado_json: Json;
+          contado_json: Json;
+          total_esperado_usd: number | null;
+          total_contado_usd: number | null;
+          diferencia_usd: number | null;
+          tasa_bcv: number | null;
+          notas: string | null;
+        };
+        Insert: {
+          id?: string;
+          abierto_por?: string | null;
+          abierto_por_nombre?: string | null;
+          cerrado_por?: string | null;
+          cerrado_por_nombre?: string | null;
+          abierto_at?: string;
+          cerrado_at?: string | null;
+          estado?: "abierto" | "cerrado";
+          fondo_usd?: number;
+          fondo_ves?: number;
+          esperado_json?: Json;
+          contado_json?: Json;
+          total_esperado_usd?: number | null;
+          total_contado_usd?: number | null;
+          diferencia_usd?: number | null;
+          tasa_bcv?: number | null;
+          notas?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["caja_turnos"]["Insert"]>;
+        Relationships: [];
+      };
       site_content: {
         Row: {
           id: string;
