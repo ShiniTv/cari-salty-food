@@ -43,6 +43,7 @@ const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/gm": "Menú, precios, ventas y equipo",
   "/pos": "Caja, web y cobros",
   "/cocina": "Tablero de preparación",
+  "/reparto": "Entregas y GPS del repartidor",
 };
 
 const STATUS_CARD_STYLES: Record<MesaStatus, string> = {

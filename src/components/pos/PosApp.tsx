@@ -32,6 +32,7 @@ const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/gm": "Menú, precios, ventas y equipo",
   "/salon": "Plano de mesas y rondas",
   "/cocina": "Tablero de preparación",
+  "/reparto": "Entregas y GPS del repartidor",
 };
 
 export function PosApp() {

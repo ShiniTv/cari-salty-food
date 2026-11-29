@@ -2064,7 +2064,11 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
             />
           )}
 
-          {tab === "contabilidad" && supabase && <ContabilidadPanel supabase={supabase} />}
+          {tab === "contabilidad" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+              <ContabilidadPanel supabase={supabase} />
+            </div>
+          )}
 
           {/* MEDIA */}
           {tab === "media" && (

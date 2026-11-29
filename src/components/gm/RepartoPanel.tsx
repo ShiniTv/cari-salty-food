@@ -14,6 +14,7 @@ import {
 } from "../../lib/reparto";
 import { Badge, Card, EmptyState, Spinner } from "./ui";
 import { LiveMap, type MapMarker } from "../map/LiveMap";
+import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
 
 type Profile = { user_id: string; display_name: string | null };
@@ -62,6 +63,7 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
   const [entregas, setEntregas] = useState<Entrega[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [fail, setFail] = useState("");
 
@@ -190,6 +192,14 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
   const enCurso = entregas.filter((e) => e.repartidor_id).length;
   const sinAsignar = entregas.filter((e) => !e.repartidor_id).length;
 
+  const refreshAll = useCallback(async () => {
+    setRefreshing(true);
+    setFail("");
+    await Promise.all([loadProfiles(), loadUbicaciones(), loadEntregas()]);
+    setNow(Date.now());
+    setRefreshing(false);
+  }, [loadProfiles, loadUbicaciones, loadEntregas]);
+
   if (loading) {
     return (
       <div className="flex h-full min-h-[12rem] items-center justify-center gap-2 text-[13px] text-white/40">
@@ -199,30 +209,41 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-white/50">
-        <span>
-          <span className="font-display text-xl tabular-nums text-white">{enTurno}</span>
-          <span className="ml-1.5">en turno</span>
-        </span>
-        <span>
-          <span className="font-display text-xl tabular-nums text-white">{enCurso}</span>
-          <span className="ml-1.5">entregas en curso</span>
-        </span>
-        {sinSenal > 0 && <span className="text-[var(--color-orange)]">{sinSenal} sin señal</span>}
-        {sinAsignar > 0 && <span className="text-white/60">{sinAsignar} sin repartidor</span>}
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5 text-[13px] text-white/50">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+          <span>
+            <span className="font-display text-xl tabular-nums text-white">{enTurno}</span>
+            <span className="ml-1.5">en turno</span>
+          </span>
+          <span>
+            <span className="font-display text-xl tabular-nums text-white">{enCurso}</span>
+            <span className="ml-1.5">entregas en curso</span>
+          </span>
+          {sinSenal > 0 && <span className="text-[var(--color-orange)]">{sinSenal} sin señal</span>}
+          {sinAsignar > 0 && <span className="text-white/60">{sinAsignar} sin repartidor</span>}
+        </div>
+        <StaffIconButton label="Recargar reparto" disabled={refreshing} onClick={() => void refreshAll()}>
+          <CariIcon name="refresh" size={16} className={refreshing ? "animate-spin" : undefined} />
+        </StaffIconButton>
       </header>
 
       {fail && (
-        <p className="border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+        <p className="shrink-0 border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
           {fail}
         </p>
       )}
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <LiveMap markers={markers} label="Mapa de repartidores y entregas en vivo" height={380} />
+      <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:overflow-hidden">
+        <div className="min-h-0 lg:flex lg:flex-col">
+          <LiveMap
+            markers={markers}
+            label="Mapa de repartidores y entregas en vivo"
+            className="h-[240px] sm:h-[320px] lg:h-full lg:min-h-[380px]"
+          />
+        </div>
 
-        <div className="min-w-0 space-y-2">
+        <div className="cari-scroll-ghost min-w-0 space-y-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
           <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Repartidores</h2>
           {drivers.length === 0 ? (
             <EmptyState

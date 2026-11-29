@@ -20,10 +20,12 @@ export function LiveMap({
   markers,
   label,
   height = 320,
+  className,
 }: {
   markers: MapMarker[];
   label: string;
   height?: number;
+  className?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -54,6 +56,13 @@ export function LiveMap({
       mapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready || !containerRef.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => mapRef.current?.invalidateSize());
+    ro.observe(containerRef.current);
+    return () => ro.disconnect();
+  }, [ready]);
 
   useEffect(() => {
     const L = libRef.current;
@@ -101,8 +110,8 @@ export function LiveMap({
   return (
     <div
       ref={containerRef}
-      className="cari-map w-full overflow-hidden border border-white/10"
-      style={{ height }}
+      className={`cari-map w-full overflow-hidden border border-white/10 ${className ?? ""}`}
+      style={className ? undefined : { height }}
       role="region"
       aria-label={label}
     />

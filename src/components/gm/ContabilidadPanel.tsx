@@ -438,7 +438,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {segment === "resumen" && (
             <>
               <div className="flex border border-white/10 bg-black/30">
@@ -630,13 +630,13 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
         </div>
       ) : segment === "gastos" ? (
         <div className="staff-split mt-3 min-h-0 flex-1">
-          <div className="min-h-0 overflow-y-auto pr-1">
+          <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
             <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Registrar gasto
               </h3>
               <form onSubmit={submitGasto} className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Fecha</label>
                     <input
@@ -675,7 +675,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   />
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div>
                     <label className={labelCls}>Moneda</label>
                     <select
@@ -715,7 +715,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Método</label>
                     <select
@@ -742,7 +742,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Factura (opcional)</label>
                     <select
@@ -799,7 +799,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                 {gastos.map((g) => (
                   <li
                     key={g.id}
-                    className={`flex items-center justify-between gap-3 py-2.5 text-[13px] ${
+                    className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap ${
                       g.anulado ? "opacity-45 line-through" : ""
                     }`}
                   >
@@ -837,7 +837,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
         </div>
       ) : segment === "facturas" ? (
         <div className="staff-split mt-3 min-h-0 flex-1">
-          <div className="min-h-0 overflow-y-auto pr-1">
+          <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
             <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Nueva factura de compra
@@ -860,7 +860,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Número</label>
                     <input
@@ -888,7 +888,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Fecha</label>
                     <input
@@ -910,7 +910,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div>
                     <label className={labelCls}>Moneda</label>
                     <select
@@ -983,7 +983,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
             ) : (
               <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
                 {facturas.map((f) => (
-                  <li key={f.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-white">
@@ -1025,7 +1025,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
         </div>
       ) : (
         <div className="staff-split mt-3 min-h-0 flex-1">
-          <div className="min-h-0 overflow-y-auto pr-1">
+          <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
             <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Nuevo proveedor
@@ -1084,7 +1084,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
             ) : (
               <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
                 {proveedores.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className={`min-w-0 ${p.activo ? "" : "opacity-50"}`}>
                       <p className="truncate text-white">{p.nombre}</p>
                       <p className="text-[11px] text-white/40">

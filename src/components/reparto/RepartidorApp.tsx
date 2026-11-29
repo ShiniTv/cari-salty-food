@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Database } from "../../lib/supabase/client";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
-import { CariIcon, StaffHeader, StaffIconButton } from "../staff/StaffHeader";
+import { CariIcon, StaffHeader, StaffIconButton, type StaffNavEntry } from "../staff/StaffHeader";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
-import { ROLE_LABELS } from "../../lib/roles";
+import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
 import type { PedidoEstado } from "../../lib/orders";
 import { formatPrice } from "../../data/menu";
 import { formatVes, resolveBsTotal } from "../../lib/money";
@@ -73,6 +73,13 @@ const primaryBtn =
 const ghostBtn =
   "inline-flex min-h-11 flex-1 items-center justify-center gap-2 border border-white/12 px-3 text-[13px] font-semibold text-white/75 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 const outlineBlockBtn = `${ghostBtn.replace("flex-1", "w-full")} min-h-12`;
+
+const SCREEN_HINTS: Partial<Record<string, string>> = {
+  "/gm": "Menú, precios, ventas y equipo",
+  "/pos": "Tomar pedidos y cobrar",
+  "/salon": "Plano de mesas y rondas",
+  "/cocina": "Tablero de preparación",
+};
 
 const GPS_COPY: Record<GpsStatus, { tone: "ok" | "warn" | "muted"; text: string }> = {
   buscando: { tone: "muted", text: "Buscando señal GPS…" },
@@ -287,19 +294,48 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
   const entregados = pedidos.filter((p) => p.estado === "entregado").slice(0, 8);
   const gpsCopy = GPS_COPY[gps.status];
 
+  const otherScreens = routesForRole(role).filter((r) => r !== "/reparto");
+  const navEntries: StaffNavEntry[] = otherScreens.length
+    ? [
+        {
+          kind: "group",
+          id: "pantallas",
+          label: "Pantallas",
+          items: otherScreens.map((route) => ({
+            id: route,
+            label: ROUTE_LABELS[route],
+            description: SCREEN_HINTS[route],
+            href: route,
+          })),
+        },
+      ]
+    : [];
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
         eyebrow="Reparto"
+        nav={navEntries}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
-          <StaffIconButton label="Salir" onClick={() => void logout()}>
-            <CariIcon name="logout" size={17} />
-          </StaffIconButton>
+          <div className="flex items-center gap-1">
+            <StaffIconButton
+              label="Actualizar entregas"
+              onClick={() => {
+                void fetchPedidos();
+                if (enTurno) void fetchDisponibles();
+              }}
+            >
+              <CariIcon name="refresh" size={16} />
+            </StaffIconButton>
+            <StaffIconButton label="Salir" onClick={() => void logout()}>
+              <CariIcon name="logout" size={17} />
+            </StaffIconButton>
+          </div>
         }
       />
 
-      <main className="cari-scroll-ghost mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-5">
+      <main className="cari-scroll-ghost mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <h1 className="sr-only">Mis entregas, {activos.length} activas</h1>
 
         {notice && (
@@ -316,7 +352,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
         )}
 
         <Card className="space-y-3 p-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] uppercase tracking-[0.16em] text-white/40">Turno</p>
               <p className="font-display text-xl uppercase leading-none">
@@ -381,14 +417,14 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                         </div>
                         <Badge tone="neutral">{d.items} ítems</Badge>
                       </div>
-                      <div className="flex gap-2">
-                        {pin && (
+                      {pin && (
+                        <div className="flex gap-2">
                           <a href={mapsDirectionsUrl({ lat: d.lat as number, lng: d.lng as number })} target="_blank" rel="noopener noreferrer" className={ghostBtn}>
                             <CariIcon name="pin" size={14} />
                             Mapa
                           </a>
-                        )}
-                      </div>
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => void tomarPedido(d)}

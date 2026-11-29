@@ -65,5 +65,6 @@ export const STAFF_LINKS = [
   { href: "/pos", label: ROUTE_LABELS["/pos"], description: "Tomar pedidos y cobrar" },
   { href: "/salon", label: ROUTE_LABELS["/salon"], description: "Plano de mesas y rondas" },
   { href: "/cocina", label: ROUTE_LABELS["/cocina"], description: "Tablero de preparación" },
+  { href: "/reparto", label: ROUTE_LABELS["/reparto"], description: "Entregas y GPS del repartidor" },
   { href: "/", label: "Sitio público", description: "Ver el menú como lo ve el cliente" },
 ] as const;

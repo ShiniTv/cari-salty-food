@@ -28,6 +28,8 @@ const POLL_MS = 30_000;
 const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/gm": "Menú, precios, ventas y equipo",
   "/pos": "Tomar pedidos y cobrar",
+  "/salon": "Plano de mesas y rondas",
+  "/reparto": "Entregas y GPS del repartidor",
 };
 
 type KitchenPedido = {
