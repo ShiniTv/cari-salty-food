@@ -5,6 +5,7 @@ import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } fro
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
+import { modifiersKey } from "../../lib/modificadores";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
@@ -62,6 +63,16 @@ export function CartTicket() {
   const [referencia, setReferencia] = useState("");
   const [zonas, setZonas] = useState<DeliveryZona[]>([]);
   const [descuentoPct, setDescuentoPct] = useState(0);
+  const [cuponInput, setCuponInput] = useState("");
+  const [cuponApplied, setCuponApplied] = useState<{
+    codigo: string;
+    tipo: "pct" | "fijo";
+    valor: number;
+    minimo_usd: number;
+    label: string;
+  } | null>(null);
+  const [cuponBusy, setCuponBusy] = useState(false);
+  const [cuponError, setCuponError] = useState("");
   const [shopOpen, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
   const [liveItems, setLiveItems] = useState<CatalogItem[]>([]);
   const [staleNotice, setStaleNotice] = useState("");
@@ -139,7 +150,48 @@ export function CartTicket() {
   const selectedZona = zonas.find((z) => z.id === zonaId);
   const costoEnvio = tipo === "delivery" && selectedZona ? selectedZona.costo_usd : 0;
   const descuento = descuentoPct > 0 ? Math.round(total * (descuentoPct / 100) * 100) / 100 : 0;
-  const grandTotal = Math.round((total - descuento + costoEnvio) * 100) / 100;
+  const baseAfterPromo = Math.max(0, Math.round((total - descuento) * 100) / 100);
+  const cuponDescuento = useMemo(() => {
+    if (!cuponApplied || baseAfterPromo < cuponApplied.minimo_usd || baseAfterPromo <= 0) return 0;
+    const raw =
+      cuponApplied.tipo === "pct"
+        ? (baseAfterPromo * Math.min(100, cuponApplied.valor)) / 100
+        : cuponApplied.valor;
+    return Math.min(baseAfterPromo, Math.max(0, Math.round(raw * 100) / 100));
+  }, [cuponApplied, baseAfterPromo]);
+  const grandTotal = Math.round((total - descuento - cuponDescuento + costoEnvio) * 100) / 100;
+
+  async function applyCupon() {
+    const code = cuponInput.trim().toUpperCase();
+    if (!code) return;
+    setCuponBusy(true);
+    setCuponError("");
+    try {
+      const res = await fetch("/api/cupones/validar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codigo: code, subtotal: baseAfterPromo }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        setCuponError(body?.error || "Cupón no válido");
+        setCuponApplied(null);
+      } else {
+        setCuponApplied({
+          codigo: body.codigo,
+          tipo: body.tipo,
+          valor: body.valor,
+          minimo_usd: body.minimo_usd ?? 0,
+          label: body.label,
+        });
+        setCuponInput(body.codigo);
+      }
+    } catch {
+      setCuponError("No se pudo verificar el cupón");
+    } finally {
+      setCuponBusy(false);
+    }
+  }
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -270,10 +322,11 @@ export function CartTicket() {
   }
 
   function removeLine(line: CartLine) {
-    const key = `${line.id}|${line.notes || ""}`;
+    const modKey = modifiersKey(line.modificadores);
+    const key = `${line.id}|${line.notes || ""}|${modKey}`;
     setLeaving(key);
     window.setTimeout(() => {
-      remove(line.id, line.notes || "");
+      remove(line.id, line.notes || "", modKey);
       setLeaving(null);
       window.dispatchEvent(
         new CustomEvent("cari:toast", {
@@ -326,6 +379,7 @@ export function CartTicket() {
       tipo,
       direccion: tipo === "delivery" ? direccion.trim() : null,
       zona_id: tipo === "delivery" ? zonaId : null,
+      cupon_codigo: cuponApplied && cuponDescuento > 0 ? cuponApplied.codigo : null,
       lat: tipo === "delivery" && pin ? pin.lat : null,
       lng: tipo === "delivery" && pin ? pin.lng : null,
       referencia: tipo === "delivery" && referencia.trim() ? referencia.trim() : null,
@@ -366,6 +420,9 @@ export function CartTicket() {
         }),
       );
       clear();
+      setCuponApplied(null);
+      setCuponInput("");
+      setCuponError("");
       setSuccess({ codigo, total: serverTotal, stored: true });
     } catch {
       setServerError(
@@ -615,7 +672,8 @@ export function CartTicket() {
                     <>
                   <ul className="pt-1.5">
                     {lines.map((line) => {
-                      const key = `${line.id}|${line.notes || ""}`;
+                      const modKey = modifiersKey(line.modificadores);
+                      const key = `${line.id}|${line.notes || ""}|${modKey}`;
                       const live = catalogPool.find((c) => c.id === line.id);
                       const rawImg = live?.image || line.image || getItemById(line.id)?.image;
                       const img = resolveMediaSrc(rawImg);
@@ -642,6 +700,11 @@ export function CartTicket() {
                                 {line.title}
                                 {line.notes ? <span className="text-white/40"> · {line.notes}</span> : null}
                               </p>
+                              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                                <p className="mt-0.5 truncate text-[11px] text-[var(--color-orange)]/85">
+                                  {line.modificadoresLabels.join(" · ")}
+                                </p>
+                              )}
                               <p className="mt-0.5 text-[11px] tabular-nums text-white/40">
                                 {formatPrice(line.price)} c/u
                               </p>
@@ -653,7 +716,7 @@ export function CartTicket() {
                                   className={qtyBtn}
                                   onClick={() => {
                                     if (line.qty === 1) removeLine(line);
-                                    else setQty(line.id, line.qty - 1, line.notes || "");
+                                    else setQty(line.id, line.qty - 1, line.notes || "", modKey);
                                   }}
                                   aria-label={`Menos ${line.title}`}
                                 >
@@ -668,7 +731,7 @@ export function CartTicket() {
                                 <button
                                   type="button"
                                   className={qtyBtn}
-                                  onClick={() => setQty(line.id, line.qty + 1, line.notes || "")}
+                                  onClick={() => setQty(line.id, line.qty + 1, line.notes || "", modKey)}
                                   aria-label={`Más ${line.title}`}
                                 >
                                   <CariIcon name="plus" size={12} />
@@ -934,12 +997,77 @@ export function CartTicket() {
                 </div>
 
                 <div className="shrink-0 border-t border-white/10 bg-[var(--color-bg)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
-                  {(descuento > 0 || costoEnvio > 0) && (
+                  {sheetView === 1 && count > 0 && (
+                    <div className="mb-2.5">
+                      {cuponApplied ? (
+                        <div className="flex items-center justify-between gap-2 border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1.5 text-[12px]">
+                          <span className="truncate text-emerald-200">
+                            Cupón <strong className="font-mono">{cuponApplied.codigo}</strong> ({cuponApplied.label})
+                            {cuponDescuento <= 0 && cuponApplied.minimo_usd > 0
+                              ? ` · mín. ${formatPrice(cuponApplied.minimo_usd)}`
+                              : ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCuponApplied(null);
+                              setCuponInput("");
+                              setCuponError("");
+                            }}
+                            className="shrink-0 text-[11px] font-medium text-white/70 underline hover:text-white"
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={32}
+                            value={cuponInput}
+                            onChange={(e) => {
+                              setCuponInput(e.target.value.toUpperCase());
+                              if (cuponError) setCuponError("");
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void applyCupon();
+                              }
+                            }}
+                            placeholder="¿Tenés un cupón? Ej: BIENVENIDO10"
+                            aria-label="Código de cupón"
+                            className="min-w-0 flex-1 border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-[12px] uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/35 focus:border-[var(--color-orange)] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={cuponBusy || !cuponInput.trim()}
+                            onClick={() => void applyCupon()}
+                            className="shrink-0 border border-white/20 bg-white/[0.05] px-3 py-1.5 text-[12px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40"
+                          >
+                            {cuponBusy ? "…" : "Aplicar"}
+                          </button>
+                        </div>
+                      )}
+                      {cuponError && (
+                        <p className="mt-1 text-[11px] text-red-300" role="alert">
+                          {cuponError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {(descuento > 0 || cuponDescuento > 0 || costoEnvio > 0) && (
                     <div className="mb-2 space-y-0.5 text-[11px] text-white/40">
                       {descuento > 0 && (
                         <div className="flex justify-between gap-3 text-emerald-300/90">
                           <span>Promo −{descuentoPct}%</span>
                           <span className="tabular-nums">−{formatPrice(descuento)}</span>
+                        </div>
+                      )}
+                      {cuponDescuento > 0 && cuponApplied && (
+                        <div className="flex justify-between gap-3 text-emerald-300">
+                          <span>Cupón {cuponApplied.codigo}</span>
+                          <span className="tabular-nums">−{formatPrice(cuponDescuento)}</span>
                         </div>
                       )}
                       {costoEnvio > 0 && (

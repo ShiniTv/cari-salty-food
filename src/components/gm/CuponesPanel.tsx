@@ -1,0 +1,297 @@
+import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../lib/supabase/client";
+import type { CuponRow, CuponTipo } from "../../lib/cupones";
+import { Badge, Card, EmptyState, Spinner, Toggle, inputClass } from "./ui";
+
+type Props = {
+  supabase: SupabaseClient<Database>;
+};
+
+export function CuponesPanel({ supabase }: Props) {
+  const [cupones, setCupones] = useState<CuponRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [codigo, setCodigo] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [tipo, setTipo] = useState<CuponTipo>("pct");
+  const [valor, setValor] = useState("10");
+  const [minimoUsd, setMinimoUsd] = useState("0");
+  const [maxUsos, setMaxUsos] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+
+  const authHeaders = useCallback(async (): Promise<Record<string, string> | null> => {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return null;
+    return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  }, [supabase]);
+
+  const load = useCallback(async () => {
+    setError(null);
+    const headers = await authHeaders();
+    if (!headers) {
+      setLoading(false);
+      return;
+    }
+    const res = await fetch("/api/gm/cupones", { headers });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.ok) {
+      setError(body?.error || "No se pudieron cargar los cupones");
+    } else {
+      setCupones(body.cupones ?? []);
+    }
+    setLoading(false);
+  }, [authHeaders]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function crear(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const headers = await authHeaders();
+      if (!headers) return;
+      const res = await fetch("/api/gm/cupones", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          codigo,
+          descripcion: descripcion.trim() || null,
+          tipo,
+          valor: Number(valor) || 0,
+          minimo_usd: Number(minimoUsd) || 0,
+          max_usos: maxUsos.trim() ? Number(maxUsos) : null,
+          activo: true,
+          ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        setError(body?.error || "No se pudo crear el cupón");
+        return;
+      }
+      setCodigo("");
+      setDescripcion("");
+      setValor("10");
+      setMinimoUsd("0");
+      setMaxUsos("");
+      setEndsAt("");
+      setNotice(`Cupón ${body.cupon.codigo} creado`);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleActivo(c: CuponRow) {
+    const headers = await authHeaders();
+    if (!headers) return;
+    const res = await fetch("/api/gm/cupones", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ id: c.id, activo: !c.activo }),
+    });
+    if (res.ok) {
+      setCupones((prev) => prev.map((x) => (x.id === c.id ? { ...x, activo: !c.activo } : x)));
+    }
+  }
+
+  async function eliminar(c: CuponRow) {
+    const headers = await authHeaders();
+    if (!headers) return;
+    const res = await fetch("/api/gm/cupones", {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ id: c.id }),
+    });
+    if (res.ok) {
+      setCupones((prev) => prev.filter((x) => x.id !== c.id));
+      setNotice(`Cupón ${c.codigo} eliminado`);
+    }
+  }
+
+  return (
+    <div className="staff-split">
+      <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+        <Card className="p-3.5">
+          <div className="mb-3 border-b border-white/10 pb-2">
+            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
+              Nuevo cupón
+            </h2>
+            <p className="mt-0.5 text-[11px] text-white/40">
+              Códigos aplicables por el cliente en el carrito
+            </p>
+          </div>
+
+          {error && (
+            <p className="mb-2 border border-red-400/40 bg-red-500/10 px-2.5 py-1.5 text-[12px] text-red-200">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="mb-2 border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1.5 text-[12px] text-emerald-200">
+              {notice}
+            </p>
+          )}
+
+          <form onSubmit={crear} className="grid grid-cols-2 gap-2">
+            <div className="col-span-2">
+              <input
+                required
+                maxLength={32}
+                placeholder="Código (ej. BIENVENIDO10)"
+                value={codigo}
+                onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+                className={`${inputClass} font-mono text-[13px] uppercase`}
+              />
+            </div>
+
+            <div className="col-span-2">
+              <input
+                maxLength={200}
+                placeholder="Descripción interna (opcional)"
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+                className={`${inputClass} text-[13px]`}
+              />
+            </div>
+
+            <select
+              aria-label="Tipo de descuento"
+              value={tipo}
+              onChange={(e) => setTipo(e.target.value as CuponTipo)}
+              className={`${inputClass} text-[13px]`}
+            >
+              <option value="pct">% Porcentaje</option>
+              <option value="fijo">$ Monto fijo USD</option>
+            </select>
+
+            <input
+              type="number"
+              required
+              min="0.01"
+              max={tipo === "pct" ? 100 : 10000}
+              step="0.01"
+              placeholder={tipo === "pct" ? "Ej. 10" : "Ej. 5.00"}
+              aria-label="Valor del descuento"
+              value={valor}
+              onChange={(e) => setValor(e.target.value)}
+              className={`${inputClass} text-right text-[13px] tabular-nums`}
+            />
+
+            <label className="block">
+              <span className="text-[10px] uppercase tracking-wider text-white/40">Mínimo USD</span>
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={minimoUsd}
+                onChange={(e) => setMinimoUsd(e.target.value)}
+                className={`${inputClass} mt-1 text-right text-[13px] tabular-nums`}
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-[10px] uppercase tracking-wider text-white/40">Límite usos</span>
+              <input
+                type="number"
+                min="1"
+                placeholder="Ilimitado"
+                value={maxUsos}
+                onChange={(e) => setMaxUsos(e.target.value)}
+                className={`${inputClass} mt-1 text-right text-[13px] tabular-nums`}
+              />
+            </label>
+
+            <label className="col-span-2 block">
+              <span className="text-[10px] uppercase tracking-wider text-white/40">
+                Vence el (opcional)
+              </span>
+              <input
+                type="datetime-local"
+                value={endsAt}
+                onChange={(e) => setEndsAt(e.target.value)}
+                className={`${inputClass} mt-1 text-[13px] [color-scheme:dark]`}
+              />
+            </label>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="col-span-2 mt-1 min-h-10 bg-[var(--color-orange)] text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45"
+            >
+              {busy ? "Creando…" : "Crear cupón"}
+            </button>
+          </form>
+        </Card>
+      </div>
+
+      <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+        {loading ? (
+          <div className="flex h-40 items-center justify-center gap-2 text-[13px] text-white/45">
+            <Spinner /> Cargando cupones…
+          </div>
+        ) : cupones.length === 0 ? (
+          <EmptyState
+            icon="bag"
+            title="Sin cupones"
+            description="Creá un código como BIENVENIDO10 o VIERNES5 para compartir por Instagram o WhatsApp."
+          />
+        ) : (
+          <ul className="space-y-2">
+            {cupones.map((c) => {
+              const expired = Boolean(c.ends_at && new Date(c.ends_at).getTime() < Date.now());
+              const maxed = c.max_usos != null && c.usos_actuales >= c.max_usos;
+              return (
+                <li key={c.id}>
+                  <Card className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[15px] font-bold tracking-wide text-white">
+                          {c.codigo}
+                        </span>
+                        <Badge tone="orange">
+                          {c.tipo === "pct" ? `${Number(c.valor)}% OFF` : `-$${Number(c.valor).toFixed(2)}`}
+                        </Badge>
+                        {expired && <Badge tone="red">Vencido</Badge>}
+                        {maxed && <Badge tone="neutral">Agotado</Badge>}
+                      </div>
+                      <p className="mt-1 text-[12px] text-white/50">
+                        {c.descripcion ? `${c.descripcion} · ` : ""}
+                        Usos: {c.usos_actuales}
+                        {c.max_usos != null ? `/${c.max_usos}` : ""}
+                        {Number(c.minimo_usd) > 0 ? ` · Mín. $${Number(c.minimo_usd).toFixed(2)}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Toggle
+                        checked={c.activo}
+                        label={`Activar cupón ${c.codigo}`}
+                        onChange={() => void toggleActivo(c)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void eliminar(c)}
+                        className="text-[12px] text-red-300/80 transition hover:text-red-200"
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

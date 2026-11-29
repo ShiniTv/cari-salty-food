@@ -17,6 +17,7 @@ import { isValidLatLng } from "../../lib/geo";
 import { getUsdVesRate, toVes } from "../../lib/rates";
 import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
+import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cupones";
 import { SITE } from "../../data/site";
 
 export const POST: APIRoute = async ({ request }) => {
@@ -92,10 +93,61 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const [catalog, descuentoPct] = await Promise.all([getAllItemsForPricing(), getActiveDiscountPct()]);
-    const priced = recalculatePedido(body.items_json, catalog, {
+    const prePriced = recalculatePedido(body.items_json, catalog, {
       descuentoPct,
       costoEnvio,
     });
+    if (!prePriced.ok) {
+      return new Response(JSON.stringify({ ok: false, error: prePriced.error }), {
+        status: 400,
+        headers,
+      });
+    }
+
+    const supabase = createServiceClient();
+
+    // Server-side coupon validation (never trust client discount)
+    let cuponRow: CuponRow | null = null;
+    let cuponDescuentoUsd = 0;
+    const rawCupon = body.cupon_codigo ? normalizeCuponCodigo(body.cupon_codigo) : "";
+    if (rawCupon) {
+      if (!supabase) {
+        return new Response(JSON.stringify({ ok: false, error: "Cupón no disponible" }), {
+          status: 400,
+          headers,
+        });
+      }
+      const { data: foundCupon } = await supabase
+        .from("cupones")
+        .select("*")
+        .eq("codigo", rawCupon)
+        .maybeSingle();
+      if (!foundCupon) {
+        return new Response(JSON.stringify({ ok: false, error: "Cupón no válido" }), {
+          status: 400,
+          headers,
+        });
+      }
+      const baseAfterPromo = Math.max(0, Math.round((prePriced.subtotal - prePriced.descuento) * 100) / 100);
+      const evalRes = evaluateCupon(foundCupon as unknown as CuponRow, baseAfterPromo);
+      if (!evalRes.valid) {
+        return new Response(JSON.stringify({ ok: false, error: evalRes.reason }), {
+          status: 400,
+          headers,
+        });
+      }
+      cuponRow = foundCupon as unknown as CuponRow;
+      cuponDescuentoUsd = evalRes.descuento_usd;
+    }
+
+    const priced =
+      cuponDescuentoUsd > 0
+        ? recalculatePedido(body.items_json, catalog, {
+            descuentoPct,
+            cuponDescuentoUsd,
+            costoEnvio,
+          })
+        : prePriced;
     if (!priced.ok) {
       return new Response(JSON.stringify({ ok: false, error: priced.error }), {
         status: 400,
@@ -107,7 +159,6 @@ export const POST: APIRoute = async ({ request }) => {
     const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
 
     const codigo = generatePedidoCodigo();
-    const supabase = createServiceClient();
     if (!supabase) {
       logWarn("api.pedidos.unconfigured", "SUPABASE_SERVICE_ROLE_KEY missing; returning unstored code", {
         codigo,
@@ -152,6 +203,8 @@ export const POST: APIRoute = async ({ request }) => {
           subtotal: priced.subtotal,
           descuento: priced.descuento,
           descuento_pct: priced.descuento_pct,
+          cupon_codigo: cuponRow?.codigo ?? null,
+          cupon_descuento: priced.cupon_descuento,
           costo_envio: priced.costo_envio,
           zona_id: zonaId,
           total_bs: totalBs,
@@ -199,6 +252,13 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
+    if (cuponRow) {
+      await supabase
+        .from("cupones")
+        .update({ usos_actuales: (cuponRow.usos_actuales || 0) + 1 })
+        .eq("id", cuponRow.id);
+    }
+
     return new Response(
       JSON.stringify({
         ok: true,
@@ -209,6 +269,8 @@ export const POST: APIRoute = async ({ request }) => {
         subtotal: priced.subtotal,
         descuento: priced.descuento,
         descuento_pct: priced.descuento_pct,
+        cupon_codigo: cuponRow?.codigo ?? null,
+        cupon_descuento: priced.cupon_descuento,
         costo_envio: priced.costo_envio,
         total_bs: totalBs,
         tasa_usd_ves: rate?.tasa ?? null,

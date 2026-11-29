@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CATEGORIES, type MenuCategoryId, type MenuItem } from "../../data/menu";
+import type { ModifierGroup } from "../../lib/modificadores";
+import { ModificadoresEditor } from "./ModificadoresEditor";
 import { inputClass, labelClass, Toggle, Spinner } from "./ui";
 
 export type EditableItem = {
@@ -11,6 +13,7 @@ export type EditableItem = {
   disponible: boolean;
   destacado: boolean;
   nuevo: boolean;
+  modificadores: ModifierGroup[];
 };
 
 export function toEditable(item: MenuItem): EditableItem {
@@ -23,6 +26,7 @@ export function toEditable(item: MenuItem): EditableItem {
     disponible: item.disponible !== false,
     destacado: !!item.destacado,
     nuevo: !!item.nuevo,
+    modificadores: item.modificadores ? structuredClone(item.modificadores) : [],
   };
 }
 
@@ -161,6 +165,11 @@ export function ItemEditModal({
               <Toggle checked={draft.nuevo} label="Nuevo" onChange={() => set("nuevo", !draft.nuevo)} />
             </label>
           </div>
+
+          <ModificadoresEditor
+            value={draft.modificadores}
+            onChange={(next) => set("modificadores", next)}
+          />
 
           <div className="sticky bottom-0 -mt-2 flex justify-end gap-2 border-t border-white/10 bg-[var(--color-panel)] px-6 py-4">
             <button

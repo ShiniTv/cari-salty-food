@@ -3,6 +3,7 @@ import { useCart } from "../../lib/cart";
 import type { MenuItem } from "../../data/menu";
 import { itemToCartLine } from "../../lib/whatsapp";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
+import { ModifierModal } from "./ModifierModal";
 
 export function AddToCartButton({
   item,
@@ -15,7 +16,11 @@ export function AddToCartButton({
 }) {
   const { add, setQty, lines } = useCart();
   const [added, setAdded] = useState(false);
-  const qty = lines.find((l) => l.id === item.id && !(l.notes || ""))?.qty ?? 0;
+  const [modalOpen, setModalOpen] = useState(false);
+  const hasModifiers = Boolean(item.modificadores && item.modificadores.length > 0);
+  const qty = hasModifiers
+    ? lines.filter((l) => l.id === item.id).reduce((s, l) => s + l.qty, 0)
+    : (lines.find((l) => l.id === item.id && !(l.notes || "") && !l.modificadores?.length)?.qty ?? 0);
 
   const addClass =
     tone === "ink"
@@ -36,13 +41,17 @@ export function AddToCartButton({
     : "cari-pop min-w-6 text-center text-[13px] font-bold tabular-nums text-black";
 
   const handleAdd = () => {
+    if (hasModifiers) {
+      setModalOpen(true);
+      return;
+    }
     add(itemToCartLine(item));
     setAdded(true);
     window.dispatchEvent(new CustomEvent("cari:cart-added", { detail: { title: item.title } }));
     window.setTimeout(() => setAdded(false), 1200);
   };
 
-  if (qty > 0) {
+  if (qty > 0 && !hasModifiers) {
     return (
       <span
         className={`inline-flex h-10 items-center justify-between gap-0.5 rounded-[var(--radius-cta)] p-1 ${
@@ -79,20 +88,51 @@ export function AddToCartButton({
   }
 
   return (
-    <button
-      type="button"
-      aria-label={added ? `${item.title} agregado` : `Agregar ${item.title}`}
-      className={compact ? `${addClass} min-h-10 min-w-10 px-0` : addClass}
-      onClick={handleAdd}
-    >
-      {compact ? (
-        <CariMorphIcon from="plus" to="check" active={added} size={16} />
-      ) : (
-        <>
-          <CariMorphIcon from="plus" to="check" active={added} size={15} />
-          <span>{added ? "Agregado" : "Agregar"}</span>
-        </>
+    <>
+      <button
+        type="button"
+        aria-label={
+          added
+            ? `${item.title} agregado`
+            : hasModifiers
+              ? `Personalizar y agregar ${item.title}`
+              : `Agregar ${item.title}`
+        }
+        className={compact ? `${addClass} min-h-10 min-w-10 px-0` : addClass}
+        onClick={handleAdd}
+      >
+        {compact ? (
+          <CariMorphIcon from="plus" to="check" active={added} size={16} />
+        ) : (
+          <>
+            <CariMorphIcon from="plus" to="check" active={added} size={15} />
+            <span>
+              {added ? "Agregado" : hasModifiers && qty > 0 ? `Agregar (${qty})` : "Agregar"}
+            </span>
+          </>
+        )}
+      </button>
+      {hasModifiers && (
+        <ModifierModal
+          item={item}
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onConfirm={({ qty: chosenQty, unitPrice, modificadores, modificadoresLabels, notes }) => {
+            const base = itemToCartLine(item);
+            add({
+              ...base,
+              price: unitPrice,
+              qty: chosenQty,
+              notes,
+              modificadores,
+              modificadoresLabels,
+            });
+            setAdded(true);
+            window.dispatchEvent(new CustomEvent("cari:cart-added", { detail: { title: item.title } }));
+            window.setTimeout(() => setAdded(false), 1200);
+          }}
+        />
       )}
-    </button>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import {
   type MenuCategoryId,
 } from "../data/menu";
 import { SITE } from "../data/site";
+import { parseModifierGroups, type ModifierGroup } from "./modificadores";
 
 export type Promotion = {
   id: string;
@@ -108,7 +109,9 @@ function rowToItem(r: {
   destacado: boolean;
   nuevo: boolean;
   alt_text?: string | null;
+  modificadores?: unknown;
 }): MenuItem {
+  const mods = parseModifierGroups(r.modificadores);
   return {
     id: r.id,
     category: r.categoria as MenuCategoryId,
@@ -121,6 +124,7 @@ function rowToItem(r: {
     orden: r.orden,
     destacado: r.destacado,
     nuevo: r.nuevo,
+    ...(mods.length > 0 ? { modificadores: mods } : {}),
   };
 }
 
@@ -156,7 +160,14 @@ export async function getCatalog(): Promise<{ categories: MenuCategory[]; items:
 }
 
 export async function getAllItemsForPricing(): Promise<
-  { id: string; titulo: string; precio: number; disponible: boolean; imagen_url?: string | null }[]
+  {
+    id: string;
+    titulo: string;
+    precio: number;
+    disponible: boolean;
+    imagen_url?: string | null;
+    modificadores?: ModifierGroup[];
+  }[]
 > {
   const { configured } = getSupabaseEnv();
   if (!configured) {
@@ -166,6 +177,7 @@ export async function getAllItemsForPricing(): Promise<
       precio: i.price,
       disponible: i.disponible !== false,
       imagen_url: i.image || null,
+      modificadores: i.modificadores ?? [],
     }));
   }
 
@@ -178,7 +190,7 @@ export async function getAllItemsForPricing(): Promise<
 
   const { data } = await client
     .from("items")
-    .select("id, titulo, precio, disponible, imagen_url, media_assets(public_url)");
+    .select("id, titulo, precio, disponible, imagen_url, modificadores, media_assets(public_url)");
   if (!data?.length) return [];
   return data.map((r) => ({
     id: r.id,
@@ -186,6 +198,7 @@ export async function getAllItemsForPricing(): Promise<
     precio: Number(r.precio),
     disponible: r.disponible,
     imagen_url: resolveItemImage(r) || null,
+    modificadores: parseModifierGroups(r.modificadores),
   }));
 }
 

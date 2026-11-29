@@ -1,3 +1,5 @@
+import type { ModifierGroup } from "../lib/modificadores";
+
 export type MenuCategoryId =
   | "burgers"
   | "extras"
@@ -19,6 +21,7 @@ export interface MenuItem {
   nuevo?: boolean;
   disponible?: boolean;
   orden: number;
+  modificadores?: ModifierGroup[];
 }
 
 export interface MenuCategory {

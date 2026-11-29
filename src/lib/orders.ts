@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { checkRateLimitMemory } from "./ratelimit";
+import {
+  mergeModifierNotes,
+  selectedModifierSchema,
+  validateAndPriceModifiers,
+  type ModifierGroup,
+} from "./modificadores";
 
 export const PEDIDO_ESTADOS = [
   "nuevo",
@@ -38,6 +44,7 @@ export const cartLineSchema = z.object({
   qty: z.number().int().min(1).max(50),
   notes: z.string().max(200).optional(),
   image: z.string().max(500).optional(),
+  modificadores: z.array(selectedModifierSchema).max(30).optional(),
 });
 
 export const pedidoRequestSchema = z.object({
@@ -55,6 +62,8 @@ export const pedidoRequestSchema = z.object({
   direccion: z.string().max(240).nullable().optional(),
   /** Delivery zone id — cost resolved server-side; never trust client fee. */
   zona_id: z.string().min(1).max(80).nullable().optional(),
+  /** Optional coupon code validated and applied server-side. */
+  cupon_codigo: z.string().trim().max(32).nullable().optional(),
   /** Optional map pin chosen by the customer. Only meaningful for delivery. */
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional(),
@@ -70,11 +79,14 @@ export type CatalogPriceRow = {
   precio: number;
   disponible: boolean;
   imagen_url?: string | null;
+  modificadores?: ModifierGroup[];
 };
 
 export type RecalculateOptions = {
   /** Active site-wide promo discount (0–100). Applied to item subtotal only. */
   descuentoPct?: number | null;
+  /** Additional server-validated coupon discount in USD (capped at remaining subtotal). */
+  cuponDescuentoUsd?: number | null;
   /** Delivery fee in USD (0 for pickup). Never trust client — resolve server-side. */
   costoEnvio?: number | null;
 };
@@ -85,6 +97,7 @@ export type RecalculateOk = {
   subtotal: number;
   descuento: number;
   descuento_pct: number;
+  cupon_descuento: number;
   costo_envio: number;
   total: number;
 };
@@ -102,14 +115,21 @@ export function recalculatePedido(
     const row = byId.get(line.id);
     if (!row) return { ok: false, error: `Ítem no válido: ${line.id}` };
     if (!row.disponible) return { ok: false, error: `Ítem no disponible: ${row.titulo}` };
-    const price = Number(row.precio);
-    if (!Number.isFinite(price) || price < 0) return { ok: false, error: "Precio inválido en catálogo" };
+    const basePrice = Number(row.precio);
+    if (!Number.isFinite(basePrice) || basePrice < 0) return { ok: false, error: "Precio inválido en catálogo" };
+
+    const modResult = validateAndPriceModifiers(row.modificadores ?? [], line.modificadores);
+    if (!modResult.ok) return { ok: false, error: `${row.titulo}: ${modResult.error}` };
+
+    const price = Math.round((basePrice + modResult.extraUsd) * 100) / 100;
+    const notes = mergeModifierNotes(modResult.labels, line.notes);
+
     items.push({
       id: row.id,
       title: row.titulo,
       price,
       qty: line.qty,
-      notes: line.notes,
+      notes,
       image: row.imagen_url || null,
     });
     subtotal += price * line.qty;
@@ -119,14 +139,20 @@ export function recalculatePedido(
   const pctRaw = Number(opts.descuentoPct ?? 0);
   const descuento_pct =
     Number.isFinite(pctRaw) && pctRaw > 0 ? Math.min(100, Math.max(0, Math.round(pctRaw * 100) / 100)) : 0;
-  const descuento = descuento_pct > 0 ? Math.round(subtotal * (descuento_pct / 100) * 100) / 100 : 0;
+  const descuentoPromo = descuento_pct > 0 ? Math.round(subtotal * (descuento_pct / 100) * 100) / 100 : 0;
+  const cuponRaw = Number(opts.cuponDescuentoUsd ?? 0);
+  const cupon_descuento =
+    Number.isFinite(cuponRaw) && cuponRaw > 0
+      ? Math.min(Math.max(0, Math.round((subtotal - descuentoPromo) * 100) / 100), Math.round(cuponRaw * 100) / 100)
+      : 0;
+  const descuento = Math.round((descuentoPromo + cupon_descuento) * 100) / 100;
   const costo_envio =
     opts.costoEnvio != null && Number.isFinite(Number(opts.costoEnvio)) && Number(opts.costoEnvio) > 0
       ? Math.round(Number(opts.costoEnvio) * 100) / 100
       : 0;
   const total = Math.round((subtotal - descuento + costo_envio) * 100) / 100;
 
-  return { ok: true, items, subtotal, descuento, descuento_pct, costo_envio, total };
+  return { ok: true, items, subtotal, descuento, descuento_pct, cupon_descuento, costo_envio, total };
 }
 
 /** Short human code e.g. CARI-A3F2 */

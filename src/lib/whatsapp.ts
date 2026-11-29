@@ -2,6 +2,7 @@ import { SITE } from "../data/site";
 import type { MenuItem } from "../data/menu";
 import { formatPrice } from "../data/menu";
 import { formatVes, toVes } from "./money";
+import type { SelectedModifier } from "./modificadores";
 
 export interface CartLine {
   id: string;
@@ -10,6 +11,10 @@ export interface CartLine {
   qty: number;
   notes?: string;
   image?: string;
+  /** Structured modifier selections sent to the server for authoritative repricing. */
+  modificadores?: SelectedModifier[];
+  /** Display-only summary of selected modifiers (e.g. ["Extra queso (+$1.50)"]). */
+  modificadoresLabels?: string[];
 }
 
 export function buildWhatsAppMessage(

@@ -93,6 +93,7 @@ export type Database = {
           slug: string | null;
           alt_text: string | null;
           media_id: string | null;
+          modificadores: unknown;
           updated_at: string;
         };
         Insert: {
@@ -109,6 +110,7 @@ export type Database = {
           slug?: string | null;
           alt_text?: string | null;
           media_id?: string | null;
+          modificadores?: unknown;
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["items"]["Insert"]>;
@@ -137,6 +139,8 @@ export type Database = {
           tasa_usd_ves: number | null;
           tasa_usdt_ves: number | null;
           metodo_pago_id: string | null;
+          cupon_codigo: string | null;
+          cupon_descuento: number;
           nombre_cliente: string | null;
           telefono: string | null;
           notas: string | null;
@@ -177,6 +181,8 @@ export type Database = {
           tasa_usd_ves?: number | null;
           tasa_usdt_ves?: number | null;
           metodo_pago_id?: string | null;
+          cupon_codigo?: string | null;
+          cupon_descuento?: number;
           codigo: string;
           nombre_cliente?: string | null;
           telefono?: string | null;
@@ -517,6 +523,37 @@ export type Database = {
           anulado?: boolean;
         };
         Update: Partial<Database["public"]["Tables"]["gastos"]["Insert"]>;
+        Relationships: [];
+      };
+      cupones: {
+        Row: {
+          id: string;
+          codigo: string;
+          descripcion: string | null;
+          tipo: "pct" | "fijo";
+          valor: number;
+          minimo_usd: number;
+          max_usos: number | null;
+          usos_actuales: number;
+          activo: boolean;
+          starts_at: string | null;
+          ends_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          codigo: string;
+          descripcion?: string | null;
+          tipo: "pct" | "fijo";
+          valor: number;
+          minimo_usd?: number;
+          max_usos?: number | null;
+          usos_actuales?: number;
+          activo?: boolean;
+          starts_at?: string | null;
+          ends_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["cupones"]["Insert"]>;
         Relationships: [];
       };
     };

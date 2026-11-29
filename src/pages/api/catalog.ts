@@ -36,6 +36,7 @@ export const GET: APIRoute = async () => {
           disponible: i.disponible !== false,
           image: i.image || null,
           category: i.category,
+          modificadores: i.modificadores ?? [],
         })),
         descuento_pct: descuentoPct,
         zonas,
