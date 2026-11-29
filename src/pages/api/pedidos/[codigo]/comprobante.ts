@@ -4,8 +4,11 @@ import { getClientIp } from "../../../../lib/orders";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { extForMime, sniffProofMime } from "../../../../lib/fileMagic";
 import { logError } from "../../../../lib/observability";
+import { getUsdtVesRate } from "../../../../lib/rates";
+import { z } from "zod";
 
 const CODIGO_RE = /^CARI-[A-Z0-9]{4}$/;
+const UUID_SCHEMA = z.uuid();
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export const POST: APIRoute = async ({ params, request }) => {
@@ -86,6 +89,8 @@ export const POST: APIRoute = async ({ params, request }) => {
     }
     const file = form.get("file");
     const referencia = String(form.get("referencia") || "").trim().slice(0, 80);
+    const rawMetodoId = String(form.get("metodo_pago_id") || "").trim();
+    const metodoId = UUID_SCHEMA.safeParse(rawMetodoId).success ? rawMetodoId : null;
 
     if (!(file instanceof File)) {
       return new Response(JSON.stringify({ ok: false, error: "Archivo requerido" }), {
@@ -124,6 +129,27 @@ export const POST: APIRoute = async ({ params, request }) => {
       });
     }
 
+    let resolvedMetodoId: string | null = null;
+    let resolvedMetodoTipo: string | null = null;
+    let snapshotUsdtRate: number | null = null;
+
+    if (metodoId) {
+      const { data: metodo } = await supabase
+        .from("metodos_pago")
+        .select("id, tipo, moneda")
+        .eq("id", metodoId)
+        .eq("activo", true)
+        .maybeSingle();
+      if (metodo) {
+        resolvedMetodoId = metodo.id;
+        resolvedMetodoTipo = metodo.tipo;
+        if (metodo.moneda === "USDT") {
+          const liveUsdt = await getUsdtVesRate();
+          if (liveUsdt && liveUsdt.tasa > 0) snapshotUsdtRate = liveUsdt.tasa;
+        }
+      }
+    }
+
     const { data: updated, error: updErr } = await supabase
       .from("pedidos")
       .update({
@@ -131,6 +157,9 @@ export const POST: APIRoute = async ({ params, request }) => {
         comprobante_at: new Date().toISOString(),
         pago_referencia: referencia || null,
         estado: "pago_en_revision",
+        ...(resolvedMetodoId ? { metodo_pago_id: resolvedMetodoId } : {}),
+        ...(resolvedMetodoTipo ? { metodo_pago: resolvedMetodoTipo } : {}),
+        ...(snapshotUsdtRate != null ? { tasa_usdt_ves: snapshotUsdtRate } : {}),
       })
       .eq("id", pedido.id)
       .in("estado", ["esperando_pago", "pago_en_revision"])

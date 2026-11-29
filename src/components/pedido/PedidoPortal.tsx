@@ -7,6 +7,8 @@ import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
 import { CariIcon } from "../ui/CariIcon";
 import { DeliveryTracker } from "./DeliveryTracker";
+import { PaymentSection, type LegacyPagoInfo, type UsdtRateInfo } from "./PaymentSection";
+import type { MetodoPagoPublic } from "../../lib/metodosPago";
 
 type PortalPedido = {
   codigo: string;
@@ -15,6 +17,9 @@ type PortalPedido = {
   total_estimado: number;
   total_bs: number | null;
   tasa_usd_ves: number | null;
+  tasa_usdt_ves?: number | null;
+  metodo_pago?: string | null;
+  metodo_pago_id?: string | null;
   nombre_cliente: string | null;
   telefono: string | null;
   tipo: string | null;
@@ -24,13 +29,6 @@ type PortalPedido = {
   comprobante_url: boolean;
   created_at: string;
   motivo: string | null;
-};
-
-type PagoInfo = {
-  titular: string;
-  pago_movil: string;
-  banco: string;
-  instrucciones: string;
 };
 
 const MACRO_PHASES = [
@@ -61,7 +59,9 @@ const calmCopy: Partial<Record<PedidoEstado, string>> = {
 
 export function PedidoPortal({ codigo }: { codigo: string }) {
   const [pedido, setPedido] = useState<PortalPedido | null>(null);
-  const [pago, setPago] = useState<PagoInfo | null>(null);
+  const [pago, setPago] = useState<LegacyPagoInfo | null>(null);
+  const [metodosPago, setMetodosPago] = useState<MetodoPagoPublic[]>([]);
+  const [usdt, setUsdt] = useState<UsdtRateInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -80,6 +80,8 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       }
       setPedido(data.pedido);
       setPago(data.pago);
+      setMetodosPago(Array.isArray(data.metodos_pago) ? data.metodos_pago : []);
+      setUsdt(data.usdt ?? null);
       setError("");
     } catch {
       setError("No se pudo cargar el pedido");
@@ -105,7 +107,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     return () => window.clearInterval(id);
   }, [load, isTerminal]);
 
-  async function onUpload(e: FormEvent<HTMLFormElement>) {
+  async function onUpload(e: FormEvent<HTMLFormElement>, metodoPagoId: string | null) {
     e.preventDefault();
     const form = e.currentTarget;
     const input = form.elements.namedItem("file") as HTMLInputElement | null;
@@ -120,6 +122,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       const body = new FormData();
       body.append("file", file);
       body.append("referencia", referencia);
+      if (metodoPagoId) body.append("metodo_pago_id", metodoPagoId);
       const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/comprobante`, {
         method: "POST",
         body,
@@ -290,80 +293,24 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
           )}
         </section>
 
-        {canPay && pago && (
-          <section className="rounded-[var(--radius-lg)] bg-[var(--color-bg-elevated)] px-5 py-5">
-            <h2 className="font-display text-lg uppercase text-white">Datos de pago</h2>
-            <dl className="mt-4 space-y-3 text-[14px]">
-              <div>
-                <dt className="text-[12px] text-white/40">Titular</dt>
-                <dd className="mt-0.5 text-white">{pago.titular}</dd>
-              </div>
-              {pago.pago_movil && (
-                <div>
-                  <dt className="text-[12px] text-white/40">Pago Móvil</dt>
-                  <dd className="mt-0.5 font-medium text-[var(--color-orange)]">{pago.pago_movil}</dd>
-                </div>
-              )}
-              {pago.banco && (
-                <div>
-                  <dt className="text-[12px] text-white/40">Banco / transferencia</dt>
-                  <dd className="mt-0.5 text-white/80">{pago.banco}</dd>
-                </div>
-              )}
-              {pago.instrucciones && (
-                <p className="text-[13px] leading-relaxed text-white/50">{pago.instrucciones}</p>
-              )}
-            </dl>
-
-            {estado === "pago_en_revision" && pedido.comprobante_url ? (
-              <p className="mt-5 border-t border-white/[0.08] pt-5 text-[13px] leading-relaxed text-white/55">
-                Ya recibimos tu comprobante. El local lo está revisando — no hace falta volver a subir.
-              </p>
-            ) : null}
-
-            {estado === "esperando_pago" ? (
-              <form className="mt-5 space-y-3 border-t border-white/[0.08] pt-5" onSubmit={onUpload}>
-                <label className="block">
-                  <span className="text-[12px] text-white/40">Referencia (opcional)</span>
-                  <input
-                    value={referencia}
-                    onChange={(e) => setReferencia(e.target.value)}
-                    className="mt-1.5 w-full rounded-[var(--radius-md)] border-0 bg-black/40 px-4 py-3 text-[15px] text-white placeholder:text-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                    placeholder="Nº de referencia"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[12px] text-white/40">Comprobante (jpg, png, pdf · máx 5MB)</span>
-                  <input
-                    id={fileId}
-                    name="file"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
-                    className="mt-1.5 block w-full text-[13px] text-white/70 file:mr-3 file:rounded-[var(--radius-cta)] file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[13px] file:text-white"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={uploading}
-                  className="flex min-h-11 w-full items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
-                >
-                  {uploading ? "Subiendo…" : "Subir comprobante"}
-                </button>
-                {uploadMsg && (
-                  <p
-                    className={`text-[13px] ${
-                      uploadMsg.toLowerCase().includes("enviado")
-                        ? "text-emerald-300/90"
-                        : "text-amber-200/90"
-                    }`}
-                    role="status"
-                  >
-                    {uploadMsg}
-                  </p>
-                )}
-              </form>
-            ) : null}
-          </section>
+        {canPay && (metodosPago.length > 0 || pago) && (
+          <PaymentSection
+            estado={estado}
+            totalUsd={pedido.total_estimado}
+            totalBs={pedido.total_bs}
+            tasaBcv={pedido.tasa_usd_ves}
+            usdt={usdt}
+            metodos={metodosPago}
+            savedMetodoId={pedido.metodo_pago_id ?? null}
+            legacyPago={pago}
+            hasComprobante={pedido.comprobante_url}
+            fileId={fileId}
+            referencia={referencia}
+            onReferenciaChange={setReferencia}
+            uploading={uploading}
+            uploadMsg={uploadMsg}
+            onUpload={(e, metodoPagoId) => void onUpload(e, metodoPagoId)}
+          />
         )}
 
         <div className="flex flex-col gap-2 sm:flex-row">

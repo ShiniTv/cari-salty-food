@@ -40,6 +40,8 @@ export function isMetodoEfectivo(metodo: string | null | undefined): boolean {
 
 export function labelMetodoPago(metodo: string | null | undefined): string {
   if (!metodo) return "";
+  if (metodo === "binance") return "Binance Pay";
+  if (metodo === "zelle") return "Zelle";
   if (metodo in METODO_PAGO_LABELS) return METODO_PAGO_LABELS[metodo as MetodoPago];
   return metodo;
 }

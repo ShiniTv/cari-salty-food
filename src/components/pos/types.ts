@@ -46,11 +46,12 @@ export type PosPedidoRow = {
   estado: PedidoEstado;
   metodo_pago: string | null;
   comprobante_url: string | null;
+  pago_referencia?: string | null;
   created_at: string;
 };
 
 export const PEDIDO_COLUMNS =
-  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, telefono, direccion, notas, tipo, mesa, mesa_id, canal, estado, metodo_pago, comprobante_url, created_at";
+  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, telefono, direccion, notas, tipo, mesa, mesa_id, canal, estado, metodo_pago, comprobante_url, pago_referencia, created_at";
 
 export function pedidoLines(pedido: PosPedidoRow): TicketLine[] {
   return Array.isArray(pedido.items_json) ? (pedido.items_json as TicketLine[]) : [];

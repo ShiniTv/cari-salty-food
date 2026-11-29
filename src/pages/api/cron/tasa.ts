@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro";
-import { getUsdVesRate } from "../../../lib/rates";
+import { getUsdVesRate, getUsdtVesRate } from "../../../lib/rates";
 import { logError } from "../../../lib/observability";
 import { authorizeCron } from "../../../lib/cronAuth";
 
 /**
- * Vercel Cron: force-refresh the official BCV rate.
+ * Vercel Cron: force-refresh the official BCV rate and the USDT/VES rate.
  * Requires CRON_SECRET — Vercel sends `Authorization: Bearer <CRON_SECRET>`.
  * Without the secret configured, the endpoint refuses all requests (503).
  */
@@ -24,7 +24,10 @@ export const GET: APIRoute = async ({ request }) => {
       });
     }
 
-    const rate = await getUsdVesRate({ force: true });
+    const [rate, usdt] = await Promise.all([
+      getUsdVesRate({ force: true }),
+      getUsdtVesRate({ force: true }),
+    ]);
     if (!rate) {
       return new Response(JSON.stringify({ ok: false, error: "No se pudo refrescar la tasa" }), {
         status: 502,
@@ -32,7 +35,13 @@ export const GET: APIRoute = async ({ request }) => {
       });
     }
     return new Response(
-      JSON.stringify({ ok: true, tasa: rate.tasa, fecha: rate.fecha, fuente: rate.fuente }),
+      JSON.stringify({
+        ok: true,
+        tasa: rate.tasa,
+        fecha: rate.fecha,
+        fuente: rate.fuente,
+        usdt: usdt ? { tasa: usdt.tasa, fecha: usdt.fecha, fuente: usdt.fuente } : null,
+      }),
       { status: 200, headers },
     );
   } catch (err) {

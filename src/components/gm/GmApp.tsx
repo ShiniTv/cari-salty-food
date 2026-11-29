@@ -37,6 +37,7 @@ import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
 import { UsuariosPanel } from "./UsuariosPanel";
 import { MesasPanel } from "./MesasPanel";
 import { ContabilidadPanel } from "./ContabilidadPanel";
+import { MetodosPagoPanel } from "./MetodosPagoPanel";
 import {
   DAY_OPTIONS,
   formatOpeningHours,
@@ -522,6 +523,8 @@ export function GmApp() {
       const k = e.key.toLowerCase();
       if (k === "m") setTab("menu");
       else if (k === "o") setTab("pedidos");
+      else if (k === "d") setTab("reparto");
+      else if (k === "s") setTab("salon");
       else if (k === "v") setTab("ventas");
       else if (k === "p") setTab("promos");
       else if (k === "i") setTab("media");
@@ -529,6 +532,7 @@ export function GmApp() {
       else if (k === "c") setTab("contenido");
       else if (k === "e") setTab("equipo");
       else if (k === "k") setTab("contabilidad");
+      else if (k === "g") setTab("pagos");
       else if (k === "n") {
         setTab("menu");
         requestAnimationFrame(() => newTitleRef.current?.focus());
@@ -2067,6 +2071,12 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           {tab === "contabilidad" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
               <ContabilidadPanel supabase={supabase} />
+            </div>
+          )}
+
+          {tab === "pagos" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+              <MetodosPagoPanel supabase={supabase} success={success} error={error} />
             </div>
           )}
 

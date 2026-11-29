@@ -5,6 +5,7 @@ import { getSiteContent } from "../../../lib/catalog";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
 import { isValidPedidoCodigo, maskPhoneLike } from "../../../lib/portalPrivacy";
+import { getUsdtVesRate } from "../../../lib/rates";
 
 /** Estados in which the client may see full address (post-payment ops). */
 const FULL_PII_ESTADOS = new Set<PedidoEstado>([
@@ -58,18 +59,61 @@ export const GET: APIRoute = async ({ params, request }) => {
       });
     }
 
-    const content = await getSiteContent();
-    const pago =
-      data.estado === "esperando_pago" || data.estado === "pago_en_revision" || data.estado === "pagado"
-        ? {
-            titular: content["pago.titular"] || "Cari Salty Food",
-            pago_movil: content["pago.pago_movil"] || "",
-            banco: content["pago.banco"] || "",
-            instrucciones: content["pago.instrucciones"] || "",
-          }
-        : null;
-
     const estado = data.estado as PedidoEstado;
+    const canPay =
+      estado === "esperando_pago" || estado === "pago_en_revision" || estado === "pagado";
+
+    let pago: {
+      titular: string;
+      pago_movil: string;
+      banco: string;
+      instrucciones: string;
+    } | null = null;
+    let metodosPago: Array<{
+      id: string;
+      tipo: string;
+      nombre: string;
+      moneda: string;
+      datos_json: unknown;
+      instrucciones: string | null;
+      orden: number;
+    }> = [];
+    let usdtRate: { tasa: number; fecha: string; fuente: string } | null = null;
+
+    if (canPay) {
+      const [content, metodosRes, liveUsdt] = await Promise.all([
+        getSiteContent(),
+        supabase
+          .from("metodos_pago")
+          .select("id, tipo, nombre, moneda, datos_json, instrucciones, orden")
+          .eq("activo", true)
+          .order("orden", { ascending: true })
+          .order("created_at", { ascending: true }),
+        data.tasa_usdt_ves != null ? Promise.resolve(null) : getUsdtVesRate(),
+      ]);
+
+      pago = {
+        titular: content["pago.titular"] || "Cari Salty Food",
+        pago_movil: content["pago.pago_movil"] || "",
+        banco: content["pago.banco"] || "",
+        instrucciones: content["pago.instrucciones"] || "",
+      };
+
+      if (!metodosRes.error && Array.isArray(metodosRes.data)) {
+        metodosPago = metodosRes.data;
+      }
+
+      if (data.tasa_usdt_ves != null && Number(data.tasa_usdt_ves) > 0) {
+        usdtRate = {
+          tasa: Number(data.tasa_usdt_ves),
+          fecha: data.created_at.slice(0, 10),
+          fuente: "PEDIDO",
+        };
+      } else if (liveUsdt) {
+        usdtRate = { tasa: liveUsdt.tasa, fecha: liveUsdt.fecha, fuente: liveUsdt.fuente };
+      }
+    }
+
     const fullPii = FULL_PII_ESTADOS.has(estado);
 
     return new Response(
@@ -82,6 +126,9 @@ export const GET: APIRoute = async ({ params, request }) => {
           total_estimado: Number(data.total_estimado),
           total_bs: data.total_bs != null ? Number(data.total_bs) : null,
           tasa_usd_ves: data.tasa_usd_ves != null ? Number(data.tasa_usd_ves) : null,
+          tasa_usdt_ves: data.tasa_usdt_ves != null ? Number(data.tasa_usdt_ves) : null,
+          metodo_pago: data.metodo_pago ?? null,
+          metodo_pago_id: data.metodo_pago_id ?? null,
           nombre_cliente: data.nombre_cliente,
           telefono: maskPhoneLike(data.telefono),
           tipo: data.tipo,
@@ -93,6 +140,8 @@ export const GET: APIRoute = async ({ params, request }) => {
           motivo: data.motivo,
         },
         pago,
+        metodos_pago: metodosPago,
+        usdt: usdtRate,
       }),
       { status: 200, headers },
     );

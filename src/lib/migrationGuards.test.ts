@@ -43,8 +43,12 @@ describe("staff roles migration", () => {
     join(ROOT, "supabase", "migrations", "20261128000016_reparto_pedidos.sql"),
     "utf8",
   );
+  const sqlV6 = readFileSync(
+    join(ROOT, "supabase", "migrations", "20261129000019_metodos_pago.sql"),
+    "utf8",
+  );
   // Latest definition wins for column-guard checks.
-  const sqlGuard = sqlV5;
+  const sqlGuard = sqlV6;
 
   it("only guards columns that exist on pedidos", () => {
     const columns = pedidoColumns();
@@ -69,6 +73,9 @@ describe("staff roles migration", () => {
       "descuento_pct",
       "costo_envio",
       "total_bs",
+      "tasa_usd_ves",
+      "tasa_usdt_ves",
+      "metodo_pago_id",
       "items_json",
       "codigo",
     ]) {
@@ -114,6 +121,12 @@ describe("staff roles migration", () => {
 
   it("only lets admin and caja assign a courier", () => {
     expect(sqlGuard).toContain("role <> 'recepcion'");
+  });
+
+  it("keeps metodos_pago gm-only so bank details are never public", () => {
+    expect(sqlV6).toContain("metodos_pago_gm_all");
+    expect(sqlV6).toContain("using (public.is_gm())");
+    expect(sqlV6).not.toMatch(/metodos_pago[\s\S]{0,120}to anon/);
   });
 
   it("keeps the role list in sync with src/lib/roles.ts", () => {

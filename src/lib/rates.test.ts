@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isRateCurrent, parseBcvRate, parseVesNumber, todayCaracas } from "./rates";
+import {
+  isRateCurrent,
+  parseBcvRate,
+  parseBinanceP2pMedian,
+  parseDolarApiRate,
+  parseVesNumber,
+  todayCaracas,
+} from "./rates";
 import { formatVes, toVes, resolveBsTotal } from "./money";
 import { buildWhatsAppMessage } from "./whatsapp";
 
@@ -70,6 +77,27 @@ describe("isRateCurrent", () => {
     expect(isRateCurrent("2026-11-28", "2026-11-28")).toBe(true);
     expect(isRateCurrent("2026-11-30", "2026-11-28")).toBe(true);
     expect(isRateCurrent("2026-11-27", "2026-11-28")).toBe(false);
+  });
+});
+
+describe("USDT rate parsers", () => {
+  it("computes median from non-promoted Binance P2P ads", () => {
+    const sample = {
+      data: [
+        { privilegeDesc: "Promoted", adv: { price: "1200.00" } },
+        { adv: { price: "945.50" } },
+        { adv: { price: "950.00" } },
+        { adv: { price: "952.00" } },
+        { adv: { price: "999.00" } },
+      ],
+    };
+    expect(parseBinanceP2pMedian(sample)).toBe(951);
+    expect(parseBinanceP2pMedian({ data: [] })).toBeNull();
+  });
+
+  it("parses DolarApi paralelo promedio", () => {
+    expect(parseDolarApiRate({ promedio: 948.25 })).toBe(948.25);
+    expect(parseDolarApiRate({ promedio: 0 })).toBeNull();
   });
 });
 

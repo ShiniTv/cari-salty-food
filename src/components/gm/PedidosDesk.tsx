@@ -8,6 +8,7 @@ import { hasDestinoPin } from "../../lib/reparto";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner } from "./ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
+import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
@@ -29,6 +30,7 @@ type PedidoRow = {
   comprobante_url: string | null;
   comprobante_at: string | null;
   pago_referencia: string | null;
+  metodo_pago?: string | null;
   motivo: string | null;
   repartidor_id: string | null;
   asignado_at: string | null;
@@ -167,6 +169,7 @@ export function PedidosDesk({
     return localStorage.getItem("cari-gm-sound") !== "0";
   });
   const [signed, setSigned] = useState<Record<string, string>>({});
+  const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
   const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
   const usdVes = useUsdVesRate();
   const idsRef = useRef<Set<string>>(new Set());
@@ -406,17 +409,26 @@ export function PedidosDesk({
 
   async function openComprobante(p: PedidoRow) {
     if (!p.comprobante_url) return;
-    if (signed[p.id]) {
-      window.open(signed[p.id], "_blank", "noopener,noreferrer");
-      return;
+    let url = signed[p.id];
+    if (!url) {
+      const { data } = await supabase.storage.from("payment-proofs").createSignedUrl(p.comprobante_url, 3600);
+      if (!data?.signedUrl) {
+        error("No se pudo generar el enlace del comprobante");
+        return;
+      }
+      url = data.signedUrl;
+      setSigned((prev) => ({ ...prev, [p.id]: url }));
     }
-    const { data } = await supabase.storage.from("payment-proofs").createSignedUrl(p.comprobante_url, 3600);
-    if (!data?.signedUrl) {
-      error("No se pudo generar el enlace del comprobante");
-      return;
-    }
-    setSigned((prev) => ({ ...prev, [p.id]: data.signedUrl }));
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    setActiveProof({
+      url,
+      path: p.comprobante_url,
+      codigo: p.codigo,
+      cliente: p.nombre_cliente,
+      totalUsd: Number(p.total_estimado),
+      totalBs: p.total_bs,
+      referencia: p.pago_referencia,
+      metodoPago: p.metodo_pago,
+    });
   }
 
   const wa = (p: PedidoRow) =>
@@ -779,6 +791,8 @@ export function PedidosDesk({
           </div>
         </div>
       )}
+
+      <ProofModal proof={activeProof} onClose={() => setActiveProof(null)} />
     </div>
   );
 }

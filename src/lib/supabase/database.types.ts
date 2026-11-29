@@ -135,6 +135,8 @@ export type Database = {
           zona_id: string | null;
           total_bs: number | null;
           tasa_usd_ves: number | null;
+          tasa_usdt_ves: number | null;
+          metodo_pago_id: string | null;
           nombre_cliente: string | null;
           telefono: string | null;
           notas: string | null;
@@ -173,6 +175,8 @@ export type Database = {
           zona_id?: string | null;
           total_bs?: number | null;
           tasa_usd_ves?: number | null;
+          tasa_usdt_ves?: number | null;
+          metodo_pago_id?: string | null;
           codigo: string;
           nombre_cliente?: string | null;
           telefono?: string | null;
@@ -239,6 +243,32 @@ export type Database = {
           fuente?: string;
         };
         Update: Partial<Database["public"]["Tables"]["exchange_rates"]["Insert"]>;
+        Relationships: [];
+      };
+      metodos_pago: {
+        Row: {
+          id: string;
+          tipo: "pago_movil" | "transferencia" | "binance" | "zelle" | "efectivo_usd" | "efectivo_ves" | "otro";
+          nombre: string;
+          moneda: "VES" | "USD" | "USDT";
+          datos_json: Json;
+          instrucciones: string | null;
+          activo: boolean;
+          orden: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tipo: "pago_movil" | "transferencia" | "binance" | "zelle" | "efectivo_usd" | "efectivo_ves" | "otro";
+          nombre: string;
+          moneda: "VES" | "USD" | "USDT";
+          datos_json?: Json;
+          instrucciones?: string | null;
+          activo?: boolean;
+          orden?: number;
+        };
+        Update: Partial<Database["public"]["Tables"]["metodos_pago"]["Insert"]>;
         Relationships: [];
       };
       site_content: {

@@ -238,3 +238,190 @@ function withSingleFlight(fn: () => Promise<UsdVesRate | null>): Promise<UsdVesR
   }
   return refreshPromise;
 }
+
+/* -------------------------------------------------------------------------- */
+/* USDT/VES rate (Binance P2P + DolarApi fallback + GM manual override)       */
+/* -------------------------------------------------------------------------- */
+
+const MONEDA_USDT = "USDT";
+const BINANCE_P2P_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search";
+const DOLARAPI_PARALELO_URL = "https://ve.dolarapi.com/v1/dolares/paralelo";
+const USDT_TIMEOUT_MS = 5_000;
+const USDT_MEMORY_TTL_MS = 5 * 60_000;
+
+/**
+ * Extracts the median VES price per 1 USDT from Binance P2P search results,
+ * ignoring promoted ads and outliers.
+ */
+export function parseBinanceP2pMedian(payload: unknown): number | null {
+  const rows = (payload as { data?: Array<{ adv?: { price?: string | number }; privilegeDesc?: unknown }> } | null)
+    ?.data;
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const prices = rows
+    .filter((r) => !r?.privilegeDesc)
+    .map((r) => Number(r?.adv?.price))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .sort((a, b) => a - b);
+  if (prices.length === 0) return null;
+  const mid = Math.floor(prices.length / 2);
+  const median = prices.length % 2 === 1 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+  return Math.round(median * 10_000) / 10_000;
+}
+
+/** Extracts the average/sell VES rate from ve.dolarapi.com paralelo JSON. */
+export function parseDolarApiRate(payload: unknown): number | null {
+  const obj = payload as { promedio?: unknown; venta?: unknown } | null;
+  const raw = obj?.promedio ?? obj?.venta;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 10_000) / 10_000;
+}
+
+async function fetchBinanceUsdtRate(): Promise<{ tasa: number; fuente: string } | null> {
+  try {
+    const res = await fetch(BINANCE_P2P_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": BCV_UA },
+      body: JSON.stringify({
+        fiat: "VES",
+        page: 1,
+        rows: 10,
+        tradeType: "SELL",
+        asset: "USDT",
+        publisherType: "merchant",
+      }),
+      signal: AbortSignal.timeout(USDT_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const tasa = parseBinanceP2pMedian(await res.json());
+    return tasa ? { tasa, fuente: "BINANCE_P2P" } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchDolarApiUsdtRate(): Promise<{ tasa: number; fuente: string } | null> {
+  try {
+    const res = await fetch(DOLARAPI_PARALELO_URL, {
+      headers: { Accept: "application/json", "User-Agent": BCV_UA },
+      signal: AbortSignal.timeout(USDT_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const tasa = parseDolarApiRate(await res.json());
+    return tasa ? { tasa, fuente: "DOLARAPI" } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAutoUsdtRate(): Promise<{ tasa: number; fecha: string; fuente: string } | null> {
+  const hit = (await fetchBinanceUsdtRate()) ?? (await fetchDolarApiUsdtRate());
+  if (!hit) return null;
+  return { tasa: hit.tasa, fecha: todayCaracas(), fuente: hit.fuente };
+}
+
+export async function getStoredUsdtVesRate(): Promise<UsdVesRate | null> {
+  const supabase = createServiceClient();
+  if (!supabase) return null;
+  const { data } = await supabase
+    .from("exchange_rates")
+    .select("tasa, fecha, fuente")
+    .eq("moneda", MONEDA_USDT)
+    .order("fecha", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  const tasa = Number(data.tasa);
+  if (!Number.isFinite(tasa) || tasa <= 0) return null;
+  return { tasa, fecha: data.fecha.slice(0, 10), fuente: data.fuente || "BINANCE_P2P" };
+}
+
+export async function saveUsdtVesRate(tasa: number, fecha: string, fuente: string): Promise<boolean> {
+  const supabase = createServiceClient();
+  if (!supabase) return false;
+  const { error } = await supabase
+    .from("exchange_rates")
+    .upsert({ moneda: MONEDA_USDT, tasa, fecha, fuente }, { onConflict: "moneda,fecha" });
+  return !error;
+}
+
+let usdtMemoryCache: { value: UsdVesRate | null; at: number } | null = null;
+let usdtRefreshPromise: Promise<UsdVesRate | null> | null = null;
+
+/**
+ * Latest USDT/VES rate.
+ * - If GM set a manual rate today (`fuente === "MANUAL"`), honors it unless `ignoreManual` is true.
+ * - Otherwise refreshes automatically every 5 minutes (Binance P2P -> DolarApi -> last stored).
+ */
+export async function getUsdtVesRate(opts?: {
+  force?: boolean;
+  ignoreManual?: boolean;
+}): Promise<UsdVesRate | null> {
+  const today = todayCaracas();
+  if (
+    usdtMemoryCache &&
+    Date.now() - usdtMemoryCache.at < USDT_MEMORY_TTL_MS &&
+    !opts?.force &&
+    !opts?.ignoreManual
+  ) {
+    return usdtMemoryCache.value;
+  }
+
+  const stored = await getStoredUsdtVesRate();
+  if (stored && stored.fuente === "MANUAL" && stored.fecha === today && !opts?.ignoreManual) {
+    usdtMemoryCache = { value: stored, at: Date.now() };
+    return stored;
+  }
+
+  const shouldRefresh =
+    Boolean(opts?.force) ||
+    Boolean(opts?.ignoreManual) ||
+    !stored ||
+    stored.fecha < today ||
+    !usdtMemoryCache ||
+    Date.now() - usdtMemoryCache.at >= USDT_MEMORY_TTL_MS;
+
+  let result: UsdVesRate | null = stored;
+  if (shouldRefresh) {
+    if (!usdtRefreshPromise) {
+      usdtRefreshPromise = (async () => {
+        try {
+          const live = await fetchAutoUsdtRate();
+          if (live) {
+            await saveUsdtVesRate(live.tasa, live.fecha, live.fuente);
+            return { tasa: live.tasa, fecha: live.fecha, fuente: live.fuente };
+          }
+        } catch {
+          // fall through to stored fallback
+        }
+        return stored ? { ...stored, stale: true } : null;
+      })().finally(() => {
+        usdtRefreshPromise = null;
+      });
+    }
+    result = await usdtRefreshPromise;
+  }
+
+  if (result) {
+    usdtMemoryCache = { value: result, at: Date.now() };
+  }
+  return result;
+}
+
+/** Saves a GM-configured manual USDT/VES rate for today and warms the cache. */
+export async function setManualUsdtRate(tasa: number): Promise<UsdVesRate | null> {
+  const clean = Math.round(tasa * 10_000) / 10_000;
+  if (!Number.isFinite(clean) || clean <= 0) return null;
+  const fecha = todayCaracas();
+  const ok = await saveUsdtVesRate(clean, fecha, "MANUAL");
+  if (!ok) return null;
+  const value: UsdVesRate = { tasa: clean, fecha, fuente: "MANUAL" };
+  usdtMemoryCache = { value, at: Date.now() };
+  return value;
+}
+
+/** Drops today's manual override by forcing a fresh automatic fetch. */
+export async function resetUsdtRateToAuto(): Promise<UsdVesRate | null> {
+  usdtMemoryCache = null;
+  return getUsdtVesRate({ force: true, ignoreManual: true });
+}

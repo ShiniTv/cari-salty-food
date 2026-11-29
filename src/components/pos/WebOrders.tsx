@@ -3,6 +3,7 @@ import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { TIPO_LABELS } from "../../lib/pos";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
+import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
@@ -43,6 +44,8 @@ export function WebOrders({
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
+  const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
+
   if (pedidos.length === 0) {
     return (
       <div className="flex h-full min-h-0 items-center justify-center">
@@ -68,10 +71,12 @@ export function WebOrders({
             busy={busyId === pedido.id}
             onEstado={onEstado}
             onProof={onProof}
+            onOpenProof={setActiveProof}
             onDelete={onDelete}
           />
         ))}
       </div>
+      <ProofModal proof={activeProof} onClose={() => setActiveProof(null)} />
     </div>
   );
 }
@@ -83,6 +88,7 @@ function WebCard({
   busy,
   onEstado,
   onProof,
+  onOpenProof,
   onDelete,
 }: {
   pedido: PosPedidoRow;
@@ -91,11 +97,13 @@ function WebCard({
   busy: boolean;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
+  onOpenProof: (proof: ProofModalData) => void;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [proofUrl, setProofUrl] = useState<string | null>(null);
+  const [loadingProof, setLoadingProof] = useState(false);
   const lines = pedidoLines(pedido);
   const minutes = minutesAgo(pedido.created_at, now);
 
@@ -153,19 +161,35 @@ function WebCard({
 
         {pedido.comprobante_url && (
           <div className="mt-3">
-            {proofUrl ? (
-              <a href={proofUrl} target="_blank" rel="noreferrer" className="block">
-                <img src={proofUrl} alt={`Comprobante de ${pedido.codigo}`} className="max-h-48 w-full object-contain" />
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={async () => setProofUrl(await onProof(pedido))}
-                className="min-h-10 w-full border border-white/12 bg-white/[0.03] text-[13px] text-white/70 transition hover:text-white"
-              >
-                Ver comprobante
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={loadingProof}
+              onClick={async () => {
+                let url = proofUrl;
+                if (!url) {
+                  setLoadingProof(true);
+                  url = await onProof(pedido);
+                  setLoadingProof(false);
+                  if (url) setProofUrl(url);
+                }
+                if (url) {
+                  onOpenProof({
+                    url,
+                    path: pedido.comprobante_url,
+                    codigo: pedido.codigo,
+                    cliente: pedido.nombre_cliente,
+                    totalUsd: Number(pedido.total_estimado),
+                    totalBs: pedido.total_bs,
+                    referencia: pedido.pago_referencia,
+                    metodoPago: pedido.metodo_pago,
+                  });
+                }
+              }}
+              className="flex min-h-10 w-full items-center justify-center gap-2 border border-white/12 bg-white/[0.03] text-[13px] font-medium text-white/80 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-50"
+            >
+              {loadingProof ? <Spinner /> : null}
+              {loadingProof ? "Cargando comprobante…" : "Ver comprobante"}
+            </button>
           </div>
         )}
 

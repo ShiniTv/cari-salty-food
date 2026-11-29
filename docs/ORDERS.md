@@ -67,9 +67,15 @@ Garantías del servidor:
 
 ### `GET /api/pedidos/[codigo]` — estado del pedido
 
-Devuelve `pedido` (estado, etiqueta, total, datos, `items_json`, si tiene comprobante, `motivo`)
-y `pago` (titular, pago móvil, banco, instrucciones) cuando el estado es `esperando_pago`/`pago_en_revision`/`pagado`.
+Devuelve `pedido` (estado, etiqueta, total, datos, `items_json`, si tiene comprobante, `motivo`, `metodo_pago_id`, `tasa_usdt_ves`)
+y, cuando el estado es `esperando_pago`/`pago_en_revision`/`pagado`, devuelve `metodos_pago` (cuentas activas configuradas en GM → **Métodos de pago**), `usdt` (tasa USDT/VES activa o snapshot del pedido) y `pago` (fallback legacy de `site_content`).
 Errores: `400` código inválido · `404` no encontrado · `503` sin service.
+
+**Conversión en el portal (`src/lib/metodosPago.ts`):**
+- Métodos en `VES` (Pago Móvil / Transferencia): muestran `total_bs` (`total_usd × tasa_bcv`).
+- Métodos en `USDT` (Binance Pay): convierten `total_bs / tasa_usdt` (el cliente ve el monto exacto en USDT y su ahorro vs BCV). Si no hay tasa USDT disponible, hace fallback seguro al monto base en USD.
+- Métodos en `USD` (Zelle / Efectivo USD): muestran `total_usd`.
+- Cada campo (banco/código, cédula/RIF, teléfono, cuenta, Binance ID, correo Zelle, monto) tiene su propio botón **Copiar** que limpia guiones, puntos y prefijos para pegar directo en apps bancarias de Venezuela.
 
 Desde `en_camino` la dirección de entrega se muestra completa (`FULL_PII_ESTADOS`).
 
