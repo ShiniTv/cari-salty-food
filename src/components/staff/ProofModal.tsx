@@ -145,7 +145,7 @@ export function ProofModal({
       }}
     >
       {/* Top context & controls bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d0d0d]/95 px-3 py-2.5 sm:px-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d0d0d]/95 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-display text-[15px] uppercase tracking-wide text-white">
             {proof.codigo}
@@ -236,6 +236,8 @@ export function ProofModal({
       {/* Canvas */}
       <div
         className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3 sm:p-6 ${
+          !pdf ? "touch-none" : ""
+        } ${
           !pdf && zoom > 1 ? (dragging ? "cursor-grabbing" : "cursor-grab") : ""
         }`}
         onWheel={onWheel}
@@ -286,8 +288,11 @@ export function ProofModal({
 
       {/* Subtle footer hint */}
       {!pdf && (
-        <footer className="shrink-0 border-t border-white/[0.06] bg-[#0d0d0d]/90 px-4 py-1.5 text-center text-[11px] text-white/40">
-          Doble clic o rueda del mouse para hacer zoom · Arrastrá para mover cuando está ampliado · Esc para cerrar
+        <footer className="shrink-0 border-t border-white/[0.06] bg-[#0d0d0d]/90 px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-center text-[11px] text-white/40">
+          <span className="sm:hidden">Doble toque o +/− para zoom · Arrastrá para mover</span>
+          <span className="hidden sm:inline">
+            Doble clic o rueda del mouse para zoom · Arrastrá para mover cuando está ampliado · Esc para cerrar
+          </span>
         </footer>
       )}
     </div>

@@ -359,24 +359,24 @@ export function MetodosPagoPanel({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       {/* Rates bar */}
-      <Card className="shrink-0 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px]">
+      <Card className="shrink-0 p-2.5 sm:p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
             <div>
               <span className="block text-[10px] uppercase tracking-[0.14em] text-white/40">Tasa BCV (USD)</span>
-              <span className="font-display text-base tabular-nums text-white">
+              <span className="font-display text-sm tabular-nums text-white sm:text-base">
                 {bcv ? `Bs ${formatVes(bcv.tasa)}` : "Sin datos"}
               </span>
               {bcv && <span className="ml-1.5 text-[11px] text-white/40">{bcv.fecha}</span>}
             </div>
-            <div className="border-l border-white/10 pl-4">
+            <div className="sm:border-l sm:border-white/10 sm:pl-4">
               <span className="block text-[10px] uppercase tracking-[0.14em] text-white/40">
                 Tasa USDT/VES
                 {usdt && (
                   <span className="ml-1.5 text-[var(--color-orange)]">· {fuenteLabel(usdt.fuente)}</span>
                 )}
               </span>
-              <span className="font-display text-base tabular-nums text-white">
+              <span className="font-display text-sm tabular-nums text-white sm:text-base">
                 {usdt ? `Bs ${formatVes(usdt.tasa)}` : "Sin datos"}
               </span>
               {usdt && <span className="ml-1.5 text-[11px] text-white/40">{usdt.fecha}</span>}
@@ -390,9 +390,9 @@ export function MetodosPagoPanel({
                 inputMode="decimal"
                 value={manualUsdtInput}
                 onChange={(e) => setManualUsdtInput(e.target.value)}
-                placeholder="Tasa USDT manual"
+                placeholder="Tasa USDT"
                 aria-label="Fijar tasa USDT manual en bolívares"
-                className="h-8 w-28 border border-white/10 bg-black/40 px-2 text-[12px] tabular-nums text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                className="h-8 w-24 border border-white/10 bg-black/40 px-2 text-[12px] tabular-nums text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:w-28"
               />
               <button
                 type="submit"
@@ -421,7 +421,7 @@ export function MetodosPagoPanel({
             </StaffIconButton>
           </div>
         </div>
-        <p className="mt-2 text-[11px] text-white/40">
+        <p className="mt-1.5 hidden text-[11px] text-white/40 sm:block">
           Al pagar en USDT, el cliente abona <span className="text-white/70">Total Bs (BCV) ÷ Tasa USDT</span>.
         </p>
       </Card>

@@ -215,7 +215,7 @@ export function PaymentSection({
                 <p className="text-[11px] uppercase tracking-[0.14em] text-white/40">
                   Monto exacto a transferir
                 </p>
-                <p className="mt-1 font-display text-[1.65rem] leading-none tabular-nums text-[var(--color-orange)]">
+                <p className="mt-1 font-display text-[1.4rem] leading-none tabular-nums text-[var(--color-orange)] sm:text-[1.65rem]">
                   {computed.display}
                 </p>
                 <p className="mt-1.5 text-[12px] tabular-nums text-white/50">{computed.subtitle}</p>
