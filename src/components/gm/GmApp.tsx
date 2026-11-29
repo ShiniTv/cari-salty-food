@@ -35,6 +35,7 @@ import { SalesDashboard } from "./SalesDashboard";
 import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
 import { UsuariosPanel } from "./UsuariosPanel";
 import { MesasPanel } from "./MesasPanel";
+import { ContabilidadPanel } from "./ContabilidadPanel";
 
 type MediaRow = {
   id: string;
@@ -519,6 +520,7 @@ export function GmApp() {
       else if (k === "r") setTab("reseñas");
       else if (k === "c") setTab("contenido");
       else if (k === "e") setTab("equipo");
+      else if (k === "k") setTab("contabilidad");
       else if (k === "n") {
         setTab("menu");
         requestAnimationFrame(() => newTitleRef.current?.focus());
@@ -2053,6 +2055,8 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
               error={error}
             />
           )}
+
+          {tab === "contabilidad" && supabase && <ContabilidadPanel supabase={supabase} />}
 
           {/* MEDIA */}
           {tab === "media" && (

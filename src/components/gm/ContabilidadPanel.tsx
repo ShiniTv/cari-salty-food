@@ -1,0 +1,1108 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../lib/supabase/client";
+import {
+  caracasToday,
+  FACTURA_ESTADO_LABELS,
+  METODOS_PAGO_LIBRO,
+  type CategoriaGastoRow,
+  type FacturaEstado,
+  type FacturaRow,
+  type GastoRow,
+  type MetodoPagoLibro,
+  type Moneda,
+  type ProveedorRow,
+  type ResumenContable,
+  type VistaPeriodo,
+} from "../../lib/contabilidad";
+import { labelMetodoPago } from "../../lib/pos";
+import { useUsdVesRate } from "../../lib/useUsdVesRate";
+import { Badge, Card, EmptyState, Spinner, Toggle } from "./ui";
+import { StaffIconButton } from "../staff/StaffHeader";
+import { StaffTotal } from "../staff/StaffTotal";
+import { CariIcon } from "../ui/CariIcon";
+
+type Segment = "resumen" | "gastos" | "facturas" | "proveedores";
+
+type FacturaWithSaldo = FacturaRow & {
+  pagado_usd: number;
+  saldo_usd: number;
+};
+
+const fieldCls =
+  "h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none";
+
+const labelCls = "mb-1 block text-[11px] uppercase tracking-wider text-white/45";
+
+function fmtUsd(n: number): string {
+  const sign = n < 0 ? "-" : "";
+  return `${sign}$${Math.abs(n).toFixed(2)}`;
+}
+
+function estadoTone(estado: FacturaEstado): "green" | "orange" | "red" | "neutral" {
+  if (estado === "pagada") return "green";
+  if (estado === "parcial") return "orange";
+  if (estado === "anulada") return "neutral";
+  return "red";
+}
+
+export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
+  const [segment, setSegment] = useState<Segment>("resumen");
+  const [vista, setVista] = useState<VistaPeriodo>("mes");
+  const [fecha, setFecha] = useState<string>(() => caracasToday());
+
+  const [resumen, setResumen] = useState<ResumenContable | null>(null);
+  const [gastos, setGastos] = useState<GastoRow[]>([]);
+  const [categorias, setCategorias] = useState<CategoriaGastoRow[]>([]);
+  const [facturas, setFacturas] = useState<FacturaWithSaldo[]>([]);
+  const [proveedores, setProveedores] = useState<ProveedorRow[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+
+  const usdVes = useUsdVesRate();
+
+  // Gasto form state
+  const [gFecha, setGFecha] = useState<string>(() => caracasToday());
+  const [gCategoria, setGCategoria] = useState("insumos");
+  const [gConcepto, setGConcepto] = useState("");
+  const [gMoneda, setGMoneda] = useState<Moneda>("USD");
+  const [gMonto, setGMonto] = useState("");
+  const [gTasa, setGTasa] = useState("");
+  const [gMetodo, setGMetodo] = useState<MetodoPagoLibro>("efectivo_usd");
+  const [gReferencia, setGReferencia] = useState("");
+  const [gProveedorId, setGProveedorId] = useState("");
+  const [gFacturaId, setGFacturaId] = useState("");
+
+  // Factura form state
+  const [fProveedorId, setFProveedorId] = useState("");
+  const [fNumero, setFNumero] = useState("");
+  const [fFecha, setFFecha] = useState<string>(() => caracasToday());
+  const [fVencimiento, setFVencimiento] = useState("");
+  const [fCategoria, setFCategoria] = useState("insumos");
+  const [fMoneda, setFMoneda] = useState<Moneda>("USD");
+  const [fMonto, setFMonto] = useState("");
+  const [fTasa, setFTasa] = useState("");
+  const [fNotas, setFNotas] = useState("");
+
+  // Proveedor form state
+  const [pNombre, setPNombre] = useState("");
+  const [pTelefono, setPTelefono] = useState("");
+  const [pNota, setPNota] = useState("");
+
+  useEffect(() => {
+    if (usdVes && usdVes > 0) {
+      setGTasa((prev) => prev || String(usdVes));
+      setFTasa((prev) => prev || String(usdVes));
+    }
+  }, [usdVes]);
+
+  const getToken = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  }, [supabase]);
+
+  const loadResumen = useCallback(
+    async (v: VistaPeriodo, f: string) => {
+      const token = await getToken();
+      if (!token) return;
+      const res = await fetch(
+        `/api/gm/contabilidad/resumen?vista=${encodeURIComponent(v)}&fecha=${encodeURIComponent(f)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        resumen?: ResumenContable;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok || !json.resumen) {
+        setError(json?.error || "No pudimos cargar el resumen");
+      } else {
+        setResumen(json.resumen);
+      }
+    },
+    [getToken],
+  );
+
+  const loadAll = useCallback(async () => {
+    const token = await getToken();
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    const headers = { Authorization: `Bearer ${token}` };
+    const [rRes, gRes, fRes, pRes] = await Promise.all([
+      fetch(`/api/gm/contabilidad/resumen?vista=${vista}&fecha=${fecha}`, { headers }),
+      fetch("/api/gm/contabilidad/gastos", { headers }),
+      fetch("/api/gm/contabilidad/facturas", { headers }),
+      fetch("/api/gm/contabilidad/proveedores", { headers }),
+    ]);
+
+    const [rJson, gJson, fJson, pJson] = await Promise.all([
+      rRes.json().catch(() => null),
+      gRes.json().catch(() => null),
+      fRes.json().catch(() => null),
+      pRes.json().catch(() => null),
+    ]);
+
+    if (rRes.ok && rJson?.ok) setResumen(rJson.resumen);
+    else if (rJson?.error) setError(rJson.error);
+
+    if (gRes.ok && gJson?.ok) {
+      setGastos(gJson.gastos ?? []);
+      setCategorias(gJson.categorias ?? []);
+    }
+    if (fRes.ok && fJson?.ok) setFacturas(fJson.facturas ?? []);
+    if (pRes.ok && pJson?.ok) setProveedores(pJson.proveedores ?? []);
+
+    setLoading(false);
+  }, [getToken, vista, fecha]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const proveedorById = useMemo(
+    () => new Map(proveedores.map((p) => [p.id, p.nombre])),
+    [proveedores],
+  );
+  const categoriaById = useMemo(
+    () => new Map(categorias.map((c) => [c.id, c.nombre])),
+    [categorias],
+  );
+  const facturasAbiertas = useMemo(
+    () => facturas.filter((f) => f.estado === "pendiente" || f.estado === "parcial"),
+    [facturas],
+  );
+  const proveedoresActivos = useMemo(
+    () => proveedores.filter((p) => p.activo),
+    [proveedores],
+  );
+
+  async function onSelectFacturaEnGasto(facturaId: string) {
+    setGFacturaId(facturaId);
+    if (!facturaId) return;
+    const fac = facturas.find((f) => f.id === facturaId);
+    if (!fac) return;
+    setGProveedorId(fac.proveedor_id);
+    setGCategoria(fac.categoria_id);
+    if (!gConcepto.trim()) {
+      setGConcepto(`Pago factura ${fac.numero}`);
+    }
+    if (!gMonto.trim() && fac.saldo_usd > 0) {
+      setGMoneda("USD");
+      setGMonto(String(fac.saldo_usd));
+    }
+  }
+
+  async function submitGasto(e: React.FormEvent) {
+    e.preventDefault();
+    const montoNum = Number.parseFloat(gMonto);
+    const tasaNum = gMoneda === "VES" ? Number.parseFloat(gTasa) : null;
+    if (!Number.isFinite(montoNum) || montoNum <= 0) {
+      setError("Indicá un monto válido mayor a 0.");
+      return;
+    }
+    if (gMoneda === "VES" && (!tasaNum || !Number.isFinite(tasaNum) || tasaNum <= 0)) {
+      setError("Para gastos en bolívares indicá una tasa mayor a 0.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setFlash(null);
+    const token = await getToken();
+    if (!token) {
+      setError("Sesión expirada");
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/gastos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        fecha: gFecha,
+        categoria_id: gCategoria,
+        concepto: gConcepto.trim(),
+        moneda: gMoneda,
+        monto: montoNum,
+        tasa: tasaNum,
+        metodo_pago: gMetodo,
+        referencia: gReferencia.trim() || null,
+        proveedor_id: gProveedorId || null,
+        factura_id: gFacturaId || null,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      setError(json?.error || "No pudimos registrar el gasto");
+      return;
+    }
+    setGConcepto("");
+    setGMonto("");
+    setGReferencia("");
+    setGFacturaId("");
+    setFlash("Gasto registrado");
+    await loadAll();
+  }
+
+  async function anularGasto(id: string) {
+    setBusy(true);
+    setError(null);
+    setFlash(null);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/gastos", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id, anulado: true }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      setError(json?.error || "No pudimos anular el gasto");
+      return;
+    }
+    setFlash("Gasto anulado");
+    await loadAll();
+  }
+
+  async function submitFactura(e: React.FormEvent) {
+    e.preventDefault();
+    const montoNum = Number.parseFloat(fMonto);
+    const tasaNum = fMoneda === "VES" ? Number.parseFloat(fTasa) : null;
+    if (!fProveedorId) {
+      setError("Seleccioná un proveedor.");
+      return;
+    }
+    if (!Number.isFinite(montoNum) || montoNum <= 0) {
+      setError("Indicá un monto válido mayor a 0.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setFlash(null);
+    const token = await getToken();
+    if (!token) {
+      setError("Sesión expirada");
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/facturas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        proveedor_id: fProveedorId,
+        numero: fNumero.trim(),
+        fecha: fFecha,
+        vencimiento: fVencimiento || null,
+        categoria_id: fCategoria,
+        moneda: fMoneda,
+        monto: montoNum,
+        tasa: tasaNum,
+        notas: fNotas.trim() || null,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      setError(json?.error || "No pudimos registrar la factura");
+      return;
+    }
+    setFNumero("");
+    setFMonto("");
+    setFVencimiento("");
+    setFNotas("");
+    setFlash("Factura registrada");
+    await loadAll();
+  }
+
+  async function anularFactura(id: string) {
+    setBusy(true);
+    setError(null);
+    setFlash(null);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/facturas", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id, anulada: true }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      setError(json?.error || "No pudimos anular la factura");
+      return;
+    }
+    setFlash("Factura anulada");
+    await loadAll();
+  }
+
+  async function submitProveedor(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pNombre.trim()) {
+      setError("Indicá el nombre del proveedor.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setFlash(null);
+    const token = await getToken();
+    if (!token) {
+      setError("Sesión expirada");
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/proveedores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        nombre: pNombre.trim(),
+        telefono: pTelefono.trim() || null,
+        nota: pNota.trim() || null,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      setError(json?.error || "No pudimos crear el proveedor");
+      return;
+    }
+    setPNombre("");
+    setPTelefono("");
+    setPNota("");
+    setFlash("Proveedor creado");
+    await loadAll();
+  }
+
+  async function toggleProveedor(p: ProveedorRow) {
+    setBusy(true);
+    setError(null);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/proveedores", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id: p.id, activo: !p.activo }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      setError(json?.error || "No pudimos actualizar el proveedor");
+      return;
+    }
+    await loadAll();
+  }
+
+  const segments: { id: Segment; label: string; count?: number }[] = [
+    { id: "resumen", label: "Resumen" },
+    { id: "gastos", label: "Gastos", count: gastos.filter((g) => !g.anulado).length },
+    { id: "facturas", label: "Facturas", count: facturasAbiertas.length },
+    { id: "proveedores", label: "Proveedores", count: proveedoresActivos.length },
+  ];
+
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+        <div className="flex flex-wrap items-center gap-1">
+          {segments.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                setSegment(s.id);
+                setError(null);
+                setFlash(null);
+              }}
+              className={`inline-flex h-8 items-center gap-1.5 border px-3 text-[12px] font-medium transition-colors ${
+                segment === s.id
+                  ? "border-[var(--color-orange)]/70 bg-[var(--color-orange)]/15 text-white"
+                  : "border-white/10 bg-black/30 text-white/60 hover:text-white"
+              }`}
+            >
+              <span>{s.label}</span>
+              {s.count !== undefined && (
+                <span className="tabular-nums text-[11px] text-white/45">{s.count}</span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {segment === "resumen" && (
+            <>
+              <div className="flex border border-white/10 bg-black/30">
+                {(["dia", "mes", "ano"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => {
+                      setVista(v);
+                      void loadResumen(v, fecha);
+                    }}
+                    className={`h-8 px-2.5 text-[11px] uppercase tracking-wider ${
+                      vista === v ? "bg-white/10 text-white" : "text-white/50 hover:text-white"
+                    }`}
+                  >
+                    {v === "dia" ? "Día" : v === "mes" ? "Mes" : "Año"}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="date"
+                value={fecha}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setFecha(next);
+                  if (next) void loadResumen(vista, next);
+                }}
+                aria-label="Fecha de corte"
+                className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+              />
+            </>
+          )}
+          <StaffIconButton label="Recargar contabilidad" disabled={loading || busy} onClick={() => void loadAll()}>
+            <CariIcon name="refresh" size={16} className={loading ? "animate-spin" : undefined} />
+          </StaffIconButton>
+        </div>
+      </header>
+
+      {(error || flash) && (
+        <div
+          className={`mt-2 shrink-0 border px-3 py-1.5 text-[12px] ${
+            error
+              ? "border-red-500/40 bg-red-500/10 text-red-200"
+              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+          }`}
+        >
+          {error || flash}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[13px] text-white/40">
+          <Spinner /> Cargando libro…
+        </div>
+      ) : segment === "resumen" && resumen ? (
+        <div className="cari-scroll-ghost mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/45">Ingresos cobrados</p>
+              <div className="mt-1.5">
+                <StaffTotal
+                  usdAmount={resumen.ingresos_usd}
+                  tasa={usdVes}
+                  usdClassName="font-display text-xl leading-none text-white tabular-nums"
+                  bsClassName="mt-0.5 text-[11px] text-white/45 tabular-nums"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-white/35">{resumen.ingresos_count} pedidos</p>
+            </Card>
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/45">Egresos pagados</p>
+              <div className="mt-1.5">
+                <StaffTotal
+                  usdAmount={resumen.egresos_usd}
+                  tasa={usdVes}
+                  usdClassName="font-display text-xl leading-none text-white tabular-nums"
+                  bsClassName="mt-0.5 text-[11px] text-white/45 tabular-nums"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-white/35">{resumen.egresos_count} gastos</p>
+            </Card>
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/45">Resultado</p>
+              <p
+                className={`mt-1.5 font-display text-xl leading-none tabular-nums ${
+                  resumen.resultado_usd >= 0 ? "text-emerald-300" : "text-red-300"
+                }`}
+              >
+                {fmtUsd(resumen.resultado_usd)}
+              </p>
+              <p className="mt-1 text-[11px] text-white/35">
+                {resumen.periodo.startDate} → {resumen.periodo.endDate}
+              </p>
+            </Card>
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wider text-white/45">Por pagar</p>
+              <p className="mt-1.5 font-display text-xl leading-none text-[var(--color-orange)] tabular-nums">
+                {fmtUsd(resumen.por_pagar_usd)}
+              </p>
+              <p className="mt-1 text-[11px] text-white/35">
+                {resumen.facturas_por_pagar.length} facturas abiertas
+              </p>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Card className="p-3">
+              <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+                <h3 className="font-display text-[13px] uppercase tracking-tight text-white">
+                  Ingresos por método
+                </h3>
+                <Badge tone="neutral">{resumen.por_metodo.length}</Badge>
+              </div>
+              {resumen.por_metodo.length === 0 ? (
+                <p className="py-4 text-[12px] text-white/40">Sin cobros en este período.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {resumen.por_metodo.map((m) => (
+                    <li key={m.metodo} className="flex items-center justify-between text-[13px]">
+                      <span className="text-white/75">
+                        {labelMetodoPago(m.metodo)}
+                        <span className="ml-1.5 text-[11px] text-white/35">({m.count})</span>
+                      </span>
+                      <span className="tabular-nums text-white">{fmtUsd(m.total_usd)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="p-3">
+              <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+                <h3 className="font-display text-[13px] uppercase tracking-tight text-white">
+                  Egresos por categoría
+                </h3>
+                <Badge tone="neutral">{resumen.por_categoria.length}</Badge>
+              </div>
+              {resumen.por_categoria.length === 0 ? (
+                <p className="py-4 text-[12px] text-white/40">Sin gastos en este período.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {resumen.por_categoria.map((c) => (
+                    <li key={c.categoria_id} className="flex items-center justify-between text-[13px]">
+                      <span className="text-white/75">
+                        {c.nombre}
+                        <span className="ml-1.5 text-[11px] text-white/35">({c.count})</span>
+                      </span>
+                      <span className="tabular-nums text-white">{fmtUsd(c.total_usd)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          <Card className="p-3">
+            <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+              <h3 className="font-display text-[13px] uppercase tracking-tight text-white">
+                Facturas por pagar
+              </h3>
+              <Badge tone={resumen.facturas_por_pagar.length > 0 ? "orange" : "neutral"}>
+                {resumen.facturas_por_pagar.length}
+              </Badge>
+            </div>
+            {resumen.facturas_por_pagar.length === 0 ? (
+              <p className="py-3 text-[12px] text-white/40">Al día: sin saldo pendiente con proveedores.</p>
+            ) : (
+              <ul className="divide-y divide-white/5">
+                {resumen.facturas_por_pagar.slice(0, 8).map((f) => (
+                  <li key={f.id} className="flex items-center justify-between gap-2 py-2 text-[13px]">
+                    <div className="min-w-0">
+                      <p className="truncate text-white">
+                        {proveedorById.get(f.proveedor_id) || "Proveedor"} · #{f.numero}
+                      </p>
+                      <p className="text-[11px] text-white/40">
+                        Fecha {f.fecha}
+                        {f.vencimiento ? ` · vence ${f.vencimiento}` : ""}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="tabular-nums text-[var(--color-orange)]">{fmtUsd(f.saldo_usd)}</p>
+                      <p className="text-[11px] text-white/35 tabular-nums">de {fmtUsd(f.monto_usd)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      ) : segment === "gastos" ? (
+        <div className="staff-split mt-3 min-h-0 flex-1">
+          <div className="min-h-0 overflow-y-auto pr-1">
+            <Card className="p-3">
+              <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
+                Registrar gasto
+              </h3>
+              <form onSubmit={submitGasto} className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Fecha</label>
+                    <input
+                      type="date"
+                      required
+                      value={gFecha}
+                      onChange={(e) => setGFecha(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Categoría</label>
+                    <select
+                      value={gCategoria}
+                      onChange={(e) => setGCategoria(e.target.value)}
+                      className={fieldCls}
+                    >
+                      {categorias.map((c) => (
+                        <option key={c.id} value={c.id} className="bg-neutral-950">
+                          {c.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Concepto</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. Compra de carne, hielo, alquiler"
+                    value={gConcepto}
+                    onChange={(e) => setGConcepto(e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className={labelCls}>Moneda</label>
+                    <select
+                      value={gMoneda}
+                      onChange={(e) => setGMoneda(e.target.value as Moneda)}
+                      className={fieldCls}
+                    >
+                      <option value="USD" className="bg-neutral-950">USD</option>
+                      <option value="VES" className="bg-neutral-950">VES</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Monto</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={gMonto}
+                      onChange={(e) => setGMonto(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Tasa Bs/$</label>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0.0001"
+                      disabled={gMoneda === "USD"}
+                      required={gMoneda === "VES"}
+                      value={gMoneda === "VES" ? gTasa : ""}
+                      onChange={(e) => setGTasa(e.target.value)}
+                      placeholder={gMoneda === "USD" ? "—" : "BCV"}
+                      className={`${fieldCls} disabled:opacity-40`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Método</label>
+                    <select
+                      value={gMetodo}
+                      onChange={(e) => setGMetodo(e.target.value as MetodoPagoLibro)}
+                      className={fieldCls}
+                    >
+                      {METODOS_PAGO_LIBRO.map((m) => (
+                        <option key={m} value={m} className="bg-neutral-950">
+                          {labelMetodoPago(m)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Referencia</label>
+                    <input
+                      type="text"
+                      placeholder="Opcional"
+                      value={gReferencia}
+                      onChange={(e) => setGReferencia(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Factura (opcional)</label>
+                    <select
+                      value={gFacturaId}
+                      onChange={(e) => void onSelectFacturaEnGasto(e.target.value)}
+                      className={fieldCls}
+                    >
+                      <option value="" className="bg-neutral-950">Sin factura</option>
+                      {facturasAbiertas.map((f) => (
+                        <option key={f.id} value={f.id} className="bg-neutral-950">
+                          #{f.numero} · {proveedorById.get(f.proveedor_id) || "Prov."} (${f.saldo_usd.toFixed(2)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Proveedor (opcional)</label>
+                    <select
+                      value={gProveedorId}
+                      onChange={(e) => setGProveedorId(e.target.value)}
+                      className={fieldCls}
+                    >
+                      <option value="" className="bg-neutral-950">Ninguno</option>
+                      {proveedoresActivos.map((p) => (
+                        <option key={p.id} value={p.id} className="bg-neutral-950">
+                          {p.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? "Guardando…" : "Guardar gasto"}
+                </button>
+              </form>
+            </Card>
+          </div>
+
+          <div className="flex min-h-0 flex-col overflow-hidden">
+            {gastos.length === 0 ? (
+              <EmptyState
+                icon="bag"
+                title="Sin gastos"
+                description="Cuando cargues gastos o pagos a proveedores aparecen acá."
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
+                {gastos.map((g) => (
+                  <li
+                    key={g.id}
+                    className={`flex items-center justify-between gap-3 py-2.5 text-[13px] ${
+                      g.anulado ? "opacity-45 line-through" : ""
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-white">
+                        {g.concepto}
+                        <span className="ml-2 text-[11px] text-white/40">
+                          {categoriaById.get(g.categoria_id) || g.categoria_id}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-white/40">
+                        {g.fecha} · {labelMetodoPago(g.metodo_pago)}
+                        {g.proveedor_id ? ` · ${proveedorById.get(g.proveedor_id) || ""}` : ""}
+                        {g.moneda === "VES" ? ` · Bs ${Number(g.monto).toFixed(2)}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="tabular-nums text-white">{fmtUsd(Number(g.monto_usd))}</span>
+                      {!g.anulado && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void anularGasto(g.id)}
+                          className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
+                        >
+                          Anular
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : segment === "facturas" ? (
+        <div className="staff-split mt-3 min-h-0 flex-1">
+          <div className="min-h-0 overflow-y-auto pr-1">
+            <Card className="p-3">
+              <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
+                Nueva factura de compra
+              </h3>
+              <form onSubmit={submitFactura} className="space-y-2.5">
+                <div>
+                  <label className={labelCls}>Proveedor</label>
+                  <select
+                    required
+                    value={fProveedorId}
+                    onChange={(e) => setFProveedorId(e.target.value)}
+                    className={fieldCls}
+                  >
+                    <option value="" className="bg-neutral-950">Seleccionar…</option>
+                    {proveedoresActivos.map((p) => (
+                      <option key={p.id} value={p.id} className="bg-neutral-950">
+                        {p.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Número</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej. FAC-0012"
+                      value={fNumero}
+                      onChange={(e) => setFNumero(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Categoría</label>
+                    <select
+                      value={fCategoria}
+                      onChange={(e) => setFCategoria(e.target.value)}
+                      className={fieldCls}
+                    >
+                      {categorias.map((c) => (
+                        <option key={c.id} value={c.id} className="bg-neutral-950">
+                          {c.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Fecha</label>
+                    <input
+                      type="date"
+                      required
+                      value={fFecha}
+                      onChange={(e) => setFFecha(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Vencimiento</label>
+                    <input
+                      type="date"
+                      value={fVencimiento}
+                      onChange={(e) => setFVencimiento(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className={labelCls}>Moneda</label>
+                    <select
+                      value={fMoneda}
+                      onChange={(e) => setFMoneda(e.target.value as Moneda)}
+                      className={fieldCls}
+                    >
+                      <option value="USD" className="bg-neutral-950">USD</option>
+                      <option value="VES" className="bg-neutral-950">VES</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Monto</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={fMonto}
+                      onChange={(e) => setFMonto(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Tasa Bs/$</label>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0.0001"
+                      disabled={fMoneda === "USD"}
+                      required={fMoneda === "VES"}
+                      value={fMoneda === "VES" ? fTasa : ""}
+                      onChange={(e) => setFTasa(e.target.value)}
+                      placeholder={fMoneda === "USD" ? "—" : "BCV"}
+                      className={`${fieldCls} disabled:opacity-40`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Notas</label>
+                  <input
+                    type="text"
+                    placeholder="Opcional"
+                    value={fNotas}
+                    onChange={(e) => setFNotas(e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? "Guardando…" : "Guardar factura"}
+                </button>
+              </form>
+            </Card>
+          </div>
+
+          <div className="flex min-h-0 flex-col overflow-hidden">
+            {facturas.length === 0 ? (
+              <EmptyState
+                icon="bag"
+                title="Sin facturas"
+                description="Cargá facturas de proveedores para llevar el saldo por pagar."
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
+                {facturas.map((f) => (
+                  <li key={f.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-white">
+                          {proveedorById.get(f.proveedor_id) || "Proveedor"} · #{f.numero}
+                        </span>
+                        <Badge tone={estadoTone(f.estado)}>{FACTURA_ESTADO_LABELS[f.estado]}</Badge>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-white/40">
+                        {f.fecha}
+                        {f.vencimiento ? ` · vence ${f.vencimiento}` : ""}
+                        {` · ${categoriaById.get(f.categoria_id) || f.categoria_id}`}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="text-right tabular-nums">
+                        <p className="text-white">{fmtUsd(Number(f.monto_usd))}</p>
+                        {f.saldo_usd > 0 && f.estado !== "anulada" && (
+                          <p className="text-[11px] text-[var(--color-orange)]">
+                            saldo {fmtUsd(f.saldo_usd)}
+                          </p>
+                        )}
+                      </div>
+                      {f.estado !== "anulada" && f.pagado_usd <= 0 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void anularFactura(f.id)}
+                          className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
+                        >
+                          Anular
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="staff-split mt-3 min-h-0 flex-1">
+          <div className="min-h-0 overflow-y-auto pr-1">
+            <Card className="p-3">
+              <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
+                Nuevo proveedor
+              </h3>
+              <form onSubmit={submitProveedor} className="space-y-2.5">
+                <div>
+                  <label className={labelCls}>Nombre</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. Distribuidora Central"
+                    value={pNombre}
+                    onChange={(e) => setPNombre(e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Teléfono</label>
+                  <input
+                    type="text"
+                    placeholder="Opcional"
+                    value={pTelefono}
+                    onChange={(e) => setPTelefono(e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Nota</label>
+                  <input
+                    type="text"
+                    placeholder="Rubro, RIF o datos de pago"
+                    value={pNota}
+                    onChange={(e) => setPNota(e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? "Guardando…" : "Guardar proveedor"}
+                </button>
+              </form>
+            </Card>
+          </div>
+
+          <div className="flex min-h-0 flex-col overflow-hidden">
+            {proveedores.length === 0 ? (
+              <EmptyState
+                icon="bag"
+                title="Sin proveedores"
+                description="Agregá tus proveedores para asociar facturas y pagos."
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
+                {proveedores.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                    <div className={`min-w-0 ${p.activo ? "" : "opacity-50"}`}>
+                      <p className="truncate text-white">{p.nombre}</p>
+                      <p className="text-[11px] text-white/40">
+                        {[p.telefono, p.nota].filter(Boolean).join(" · ") || "Sin datos adicionales"}
+                      </p>
+                    </div>
+                    <Toggle
+                      checked={p.activo}
+                      onChange={() => void toggleProveedor(p)}
+                      label={p.activo ? "Activo" : "Inactivo"}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

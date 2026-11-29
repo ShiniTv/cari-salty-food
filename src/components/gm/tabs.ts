@@ -9,7 +9,8 @@ export type Tab =
   | "media"
   | "contenido"
   | "reseñas"
-  | "equipo";
+  | "equipo"
+  | "contabilidad";
 
 export type TabItem = { id: Tab; label: string; short: string; description: string };
 
@@ -48,7 +49,10 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
   {
     id: "administracion",
     title: "Administración",
-    items: [{ id: "equipo", label: "Equipo", short: "E", description: "Cuentas de staff y roles" }],
+    items: [
+      { id: "contabilidad", label: "Contabilidad", short: "K", description: "Gastos, proveedores, facturas y resultado" },
+      { id: "equipo", label: "Equipo", short: "E", description: "Cuentas de staff y roles" },
+    ],
   },
 ];
 

@@ -307,6 +307,109 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["resenas"]["Insert"]>;
         Relationships: [];
       };
+      categorias_gasto: {
+        Row: {
+          id: string;
+          nombre: string;
+          orden: number;
+          activa: boolean;
+        };
+        Insert: {
+          id: string;
+          nombre: string;
+          orden?: number;
+          activa?: boolean;
+        };
+        Update: Partial<Database["public"]["Tables"]["categorias_gasto"]["Insert"]>;
+        Relationships: [];
+      };
+      proveedores: {
+        Row: {
+          id: string;
+          nombre: string;
+          telefono: string | null;
+          nota: string | null;
+          activo: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          nombre: string;
+          telefono?: string | null;
+          nota?: string | null;
+          activo?: boolean;
+        };
+        Update: Partial<Database["public"]["Tables"]["proveedores"]["Insert"]>;
+        Relationships: [];
+      };
+      facturas_compra: {
+        Row: {
+          id: string;
+          proveedor_id: string;
+          numero: string;
+          fecha: string;
+          vencimiento: string | null;
+          categoria_id: string;
+          moneda: "USD" | "VES";
+          monto: number;
+          tasa: number | null;
+          monto_usd: number;
+          estado: "pendiente" | "parcial" | "pagada" | "anulada";
+          notas: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          proveedor_id: string;
+          numero: string;
+          fecha: string;
+          vencimiento?: string | null;
+          categoria_id: string;
+          moneda: "USD" | "VES";
+          monto: number;
+          tasa?: number | null;
+          monto_usd: number;
+          estado?: "pendiente" | "parcial" | "pagada" | "anulada";
+          notas?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["facturas_compra"]["Insert"]>;
+        Relationships: [];
+      };
+      gastos: {
+        Row: {
+          id: string;
+          fecha: string;
+          categoria_id: string;
+          concepto: string;
+          moneda: "USD" | "VES";
+          monto: number;
+          tasa: number | null;
+          monto_usd: number;
+          metodo_pago: string;
+          referencia: string | null;
+          proveedor_id: string | null;
+          factura_id: string | null;
+          anulado: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          fecha: string;
+          categoria_id: string;
+          concepto: string;
+          moneda: "USD" | "VES";
+          monto: number;
+          tasa?: number | null;
+          monto_usd: number;
+          metodo_pago: string;
+          referencia?: string | null;
+          proveedor_id?: string | null;
+          factura_id?: string | null;
+          anulado?: boolean;
+        };
+        Update: Partial<Database["public"]["Tables"]["gastos"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };

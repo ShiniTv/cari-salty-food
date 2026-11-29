@@ -1,0 +1,223 @@
+import type { APIRoute } from "astro";
+import { createServiceClient, type Database } from "../../../../lib/supabase/client";
+import { authorizeStaff } from "../../../../lib/staffAuth";
+import { anularFacturaSchema, createFacturaSchema, montoUsd, round2 } from "../../../../lib/contabilidad";
+import { logError } from "../../../../lib/observability";
+
+const HEADERS = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+};
+
+export const GET: APIRoute = async ({ request }) => {
+  try {
+    const auth = await authorizeStaff(request, ["gm"]);
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ ok: false, error: auth.error }), {
+        status: auth.status,
+        headers: HEADERS,
+      });
+    }
+
+    const supabase = createServiceClient();
+    if (!supabase) {
+      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+        status: 503,
+        headers: HEADERS,
+      });
+    }
+
+    const [facturasRes, pagosRes] = await Promise.all([
+      supabase
+        .from("facturas_compra")
+        .select("*")
+        .order("fecha", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(300),
+      supabase
+        .from("gastos")
+        .select("factura_id, monto_usd")
+        .eq("anulado", false)
+        .not("factura_id", "is", null),
+    ]);
+
+    if (facturasRes.error) {
+      logError("api.gm.contabilidad.facturas.get", facturasRes.error, { userId: auth.userId });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos cargar las facturas" }), {
+        status: 500,
+        headers: HEADERS,
+      });
+    }
+
+    const pagadoMap = new Map<string, number>();
+    for (const row of pagosRes.data ?? []) {
+      if (!row.factura_id) continue;
+      pagadoMap.set(row.factura_id, (pagadoMap.get(row.factura_id) ?? 0) + Number(row.monto_usd || 0));
+    }
+
+    const facturas = (facturasRes.data ?? []).map((f) => {
+      const pagado = round2(pagadoMap.get(f.id) ?? 0);
+      const saldo = f.estado === "anulada" ? 0 : round2(Math.max(0, Number(f.monto_usd) - pagado));
+      return { ...f, pagado_usd: pagado, saldo_usd: saldo };
+    });
+
+    return new Response(JSON.stringify({ ok: true, facturas }), {
+      status: 200,
+      headers: HEADERS,
+    });
+  } catch (err) {
+    logError("api.gm.contabilidad.facturas.get", err);
+    return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {
+      status: 500,
+      headers: HEADERS,
+    });
+  }
+};
+
+export const POST: APIRoute = async ({ request }) => {
+  try {
+    const auth = await authorizeStaff(request, ["gm"]);
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ ok: false, error: auth.error }), {
+        status: auth.status,
+        headers: HEADERS,
+      });
+    }
+
+    const parsed = createFacturaSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return new Response(
+        JSON.stringify({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }),
+        { status: 400, headers: HEADERS },
+      );
+    }
+
+    const supabase = createServiceClient();
+    if (!supabase) {
+      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+        status: 503,
+        headers: HEADERS,
+      });
+    }
+
+    const usd = montoUsd(parsed.data.moneda, parsed.data.monto, parsed.data.tasa);
+    const payload: Database["public"]["Tables"]["facturas_compra"]["Insert"] = {
+      proveedor_id: parsed.data.proveedor_id,
+      numero: parsed.data.numero,
+      fecha: parsed.data.fecha,
+      vencimiento: parsed.data.vencimiento || null,
+      categoria_id: parsed.data.categoria_id,
+      moneda: parsed.data.moneda,
+      monto: round2(parsed.data.monto),
+      tasa: parsed.data.tasa ?? null,
+      monto_usd: usd,
+      estado: "pendiente",
+      notas: parsed.data.notas || null,
+    };
+
+    const { data, error } = await supabase
+      .from("facturas_compra")
+      .insert(payload)
+      .select("*")
+      .single();
+
+    if (error) {
+      logError("api.gm.contabilidad.facturas.post", error, { userId: auth.userId });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos registrar la factura" }), {
+        status: 500,
+        headers: HEADERS,
+      });
+    }
+
+    return new Response(
+      JSON.stringify({ ok: true, factura: { ...data, pagado_usd: 0, saldo_usd: usd } }),
+      { status: 201, headers: HEADERS },
+    );
+  } catch (err) {
+    logError("api.gm.contabilidad.facturas.post", err);
+    return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {
+      status: 500,
+      headers: HEADERS,
+    });
+  }
+};
+
+export const PATCH: APIRoute = async ({ request }) => {
+  try {
+    const auth = await authorizeStaff(request, ["gm"]);
+    if (!auth.ok) {
+      return new Response(JSON.stringify({ ok: false, error: auth.error }), {
+        status: auth.status,
+        headers: HEADERS,
+      });
+    }
+
+    const parsed = anularFacturaSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return new Response(
+        JSON.stringify({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }),
+        { status: 400, headers: HEADERS },
+      );
+    }
+
+    const supabase = createServiceClient();
+    if (!supabase) {
+      return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+        status: 503,
+        headers: HEADERS,
+      });
+    }
+
+    // No se anula una factura que todavía tiene pagos vivos.
+    const { data: pagos, error: pagosErr } = await supabase
+      .from("gastos")
+      .select("id")
+      .eq("factura_id", parsed.data.id)
+      .eq("anulado", false)
+      .limit(1);
+
+    if (pagosErr) {
+      logError("api.gm.contabilidad.facturas.patch.check", pagosErr, { userId: auth.userId });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos verificar los pagos" }), {
+        status: 500,
+        headers: HEADERS,
+      });
+    }
+
+    if ((pagos ?? []).length > 0) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: "Esta factura tiene pagos activos. Anulá esos pagos antes de anular la factura.",
+        }),
+        { status: 409, headers: HEADERS },
+      );
+    }
+
+    const { data, error } = await supabase
+      .from("facturas_compra")
+      .update({ estado: "anulada" })
+      .eq("id", parsed.data.id)
+      .select("*")
+      .single();
+
+    if (error) {
+      logError("api.gm.contabilidad.facturas.patch", error, { userId: auth.userId, id: parsed.data.id });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos anular la factura" }), {
+        status: 500,
+        headers: HEADERS,
+      });
+    }
+
+    return new Response(JSON.stringify({ ok: true, factura: data }), {
+      status: 200,
+      headers: HEADERS,
+    });
+  } catch (err) {
+    logError("api.gm.contabilidad.facturas.patch", err);
+    return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {
+      status: 500,
+      headers: HEADERS,
+    });
+  }
+};
