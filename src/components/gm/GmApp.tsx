@@ -1891,30 +1891,17 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
           {/* PROMOS */}
           {tab === "promos" && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="mb-3 flex shrink-0 items-center gap-2 border-b border-white/10 pb-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPromosView("promos")}
-                  className={`px-3 py-1.5 text-[12px] font-semibold uppercase tracking-wider transition ${
-                    promosView === "promos"
-                      ? "bg-[var(--color-orange)] text-black"
-                      : "border border-white/15 bg-white/[0.03] text-white/70 hover:text-white"
-                  }`}
-                >
-                  Promos del sitio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPromosView("cupones")}
-                  className={`px-3 py-1.5 text-[12px] font-semibold uppercase tracking-wider transition ${
-                    promosView === "cupones"
-                      ? "bg-[var(--color-orange)] text-black"
-                      : "border border-white/15 bg-white/[0.03] text-white/70 hover:text-white"
-                  }`}
-                >
-                  Cupones de descuento
-                </button>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2">
+              <div className="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
+                <Segmented
+                  label="Sección de promociones"
+                  value={promosView}
+                  onChange={(v) => setPromosView(v as "promos" | "cupones")}
+                  options={[
+                    { id: "promos", label: "Promos del sitio" },
+                    { id: "cupones", label: "Cupones" },
+                  ]}
+                />
               </div>
               {promosView === "cupones" && supabase ? (
                 <CuponesPanel supabase={supabase} />

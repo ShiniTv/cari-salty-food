@@ -193,7 +193,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <header className="shrink-0 pb-2.5">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-2.5">
           <div className="min-w-0">
             <p className="text-[13px] text-white/45">
               <span className="font-display text-xl tabular-nums leading-none text-white">{stats.todayCount}</span>
@@ -207,7 +207,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
               <span className="ml-2">{pedidos.length} en muestra</span>
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <StaffTotal
               usdAmount={stats.todayUsd}
               tasa={stats.todayBs ? usdVes : null}
@@ -219,7 +219,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
               type="button"
               disabled={loading || pedidos.length === 0}
               onClick={exportVentasCsv}
-              className="hidden h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40 sm:inline-flex"
+              className="inline-flex h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
             >
               CSV Ventas
             </button>
@@ -227,7 +227,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
               type="button"
               disabled={loading || cierres.length === 0}
               onClick={exportArqueosCsv}
-              className="hidden h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40 sm:inline-flex"
+              className="inline-flex h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
             >
               CSV Arqueos
             </button>
@@ -247,8 +247,8 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
           <Spinner /> Cargando ventas…
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden md:grid-cols-2 lg:grid-cols-3">
-          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain pr-1 md:grid-cols-2 lg:grid-cols-3 lg:gap-3 lg:overflow-hidden lg:pr-0">
+          <section className="flex min-h-[12rem] min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Por estado</h2>
               <Badge tone="neutral">{estados.length}</Badge>
@@ -282,7 +282,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
             )}
           </section>
 
-          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+          <section className="flex min-h-[12rem] min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Top ítems</h2>
               <Badge tone="neutral">7 días</Badge>
@@ -312,7 +312,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
             )}
           </section>
 
-          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden md:col-span-2 lg:col-span-1">
+          <section className="flex min-h-[12rem] min-w-0 flex-col md:col-span-2 lg:col-span-1 lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Cierres de caja</h2>
               <Badge tone="neutral">{cierres.length}</Badge>

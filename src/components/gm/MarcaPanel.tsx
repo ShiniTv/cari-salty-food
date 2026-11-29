@@ -160,9 +160,9 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
   const previewPrefix = normalizeOrderPrefix(draft.prefijo_pedido, "CARI");
 
   return (
-    <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+    <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 pb-6">
       <div className="grid gap-4 lg:grid-cols-[1.35fr_0.9fr]">
-        <Card className="p-4 sm:p-5">
+        <Card className="min-w-0 p-4 sm:p-5">
           <div className="mb-4 border-b border-white/10 pb-3">
             <h2 className="font-display text-[15px] uppercase tracking-tight text-white">
               Identidad white-label del local

@@ -133,14 +133,14 @@ export function ModificadoresEditor({ value, onChange }: Props) {
 
               <div className="space-y-1.5">
                 {group.opciones.map((opt, oIdx) => (
-                  <div key={opt.id} className="flex items-center gap-1.5">
+                  <div key={opt.id} className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
                     <input
                       type="text"
                       required
                       placeholder="Opción (ej. Extra queso)"
                       value={opt.nombre}
                       onChange={(e) => updateOption(gIdx, oIdx, { nombre: e.target.value })}
-                      className={`${inputClass} min-w-0 flex-1 py-1.5 text-[12px]`}
+                      className={`${inputClass} min-w-[8.5rem] flex-1 py-1.5 text-[12px]`}
                     />
                     <div className="relative w-20 shrink-0">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-white/40">

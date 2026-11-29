@@ -1035,7 +1035,7 @@ export function CartTicket() {
                                 void applyCupon();
                               }
                             }}
-                            placeholder="¿Tenés un cupón? Ej: BIENVENIDO10"
+                            placeholder="Código de cupón"
                             aria-label="Código de cupón"
                             className="min-w-0 flex-1 border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-[12px] uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/35 focus:border-[var(--color-orange)] focus:outline-none"
                           />
