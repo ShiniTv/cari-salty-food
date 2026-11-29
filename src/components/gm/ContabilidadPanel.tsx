@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
+import { downloadCsv } from "../../lib/csv";
 import {
   caracasToday,
   FACTURA_ESTADO_LABELS,
@@ -471,6 +472,42 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
               />
             </>
           )}
+          <button
+            type="button"
+            disabled={loading || gastos.length === 0}
+            onClick={() =>
+              downloadCsv(
+                `gastos-${fecha || "export"}.csv`,
+                [
+                  "Fecha",
+                  "Categoría",
+                  "Concepto",
+                  "Moneda",
+                  "Monto",
+                  "Tasa",
+                  "Monto USD",
+                  "Método",
+                  "Referencia",
+                ],
+                gastos
+                  .filter((g) => !g.anulado)
+                  .map((g) => [
+                    g.fecha,
+                    g.categoria_id,
+                    g.concepto,
+                    g.moneda,
+                    Number(g.monto || 0).toFixed(2),
+                    g.tasa != null ? Number(g.tasa).toFixed(2) : "",
+                    Number(g.monto_usd || 0).toFixed(2),
+                    g.metodo_pago,
+                    g.referencia ?? "",
+                  ]),
+              )
+            }
+            className="inline-flex h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+          >
+            CSV Gastos
+          </button>
           <StaffIconButton label="Recargar contabilidad" disabled={loading || busy} onClick={() => void loadAll()}>
             <CariIcon name="refresh" size={16} className={loading ? "animate-spin" : undefined} />
           </StaffIconButton>

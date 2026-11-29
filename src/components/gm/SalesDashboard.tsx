@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import type { CajaTurnoRow } from "../../lib/caja";
+import { downloadCsv } from "../../lib/csv";
 import { Badge, EmptyState, Spinner } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
@@ -136,6 +137,59 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
 
   const estados = [...stats.byEstado.entries()].sort((a, b) => b[1] - a[1]);
 
+  function exportVentasCsv() {
+    const today = caracasDate(new Date());
+    downloadCsv(
+      `ventas-${today}.csv`,
+      ["Código", "Fecha", "Estado", "Total USD", "Total Bs", "Ítems"],
+      pedidos.map((p) => [
+        p.codigo,
+        p.created_at,
+        ESTADO_LABELS[p.estado as PedidoEstado] || p.estado,
+        Number(p.total_estimado || 0).toFixed(2),
+        p.total_bs != null ? Number(p.total_bs).toFixed(2) : "",
+        parseLines(p)
+          .map((l) => `${l.qty || 1}x ${l.title || l.id || ""}`)
+          .join("; "),
+      ]),
+    );
+  }
+
+  function exportArqueosCsv() {
+    const today = caracasDate(new Date());
+    downloadCsv(
+      `arqueos-caja-${today}.csv`,
+      [
+        "Apertura",
+        "Cierre",
+        "Estado",
+        "Abrió",
+        "Cerró",
+        "Fondo USD",
+        "Fondo Bs",
+        "Esperado USD",
+        "Contado USD",
+        "Diferencia USD",
+        "Tasa BCV",
+        "Notas",
+      ],
+      cierres.map((c) => [
+        c.abierto_at,
+        c.cerrado_at ?? "",
+        c.estado,
+        c.abierto_por_nombre ?? "",
+        c.cerrado_por_nombre ?? "",
+        Number(c.fondo_usd || 0).toFixed(2),
+        Number(c.fondo_ves || 0).toFixed(2),
+        c.total_esperado_usd != null ? Number(c.total_esperado_usd).toFixed(2) : "",
+        c.total_contado_usd != null ? Number(c.total_contado_usd).toFixed(2) : "",
+        c.diferencia_usd != null ? Number(c.diferencia_usd).toFixed(2) : "",
+        c.tasa_bcv != null ? Number(c.tasa_bcv).toFixed(2) : "",
+        c.notas ?? "",
+      ]),
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <header className="shrink-0 pb-2.5">
@@ -161,6 +215,22 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
               usdClassName="font-display text-lg leading-none text-[var(--color-orange)] tabular-nums"
               bsClassName="mt-0.5 text-[12px] font-semibold tabular-nums text-white/70"
             />
+            <button
+              type="button"
+              disabled={loading || pedidos.length === 0}
+              onClick={exportVentasCsv}
+              className="hidden h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40 sm:inline-flex"
+            >
+              CSV Ventas
+            </button>
+            <button
+              type="button"
+              disabled={loading || cierres.length === 0}
+              onClick={exportArqueosCsv}
+              className="hidden h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40 sm:inline-flex"
+            >
+              CSV Arqueos
+            </button>
             <StaffIconButton
               label="Recargar ventas"
               disabled={refreshing || loading}

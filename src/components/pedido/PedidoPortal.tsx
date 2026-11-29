@@ -3,6 +3,7 @@ import { formatPrice } from "../../data/menu";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
+import { cartStore } from "../../lib/cart";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
 import { CariIcon } from "../ui/CariIcon";
@@ -25,7 +26,7 @@ type PortalPedido = {
   tipo: string | null;
   direccion: string | null;
   notas: string | null;
-  items_json: { title?: string; qty: number; price?: number; image?: string | null }[];
+  items_json: { id?: string; title?: string; qty: number; price?: number; notes?: string; image?: string | null }[];
   comprobante_url: boolean;
   created_at: string;
   motivo: string | null;
@@ -314,6 +315,28 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         )}
 
         <div className="flex flex-col gap-2 sm:flex-row">
+          {Array.isArray(pedido.items_json) && pedido.items_json.some((i) => i.id) && (
+            <button
+              type="button"
+              onClick={() => {
+                for (const line of pedido.items_json) {
+                  if (!line.id) continue;
+                  cartStore.add({
+                    id: line.id,
+                    title: line.title || line.id,
+                    price: Number(line.price) || 0,
+                    qty: Math.max(1, Number(line.qty) || 1),
+                    notes: line.notes,
+                    image: line.image || undefined,
+                  });
+                }
+                window.location.href = "/menu";
+              }}
+              className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Repetir pedido
+            </button>
+          )}
           <a
             href={buildWhatsAppUrl([], {
               codigo: pedido.codigo,
