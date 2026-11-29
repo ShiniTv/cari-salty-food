@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
-import { downloadCsv } from "../../lib/csv";
+import {
+  buildContabilidadWorkbook,
+  downloadWorkbook,
+  type ContabilidadWorkbookInput,
+} from "../../lib/exportExcel";
+import { buildContabilidadReportHtml, printExecutiveReport } from "../../lib/printReport";
+import { useBrand } from "../../lib/useBrand";
 import {
   caracasToday,
   FACTURA_ESTADO_LABELS,
@@ -64,6 +70,8 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
   const [flash, setFlash] = useState<string | null>(null);
 
   const usdVes = useUsdVesRate();
+  const brand = useBrand();
+  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
 
   // Gasto form state
   const [gFecha, setGFecha] = useState<string>(() => caracasToday());
@@ -180,6 +188,67 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     () => proveedores.filter((p) => p.activo),
     [proveedores],
   );
+
+  function buildContabilidadPayload(): ContabilidadWorkbookInput {
+    const activeGastos = gastos.filter((g) => !g.anulado);
+    const gastosPorCategoria: Record<string, number> = {};
+    if (resumen?.por_categoria?.length) {
+      for (const c of resumen.por_categoria) {
+        gastosPorCategoria[c.nombre || c.categoria_id] = c.total_usd;
+      }
+    } else {
+      for (const g of activeGastos) {
+        const label = categoriaById.get(g.categoria_id) || g.categoria_id;
+        gastosPorCategoria[label] = (gastosPorCategoria[label] || 0) + Number(g.monto_usd || 0);
+      }
+    }
+
+    const totalGastos =
+      resumen?.egresos_usd ?? activeGastos.reduce((s, g) => s + Number(g.monto_usd || 0), 0);
+    const totalIngresos = resumen?.ingresos_usd ?? 0;
+
+    return {
+      brand,
+      periodoLabel: resumen
+        ? `${resumen.periodo.startDate} al ${resumen.periodo.endDate}`
+        : fecha || "Período actual",
+      ingresosUsd: totalIngresos,
+      ingresosPedidos: resumen?.ingresos_count ?? 0,
+      gastosUsd: totalGastos,
+      resultadoNetoUsd: resumen?.resultado_usd ?? totalIngresos - totalGastos,
+      porPagarUsd: resumen?.por_pagar_usd ?? 0,
+      porPagarFacturas: resumen?.facturas_por_pagar.length ?? 0,
+      gastosPorCategoria,
+      gastos: activeGastos.map((g) => ({
+        fecha: g.fecha,
+        categoria: categoriaById.get(g.categoria_id) || g.categoria_id,
+        concepto: g.concepto,
+        moneda: g.moneda,
+        monto_original: Number(g.monto || 0),
+        tasa_ves: g.tasa != null ? Number(g.tasa) : null,
+        monto_usd: Number(g.monto_usd || 0),
+        metodo_pago: labelMetodoPago(g.metodo_pago),
+        referencia: g.referencia,
+        notas: null,
+      })),
+      facturas: facturas.map((f) => ({
+        numero: f.numero,
+        fecha_emision: f.fecha,
+        fecha_vencimiento: f.vencimiento,
+        monto_usd: Number(f.monto_usd || 0),
+        monto_pagado_usd: Number(f.pagado_usd || 0),
+        estado: FACTURA_ESTADO_LABELS[f.estado] || f.estado,
+        proveedores: { nombre: proveedorById.get(f.proveedor_id) || "Proveedor" },
+      })),
+      proveedores: proveedores.map((p) => ({
+        nombre: p.nombre,
+        rif: null,
+        telefono: p.telefono,
+        categoria: p.activo ? "Activo" : "Inactivo",
+        notas: p.nota,
+      })),
+    };
+  }
 
   async function onSelectFacturaEnGasto(facturaId: string) {
     setGFacturaId(facturaId);
@@ -474,39 +543,40 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
           )}
           <button
             type="button"
-            disabled={loading || gastos.length === 0}
-            onClick={() =>
-              downloadCsv(
-                `gastos-${fecha || "export"}.csv`,
-                [
-                  "Fecha",
-                  "Categoría",
-                  "Concepto",
-                  "Moneda",
-                  "Monto",
-                  "Tasa",
-                  "Monto USD",
-                  "Método",
-                  "Referencia",
-                ],
-                gastos
-                  .filter((g) => !g.anulado)
-                  .map((g) => [
-                    g.fecha,
-                    g.categoria_id,
-                    g.concepto,
-                    g.moneda,
-                    Number(g.monto || 0).toFixed(2),
-                    g.tasa != null ? Number(g.tasa).toFixed(2) : "",
-                    Number(g.monto_usd || 0).toFixed(2),
-                    g.metodo_pago,
-                    g.referencia ?? "",
-                  ]),
-              )
-            }
-            className="inline-flex h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+            disabled={loading || exporting !== null}
+            onClick={async () => {
+              setExporting("excel");
+              try {
+                const payload = buildContabilidadPayload();
+                const wb = await buildContabilidadWorkbook(payload);
+                await downloadWorkbook(
+                  wb,
+                  `contabilidad-${resumen ? `${resumen.periodo.startDate}_a_${resumen.periodo.endDate}` : fecha || "reporte"}.xlsx`,
+                );
+              } finally {
+                setExporting(null);
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 border border-[var(--color-orange)]/50 bg-[var(--color-orange)]/15 px-2.5 text-[11px] font-semibold text-white transition hover:bg-[var(--color-orange)]/25 disabled:opacity-40"
           >
-            CSV Gastos
+            {exporting === "excel" ? <Spinner /> : null}
+            Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            disabled={loading || exporting !== null}
+            onClick={() => {
+              setExporting("pdf");
+              try {
+                const html = buildContabilidadReportHtml(buildContabilidadPayload());
+                printExecutiveReport(html);
+              } finally {
+                setExporting(null);
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-white/85 transition hover:border-white/35 hover:text-white disabled:opacity-40"
+          >
+            PDF / Imprimir
           </button>
           <StaffIconButton label="Recargar contabilidad" disabled={loading || busy} onClick={() => void loadAll()}>
             <CariIcon name="refresh" size={16} className={loading ? "animate-spin" : undefined} />

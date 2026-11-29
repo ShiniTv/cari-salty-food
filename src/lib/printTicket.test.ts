@@ -1,16 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { buildTicketHtml, escapeHtml } from "./printTicket";
+import { buildTicketHtml, computeFiscalBreakdown, escapeHtml } from "./printTicket";
 
-describe("printTicket", () => {
+describe("printTicket (formato Venezuela)", () => {
   it("escapes HTML special characters in customer data", () => {
     expect(escapeHtml(`<script>alert("x")</script>`)).toBe(
       "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;",
     );
   });
 
-  it("renders a full thermal ticket with USD, Bs, USDT and payment status", () => {
+  it("computes Exento, IVA 16%, and optional IGTF 3% for foreign currency", () => {
+    const exempt = computeFiscalBreakdown(20, 0, 0, "pago_movil");
+    expect(exempt.exentoUsd).toBe(20);
+    expect(exempt.ivaUsd).toBe(0);
+    expect(exempt.igtfUsd).toBe(0);
+
+    const iva = computeFiscalBreakdown(11.6, 16, 0, "pago_movil");
+    expect(iva.baseImponibleUsd).toBe(10);
+    expect(iva.ivaUsd).toBe(1.6);
+
+    const withIgtf = computeFiscalBreakdown(10, 0, 3, "efectivo_usd");
+    expect(withIgtf.igtfUsd).toBe(0.3);
+    expect(withIgtf.totalConIgtfUsd).toBe(10.3);
+
+    // IGTF does NOT apply to Pago Móvil (Bs)
+    const bsNoIgtf = computeFiscalBreakdown(10, 0, 3, "pago_movil");
+    expect(bsNoIgtf.igtfUsd).toBe(0);
+  });
+
+  it("renders a full Venezuelan Nota de Entrega with RIF, IVA, Bs, USD, BCV rate, and USDT", () => {
     const html = buildTicketHtml(
       {
+        brand: {
+          nombre: "Cari Salty Food",
+          razonSocial: "INVERSIONES CARI, C.A.",
+          rif: "J-50123456-7",
+          ivaPct: 16,
+          igtfPct: 0,
+          anchoTicket: "80mm",
+          pieTicket: "¡Gracias por preferirnos!",
+        },
         codigo: "CARI-4821",
         createdAt: "2026-11-29T16:30:00.000Z",
         tipo: "delivery",
@@ -20,6 +48,7 @@ describe("printTicket", () => {
         lines: [{ title: "Pepito Mixto", qty: 2, price: 8.5, notes: "Sin cebolla" }],
         totalUsd: 17,
         totalBs: 8500,
+        tasaBcv: 500,
         usdtAmount: 16.2,
         metodoLabel: "Binance Pay",
         pagoReferencia: "998877",
@@ -27,14 +56,41 @@ describe("printTicket", () => {
       "ticket",
     );
 
+    expect(html).toContain("INVERSIONES CARI, C.A.");
+    expect(html).toContain("RIF: J-50123456-7");
+    expect(html).toContain("NOTA DE ENTREGA / RECIBO");
+    expect(html).toContain("DOCUMENTO NO FISCAL");
     expect(html).toContain("CARI-4821");
     expect(html).toContain("Ana &amp; Luis");
     expect(html).toContain("Av. Bolívar &lt;Piso 2&gt;");
     expect(html).toContain("2x Pepito Mixto");
-    expect(html).toContain("$17.00");
+    expect(html).toContain("BI G16%");
+    expect(html).toContain("IVA 16%");
+    expect(html).toContain("TOTAL Bs");
+    expect(html).toContain("REF. USD");
+    expect(html).toContain("TASA BCV APLICADA");
     expect(html).toContain("16.20 USDT");
     expect(html).toContain("*** PAGADO ***");
     expect(html).toContain("Binance Pay");
+    expect(html).toContain("¡Gracias por preferirnos!");
+  });
+
+  it("supports 58mm paper width and Pre-cuenta title when unpaid", () => {
+    const html = buildTicketHtml(
+      {
+        brand: { anchoTicket: "58mm" },
+        codigo: "CARI-4823",
+        createdAt: "2026-11-29T16:30:00.000Z",
+        estado: "en_preparacion",
+        lines: [{ title: "Burger", qty: 1, price: 6 }],
+        totalUsd: 6,
+      },
+      "ticket",
+    );
+
+    expect(html).toContain("size: 58mm auto");
+    expect(html).toContain("PRE-CUENTA");
+    expect(html).toContain("PENDIENTE DE COBRO");
   });
 
   it("renders a kitchen comanda without prices", () => {
@@ -50,10 +106,11 @@ describe("printTicket", () => {
       "comanda",
     );
 
-    expect(html).toContain("COMANDA COCINA");
+    expect(html).toContain("COMANDA DE COCINA");
     expect(html).toContain("Mesa 4");
     expect(html).toContain("3x");
     expect(html).toContain("Bien cocida");
+    expect(html).not.toContain("TOTAL Bs");
     expect(html).not.toContain("TOTAL USD");
   });
 });

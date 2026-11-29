@@ -20,6 +20,8 @@ type Props = {
 
 type BrandDraft = {
   nombre: string;
+  razon_social: string;
+  rif: string;
   subtitulo: string;
   slogan: string;
   tagline: string;
@@ -31,6 +33,10 @@ type BrandDraft = {
   ciudad: string;
   estado: string;
   direccion: string;
+  iva_pct: string;
+  igtf_pct: string;
+  ancho_ticket: "80mm" | "58mm";
+  pie_ticket: string;
 };
 
 export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props) {
@@ -40,6 +46,8 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
     const b = resolveBrand();
     return {
       nombre: b.nombre,
+      razon_social: b.razonSocial,
+      rif: b.rif,
       subtitulo: b.subtitulo,
       slogan: b.slogan,
       tagline: b.tagline,
@@ -51,6 +59,10 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
       ciudad: b.ciudad,
       estado: b.estado,
       direccion: b.direccion,
+      iva_pct: String(b.ivaPct),
+      igtf_pct: String(b.igtfPct),
+      ancho_ticket: b.anchoTicket,
+      pie_ticket: b.pieTicket,
     };
   });
 
@@ -69,6 +81,8 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
         const b = resolveBrand(map);
         setDraft({
           nombre: b.nombre,
+          razon_social: b.razonSocial,
+          rif: b.rif,
           subtitulo: b.subtitulo,
           slogan: b.slogan,
           tagline: b.tagline,
@@ -80,6 +94,10 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
           ciudad: b.ciudad,
           estado: b.estado,
           direccion: b.direccion,
+          iva_pct: String(b.ivaPct),
+          igtf_pct: String(b.igtfPct),
+          ancho_ticket: b.anchoTicket,
+          pie_ticket: b.pieTicket,
         });
         setLoading(false);
       });
@@ -99,6 +117,8 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
       const prefijo = normalizeOrderPrefix(draft.prefijo_pedido, "CARI");
       const entries: [string, string][] = [
         ["nombre", draft.nombre.trim()],
+        ["razon_social", draft.razon_social.trim()],
+        ["rif", draft.rif.trim().toUpperCase()],
         ["subtitulo", draft.subtitulo.trim()],
         ["slogan", draft.slogan.trim()],
         ["tagline", draft.tagline.trim()],
@@ -110,6 +130,10 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
         ["ciudad", draft.ciudad.trim()],
         ["estado", draft.estado.trim()],
         ["direccion", draft.direccion.trim()],
+        ["iva_pct", String(Math.max(0, Math.min(30, Number(draft.iva_pct) || 0)))],
+        ["igtf_pct", String(Math.max(0, Math.min(10, Number(draft.igtf_pct) || 0)))],
+        ["ancho_ticket", draft.ancho_ticket === "58mm" ? "58mm" : "80mm"],
+        ["pie_ticket", draft.pie_ticket.trim()],
       ];
 
       const now = new Date().toISOString();
@@ -344,7 +368,7 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
                 />
               </label>
               <label className="block sm:col-span-2">
-                <span className={labelClass}>Dirección física</span>
+                <span className={labelClass}>Dirección física / Domicilio fiscal</span>
                 <input
                   maxLength={200}
                   value={draft.direccion}
@@ -352,6 +376,83 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
                   className={`${inputClass} mt-1`}
                 />
               </label>
+            </div>
+
+            {/* Datos fiscales & ticket térmico Venezuela */}
+            <div className="space-y-3 border-t border-white/10 pt-3">
+              <div>
+                <p className="font-display text-[13px] uppercase tracking-tight text-white">
+                  Datos fiscales y ticket térmico (Venezuela)
+                </p>
+                <p className="mt-0.5 text-[11px] text-white/45">
+                  Se imprimen en el encabezado de cada Nota de Entrega, Pre-cuenta y reporte Excel/PDF.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className={labelClass}>Razón social</span>
+                  <input
+                    maxLength={100}
+                    value={draft.razon_social}
+                    onChange={(e) => set("razon_social", e.target.value)}
+                    placeholder="Ej: Inversiones Cari, C.A."
+                    className={`${inputClass} mt-1`}
+                  />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>RIF</span>
+                  <input
+                    maxLength={20}
+                    value={draft.rif}
+                    onChange={(e) => set("rif", e.target.value.toUpperCase())}
+                    placeholder="Ej: J-12345678-9"
+                    className={`${inputClass} mt-1 font-mono uppercase`}
+                  />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>Régimen IVA en ticket</span>
+                  <select
+                    value={draft.iva_pct}
+                    onChange={(e) => set("iva_pct", e.target.value)}
+                    className={`${inputClass} mt-1`}
+                  >
+                    <option value="0">Exento (E) — 0%</option>
+                    <option value="16">IVA 16% (incluido en PVP)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className={labelClass}>IGTF divisas (opcional)</span>
+                  <select
+                    value={draft.igtf_pct}
+                    onChange={(e) => set("igtf_pct", e.target.value)}
+                    className={`${inputClass} mt-1`}
+                  >
+                    <option value="0">No aplica (0%)</option>
+                    <option value="3">Contribuyente Especial (3%)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className={labelClass}>Ancho de impresora térmica</span>
+                  <select
+                    value={draft.ancho_ticket}
+                    onChange={(e) => set("ancho_ticket", e.target.value as "80mm" | "58mm")}
+                    className={`${inputClass} mt-1`}
+                  >
+                    <option value="80mm">80 mm (estándar restaurante)</option>
+                    <option value="58mm">58 mm (portátil / Bluetooth)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className={labelClass}>Mensaje al pie del ticket</span>
+                  <input
+                    maxLength={120}
+                    value={draft.pie_ticket}
+                    onChange={(e) => set("pie_ticket", e.target.value)}
+                    placeholder="¡Gracias por su compra!"
+                    className={`${inputClass} mt-1`}
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="flex justify-end border-t border-white/10 pt-3">

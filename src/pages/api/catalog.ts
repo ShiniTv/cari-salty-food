@@ -33,9 +33,18 @@ export const GET: APIRoute = async () => {
         ok: true,
         brand: {
           nombre: brand.nombre,
+          razonSocial: brand.razonSocial,
+          rif: brand.rif,
+          direccion: brand.direccion,
+          ciudad: brand.ciudad,
+          estado: brand.estado,
           whatsappDisplay: brand.whatsappDisplay,
           whatsappUrl: brand.whatsappUrl,
           instagramHandle: brand.instagramHandle,
+          ivaPct: brand.ivaPct,
+          igtfPct: brand.igtfPct,
+          anchoTicket: brand.anchoTicket,
+          pieTicket: brand.pieTicket,
         },
         items: catalog.items.map((i) => ({
           id: i.id,

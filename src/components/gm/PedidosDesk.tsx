@@ -15,6 +15,7 @@ import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
+import { useBrand } from "../../lib/useBrand";
 
 type PedidoRow = {
   id: string;
@@ -177,6 +178,7 @@ export function PedidosDesk({
   const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
   const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
   const usdVes = useUsdVesRate();
+  const brand = useBrand();
   const idsRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<number | null>(null);
 
@@ -722,6 +724,7 @@ export function PedidosDesk({
                             onClick={() =>
                               printPedidoTicket(
                                 {
+                                  brand,
                                   codigo: p.codigo,
                                   createdAt: p.created_at,
                                   tipo: p.tipo,
@@ -739,6 +742,7 @@ export function PedidosDesk({
                                   })),
                                   totalUsd: usdTotal,
                                   totalBs: bsTotal,
+                                  tasaBcv: p.tasa_usd_ves ?? usdVes,
                                   usdtAmount: orderUsdtAmount(p.total_bs, p.tasa_usdt_ves, p.metodo_pago),
                                   metodoLabel: (p.metodo_pago_id && metodoNames[p.metodo_pago_id]) || null,
                                   metodoPago: p.metodo_pago,
@@ -756,6 +760,7 @@ export function PedidosDesk({
                             onClick={() =>
                               printPedidoTicket(
                                 {
+                                  brand,
                                   codigo: p.codigo,
                                   createdAt: p.created_at,
                                   tipo: p.tipo,

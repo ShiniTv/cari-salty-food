@@ -3,7 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import type { CajaTurnoRow } from "../../lib/caja";
-import { downloadCsv } from "../../lib/csv";
+import {
+  buildVentasWorkbook,
+  downloadWorkbook,
+  type VentasExportPedido,
+  type VentasExportTurno,
+} from "../../lib/exportExcel";
+import { buildVentasReportHtml, printExecutiveReport } from "../../lib/printReport";
+import { useBrand } from "../../lib/useBrand";
 import { Badge, EmptyState, Spinner } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
@@ -56,7 +63,13 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
   const [cierres, setCierres] = useState<CajaTurnoRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [exportRange, setExportRange] = useState<"hoy" | "7d" | "mes" | "custom">("mes");
+  const [desde, setDesde] = useState<string>(() => `${caracasDate(new Date()).slice(0, 7)}-01`);
+  const [hasta, setHasta] = useState<string>(() => caracasDate(new Date()));
+  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const usdVes = useUsdVesRate();
+  const brand = useBrand();
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
@@ -137,57 +150,59 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
 
   const estados = [...stats.byEstado.entries()].sort((a, b) => b[1] - a[1]);
 
-  function exportVentasCsv() {
+  function resolveExportWindow(): { desde: string; hasta: string; label: string } {
     const today = caracasDate(new Date());
-    downloadCsv(
-      `ventas-${today}.csv`,
-      ["Código", "Fecha", "Estado", "Total USD", "Total Bs", "Ítems"],
-      pedidos.map((p) => [
-        p.codigo,
-        p.created_at,
-        ESTADO_LABELS[p.estado as PedidoEstado] || p.estado,
-        Number(p.total_estimado || 0).toFixed(2),
-        p.total_bs != null ? Number(p.total_bs).toFixed(2) : "",
-        parseLines(p)
-          .map((l) => `${l.qty || 1}x ${l.title || l.id || ""}`)
-          .join("; "),
-      ]),
-    );
+    if (exportRange === "hoy") return { desde: today, hasta: today, label: `Hoy (${today})` };
+    if (exportRange === "7d") {
+      const start = daysAgoCaracas(6);
+      return { desde: start, hasta: today, label: `${start} al ${today}` };
+    }
+    if (exportRange === "mes") {
+      const start = `${today.slice(0, 7)}-01`;
+      return { desde: start, hasta: today, label: `${start} al ${today}` };
+    }
+    return { desde, hasta, label: `${desde} al ${hasta}` };
   }
 
-  function exportArqueosCsv() {
-    const today = caracasDate(new Date());
-    downloadCsv(
-      `arqueos-caja-${today}.csv`,
-      [
-        "Apertura",
-        "Cierre",
-        "Estado",
-        "Abrió",
-        "Cerró",
-        "Fondo USD",
-        "Fondo Bs",
-        "Esperado USD",
-        "Contado USD",
-        "Diferencia USD",
-        "Tasa BCV",
-        "Notas",
-      ],
-      cierres.map((c) => [
-        c.abierto_at,
-        c.cerrado_at ?? "",
-        c.estado,
-        c.abierto_por_nombre ?? "",
-        c.cerrado_por_nombre ?? "",
-        Number(c.fondo_usd || 0).toFixed(2),
-        Number(c.fondo_ves || 0).toFixed(2),
-        c.total_esperado_usd != null ? Number(c.total_esperado_usd).toFixed(2) : "",
-        c.total_contado_usd != null ? Number(c.total_contado_usd).toFixed(2) : "",
-        c.diferencia_usd != null ? Number(c.diferencia_usd).toFixed(2) : "",
-        c.tasa_bcv != null ? Number(c.tasa_bcv).toFixed(2) : "",
-        c.notas ?? "",
-      ]),
-    );
+  async function runVentasExport(format: "excel" | "pdf") {
+    setExporting(format);
+    setExportError(null);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Sesión expirada. Recargá el panel.");
+
+      const win = resolveExportWindow();
+      const res = await fetch(
+        `/api/gm/reportes/ventas?desde=${encodeURIComponent(win.desde)}&hasta=${encodeURIComponent(win.hasta)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const json = (await res.json().catch(() => null)) as {
+        pedidos?: VentasExportPedido[];
+        turnos?: VentasExportTurno[];
+        error?: string;
+      } | null;
+      if (!res.ok || !json) throw new Error(json?.error || "No pudimos generar el reporte.");
+
+      const payload = {
+        brand,
+        periodoLabel: win.label,
+        pedidos: json.pedidos ?? [],
+        turnos: json.turnos ?? [],
+      };
+
+      if (format === "excel") {
+        const wb = await buildVentasWorkbook(payload);
+        await downloadWorkbook(wb, `reporte-ventas-${win.desde}_a_${win.hasta}.xlsx`);
+      } else {
+        const html = buildVentasReportHtml(payload);
+        printExecutiveReport(html);
+      }
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Error exportando reporte");
+    } finally {
+      setExporting(null);
+    }
   }
 
   return (
@@ -217,19 +232,21 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
             />
             <button
               type="button"
-              disabled={loading || pedidos.length === 0}
-              onClick={exportVentasCsv}
-              className="inline-flex h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+              disabled={loading || exporting !== null}
+              onClick={() => void runVentasExport("excel")}
+              className="inline-flex h-8 items-center gap-1.5 border border-[var(--color-orange)]/50 bg-[var(--color-orange)]/15 px-2.5 text-[11px] font-semibold text-white transition hover:bg-[var(--color-orange)]/25 disabled:opacity-40"
             >
-              CSV Ventas
+              {exporting === "excel" ? <Spinner /> : null}
+              Excel (.xlsx)
             </button>
             <button
               type="button"
-              disabled={loading || cierres.length === 0}
-              onClick={exportArqueosCsv}
-              className="inline-flex h-8 items-center border border-white/12 bg-white/[0.03] px-2.5 text-[11px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+              disabled={loading || exporting !== null}
+              onClick={() => void runVentasExport("pdf")}
+              className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-white/85 transition hover:border-white/35 hover:text-white disabled:opacity-40"
             >
-              CSV Arqueos
+              {exporting === "pdf" ? <Spinner /> : null}
+              PDF / Imprimir
             </button>
             <StaffIconButton
               label="Recargar ventas"
@@ -239,6 +256,50 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
               <CariIcon name="refresh" size={17} className={refreshing ? "animate-spin" : undefined} />
             </StaffIconButton>
           </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="text-white/40 uppercase tracking-wider">Período reporte:</span>
+          {(
+            [
+              ["hoy", "Hoy"],
+              ["7d", "7 días"],
+              ["mes", "Este mes"],
+              ["custom", "Personalizado"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setExportRange(id)}
+              className={`h-7 border px-2 transition ${
+                exportRange === id
+                  ? "border-[var(--color-orange)] bg-[var(--color-orange)]/15 font-semibold text-white"
+                  : "border-white/10 bg-white/[0.02] text-white/55 hover:text-white"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          {exportRange === "custom" && (
+            <>
+              <input
+                type="date"
+                value={desde}
+                onChange={(e) => setDesde(e.target.value)}
+                aria-label="Desde"
+                className="h-7 border border-white/15 bg-black/40 px-2 text-[11px] text-white"
+              />
+              <span className="text-white/35">a</span>
+              <input
+                type="date"
+                value={hasta}
+                onChange={(e) => setHasta(e.target.value)}
+                aria-label="Hasta"
+                className="h-7 border border-white/15 bg-black/40 px-2 text-[11px] text-white"
+              />
+            </>
+          )}
+          {exportError && <span className="text-red-300">{exportError}</span>}
         </div>
       </header>
 

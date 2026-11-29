@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { labelMetodoPago, TIPO_LABELS } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
+import { useBrand } from "../../lib/useBrand";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { ProofModal, type ProofModalData } from "../staff/ProofModal";
@@ -110,6 +111,7 @@ function WebCard({
   const [motivo, setMotivo] = useState("");
   const [proofUrl, setProofUrl] = useState<string | null>(null);
   const [loadingProof, setLoadingProof] = useState(false);
+  const brand = useBrand();
   const lines = pedidoLines(pedido);
   const minutes = minutesAgo(pedido.created_at, now);
   const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
@@ -227,6 +229,7 @@ function WebCard({
             onClick={() =>
               printPedidoTicket(
                 {
+                  brand,
                   codigo: pedido.codigo,
                   createdAt: pedido.created_at,
                   tipo: pedido.tipo,
@@ -242,6 +245,7 @@ function WebCard({
                   envioUsd: pedido.costo_envio,
                   totalUsd: Number(pedido.total_estimado),
                   totalBs: pedido.total_bs,
+                  tasaBcv: usdVes,
                   usdtAmount,
                   metodoLabel: cuentaNombre,
                   metodoPago: pedido.metodo_pago,
@@ -259,6 +263,7 @@ function WebCard({
             onClick={() =>
               printPedidoTicket(
                 {
+                  brand,
                   codigo: pedido.codigo,
                   createdAt: pedido.created_at,
                   tipo: pedido.tipo,

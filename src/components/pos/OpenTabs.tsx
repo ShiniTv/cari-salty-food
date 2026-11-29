@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
+import { useBrand } from "../../lib/useBrand";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { ESTADO_LABELS } from "../../lib/orders";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
@@ -104,6 +105,7 @@ function TabCard({
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [picking, setPicking] = useState(false);
+  const brand = useBrand();
   const lines = pedidoLines(pedido);
   const total = Number(pedido.total_estimado);
 
@@ -182,6 +184,7 @@ function TabCard({
               onClick={() =>
                 printPedidoTicket(
                   {
+                    brand,
                     codigo: pedido.codigo,
                     createdAt: pedido.created_at,
                     tipo: pedido.tipo,
@@ -192,6 +195,7 @@ function TabCard({
                     lines,
                     totalUsd: total,
                     totalBs: pedido.total_bs,
+                    tasaBcv: usdVes,
                   },
                   "ticket",
                 )

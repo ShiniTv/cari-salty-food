@@ -12,8 +12,12 @@ export const BRAND_COLOR_PRESETS = [
   { name: "Azul Mar", hex: "#0284c7" },
 ] as const;
 
+export type TicketWidth = "80mm" | "58mm";
+
 export type BrandConfig = {
   nombre: string;
+  razonSocial: string;
+  rif: string;
   subtitulo: string;
   slogan: string;
   tagline: string;
@@ -28,6 +32,12 @@ export type BrandConfig = {
   ciudad: string;
   estado: string;
   direccion: string;
+  /** Tax rate included in menu prices: 0 = Exento (E), 16 = IVA 16% Venezuela. */
+  ivaPct: number;
+  /** Optional IGTF rate (0 or 3) for Special Taxpayers on foreign-currency payments. */
+  igtfPct: number;
+  anchoTicket: TicketWidth;
+  pieTicket: string;
 };
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -69,6 +79,8 @@ export function resolveBrand(content: SiteContentMap = {}): BrandConfig {
   };
 
   const nombre = get("nombre", SITE.name);
+  const razonSocial = get("razon_social", nombre);
+  const rif = (content["brand.rif"] ?? "").trim().toUpperCase();
   const subtitulo = get("subtitulo", "bakery & salty");
   const slogan = get("slogan", SITE.slogan);
   const tagline = get("tagline", SITE.tagline);
@@ -88,8 +100,17 @@ export function resolveBrand(content: SiteContentMap = {}): BrandConfig {
   const estado = get("estado", SITE.state);
   const direccion = get("direccion", SITE.address);
 
+  const ivaRaw = Number(content["brand.iva_pct"]);
+  const ivaPct = Number.isFinite(ivaRaw) && ivaRaw > 0 && ivaRaw <= 30 ? Math.round(ivaRaw * 100) / 100 : 0;
+  const igtfRaw = Number(content["brand.igtf_pct"]);
+  const igtfPct = Number.isFinite(igtfRaw) && igtfRaw > 0 && igtfRaw <= 10 ? Math.round(igtfRaw * 100) / 100 : 0;
+  const anchoTicket: TicketWidth = content["brand.ancho_ticket"] === "58mm" ? "58mm" : "80mm";
+  const pieTicket = get("pie_ticket", `¡Gracias por su compra! · ${instagramHandle}`);
+
   return {
     nombre,
+    razonSocial,
+    rif,
     subtitulo,
     slogan,
     tagline,
@@ -104,6 +125,10 @@ export function resolveBrand(content: SiteContentMap = {}): BrandConfig {
     ciudad,
     estado,
     direccion,
+    ivaPct,
+    igtfPct,
+    anchoTicket,
+    pieTicket,
   };
 }
 
