@@ -1,0 +1,18 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { RepartidorApp } from "../components/reparto/RepartidorApp";
+---
+
+<Layout
+  title="Mis entregas · Cari Salty Food"
+  description="Entregas asignadas y ubicación del repartidor"
+  noCart
+  noIndex
+  noHeader
+  noFooter
+  forceTheme="dark"
+>
+  <section class="flex min-h-dvh flex-1 flex-col overflow-hidden">
+    <RepartidorApp client:load />
+  </section>
+</Layout>

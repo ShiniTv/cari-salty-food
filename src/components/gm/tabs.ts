@@ -3,6 +3,7 @@ import { ROUTE_LABELS } from "../../lib/roles";
 export type Tab =
   | "menu"
   | "pedidos"
+  | "reparto"
   | "salon"
   | "ventas"
   | "promos"
@@ -25,6 +26,7 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
     title: "Operación",
     items: [
       { id: "pedidos", label: "Pedidos", short: "O", description: "Cola en vivo, estados y cobros" },
+      { id: "reparto", label: "Reparto", short: "D", description: "Repartidores en vivo y entregas" },
       { id: "salon", label: "Salón", short: "S", description: "Mesas, zonas y capacidad" },
       { id: "ventas", label: "Ventas", short: "V", description: "Cierres, totales y métodos de pago" },
     ],

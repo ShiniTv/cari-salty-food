@@ -39,8 +39,12 @@ describe("staff roles migration", () => {
     join(ROOT, "supabase", "migrations", "20261128000015_hardening_and_realtime_mesas.sql"),
     "utf8",
   );
+  const sqlV5 = readFileSync(
+    join(ROOT, "supabase", "migrations", "20261128000016_reparto_pedidos.sql"),
+    "utf8",
+  );
   // Latest definition wins for column-guard checks.
-  const sqlGuard = sqlV4;
+  const sqlGuard = sqlV5;
 
   it("only guards columns that exist on pedidos", () => {
     const columns = pedidoColumns();
@@ -94,6 +98,22 @@ describe("staff roles migration", () => {
     expect(sqlGuard).toContain("Mesero no puede registrar pagos");
     expect(sqlGuard).toContain("Mesero no puede cambiar la mesa del pedido");
     expect(sqlGuard).toContain("Mesero solo puede marcar como entregado un pedido listo");
+  });
+
+  it("confines the repartidor to assigned orders and the listo -> en_camino -> entregado line", () => {
+    expect(sqlGuard).toContain("Este pedido no está asignado a tu cuenta");
+    expect(sqlGuard).toContain("(old.estado = 'listo' and new.estado = 'en_camino')");
+    expect(sqlGuard).toContain("(old.estado = 'en_camino' and new.estado = 'entregado')");
+    expect(sqlGuard).toContain("Indicá cómo cobraste el pedido antes de marcarlo entregado");
+  });
+
+  it("keeps the repartidor out of is_staff() so it cannot read every order", () => {
+    expect(sqlV5).toContain("pedidos_repartidor_read");
+    expect(sqlV5).not.toMatch(/is_staff\(\)[\s\S]{0,80}repartidor/);
+  });
+
+  it("only lets admin and caja assign a courier", () => {
+    expect(sqlGuard).toContain("role <> 'recepcion'");
   });
 
   it("keeps the role list in sync with src/lib/roles.ts", () => {

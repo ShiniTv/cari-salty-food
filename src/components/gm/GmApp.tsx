@@ -31,11 +31,19 @@ import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
 import { PedidosDesk } from "./PedidosDesk";
+import { RepartoPanel } from "./RepartoPanel";
 import { SalesDashboard } from "./SalesDashboard";
 import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
 import { UsuariosPanel } from "./UsuariosPanel";
 import { MesasPanel } from "./MesasPanel";
 import { ContabilidadPanel } from "./ContabilidadPanel";
+import {
+  DAY_OPTIONS,
+  formatOpeningHours,
+  getOpenStatus,
+  parseOpeningHoursParts,
+  type DayCode,
+} from "../../lib/hours";
 
 type MediaRow = {
   id: string;
@@ -2354,6 +2362,18 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           {tab === "contenido" && (() => {
             const pendingCatCount = Object.values(pendingCatPhotos).filter(Boolean).length;
             const cerrado = contentValue("ops", "cerrado") === "1";
+            const horarioRaw = contentValue("ops", "horario", "Mo-Su 17:00-23:00");
+            const horarioParts = parseOpeningHoursParts(horarioRaw) ?? {
+              startDay: "Mo" as DayCode,
+              endDay: "Su" as DayCode,
+              openTime: "17:00",
+              closeTime: "23:00",
+            };
+            const openStatus = getOpenStatus(horarioRaw, cerrado);
+            const updateHorario = (patch: Partial<typeof horarioParts>) => {
+              const next = { ...horarioParts, ...patch };
+              setContentValue("ops", "horario", formatOpeningHours(next));
+            };
             const textRows = content.filter(
               (row) => row.section_key !== "media" && row.section_key !== "ops",
             );
@@ -2361,9 +2381,21 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
             <div className="staff-split staff-split-wide">
               <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
                 <Card className="p-3">
-                  <div className="mb-3 border-b border-white/10 pb-2">
-                    <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Operación</h2>
-                    <p className="mt-0.5 text-[11px] text-white/40">Cierre manual y horario del checkout</p>
+                  <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                    <div>
+                      <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Operación</h2>
+                      <p className="mt-0.5 text-[11px] text-white/40">Cierre manual y horario del checkout</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void saveContent()}
+                      aria-label="Guardar horario y operación"
+                      title="Guardar horario y operación"
+                      className="inline-flex h-9 items-center justify-center gap-1.5 bg-[var(--color-orange)] px-3 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                    >
+                      <CariIcon name="check" size={15} />
+                      Guardar
+                    </button>
                   </div>
                   <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
                     <span className="text-[12px] text-white/60">{cerrado ? "Cerrado ahora" : "Abierto (horario)"}</span>
@@ -2373,21 +2405,76 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                       onChange={() => setContentValue("ops", "cerrado", cerrado ? "0" : "1")}
                     />
                   </label>
-                  <label className="mt-2 block min-w-0">
-                    <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
-                      <CariIcon name="clock" size={12} />
-                      Horario
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    <label className="block min-w-0">
+                      <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                        Desde
+                      </span>
+                      <select
+                        className={compactField}
+                        value={horarioParts.startDay}
+                        onChange={(e) => updateHorario({ startDay: e.target.value as DayCode })}
+                      >
+                        {DAY_OPTIONS.map((d) => (
+                          <option key={d.code} value={d.code} className="bg-[#141414] text-white">
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                        Hasta
+                      </span>
+                      <select
+                        className={compactField}
+                        value={horarioParts.endDay}
+                        onChange={(e) => updateHorario({ endDay: e.target.value as DayCode })}
+                      >
+                        {DAY_OPTIONS.map((d) => (
+                          <option key={d.code} value={d.code} className="bg-[#141414] text-white">
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                        <CariIcon name="clock" size={12} />
+                        Abre
+                      </span>
+                      <input
+                        type="time"
+                        className={compactField}
+                        value={horarioParts.openTime}
+                        onChange={(e) => e.target.value && updateHorario({ openTime: e.target.value })}
+                      />
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                        <CariIcon name="clock" size={12} />
+                        Cierra
+                      </span>
+                      <input
+                        type="time"
+                        className={compactField}
+                        value={horarioParts.closeTime}
+                        onChange={(e) => e.target.value && updateHorario({ closeTime: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-white/60">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          openStatus.open ? "bg-emerald-400" : "bg-[var(--color-orange)]"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      Estado actual: <strong className="text-white">{openStatus.label}</strong>
                     </span>
-                    <input
-                      className={compactField}
-                      placeholder="Mo-Su 17:00-23:00"
-                      value={contentValue("ops", "horario", "Mo-Su 17:00-23:00")}
-                      onChange={(e) => setContentValue("ops", "horario", e.target.value)}
-                    />
-                  </label>
-                  <p className="mt-2 text-[11px] leading-snug text-white/35">
-                    Se publica al guardar los textos. Formato: Mo-Su 17:00-23:00
-                  </p>
+                    <span className="font-mono text-[10px] text-white/35">{horarioRaw}</span>
+                  </div>
                 </Card>
 
                 <Card className="mt-3 p-3">
@@ -2550,6 +2637,11 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           {tab === "pedidos" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
               <PedidosDesk supabase={supabase} success={success} error={error} />
+            </div>
+          )}
+          {tab === "reparto" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+              <RepartoPanel supabase={supabase} />
             </div>
           )}
           {tab === "ventas" && supabase && (

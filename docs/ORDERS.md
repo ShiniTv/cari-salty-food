@@ -15,6 +15,7 @@ Implementación: `src/lib/orders.ts`, `src/lib/whatsapp.ts`, `src/pages/api/pedi
 | `pagado` | Pago confirmado | |
 | `en_preparacion` | En preparación | |
 | `listo` | Listo | |
+| `en_camino` | En camino | Delivery asignado y salido con el repartidor (solo delivery, ver §5) |
 | `entregado` | Entregado | |
 | `cancelado` | Cancelado | |
 
@@ -34,7 +35,9 @@ Implementación: `src/lib/orders.ts`, `src/lib/whatsapp.ts`, `src/pages/api/pedi
   "telefono": "0426…",
   "notas": "…",                      // opcional
   "tipo": "delivery" | "pickup",
-  "direccion": "…"                   // requerida si tipo === "delivery"
+  "direccion": "…",                  // requerida si tipo === "delivery"
+  "lat": 7.8836, "lng": -67.4706,    // opcional, pin del mapa (solo delivery; se descarta si es inválido)
+  "referencia": "Casa verja negra"   // opcional, máx 240 (solo delivery)
 }
 ```
 
@@ -67,6 +70,31 @@ Garantías del servidor:
 Devuelve `pedido` (estado, etiqueta, total, datos, `items_json`, si tiene comprobante, `motivo`)
 y `pago` (titular, pago móvil, banco, instrucciones) cuando el estado es `esperando_pago`/`pago_en_revision`/`pagado`.
 Errores: `400` código inválido · `404` no encontrado · `503` sin service.
+
+Desde `en_camino` la dirección de entrega se muestra completa (`FULL_PII_ESTADOS`).
+
+### `GET /api/pedidos/[codigo]/ubicacion` — seguimiento del delivery
+
+Lo consume el tracker de `/pedido/[codigo]` (cada 10 s, solo con la pestaña visible). Respuesta:
+
+```jsonc
+{
+  "ok": true,
+  "tracking": {
+    "state": "en_ruta" | "sin_senal" | "no_disponible",
+    "repartidor": { "nombre": "Carlos" },   // solo primer nombre; null si no_disponible
+    "position": { "lat": 7.884, "lng": -67.471 }, // redondeada a 3 decimales (~110 m); solo en_ruta
+    "updated_at": "2026-11-28T20:00:00Z",
+    "destino": { "lat": 7.8836, "lng": -67.4706 } // pin del cliente, si lo puso
+  }
+}
+```
+
+- `en_ruta`: pedido `en_camino`, delivery, repartidor en turno y última posición de hace ≤ 5 min.
+- `sin_senal`: en camino pero sin posición fresca o el repartidor ya cerró turno.
+- `no_disponible`: cualquier otro caso (el tracker no se muestra).
+- Nunca expone coordenadas exactas, `repartidor_id`, teléfono ni historial. Lógica pura en `publicTracking` (`src/lib/reparto.ts`).
+- Rate limit 60/min por IP. Respuesta `Cache-Control: no-store`.
 
 ### `POST /api/pedidos/[codigo]/comprobante` — subir comprobante
 
@@ -107,3 +135,41 @@ Usos:
 - `getClientIp()` prioriza `x-vercel-forwarded-for` (proxy confiable) antes que `x-forwarded-for`.
 - Comprobantes en bucket privado; nunca servidos al público sin auth GM.
 - Uploads validados por MIME y tamaño en servidor y cliente (`src/lib/mediaUpload.ts`).
+
+## 5. Reparto con GPS
+
+Rol `repartidor` (`profiles.role`): ve solo sus entregas en `/reparto` ("Mis entregas"). Nunca entra en `is_staff()`, así que no lee pedidos de otros ni el resto del panel.
+
+**Flujo:**
+
+1. GM o recepción asignan un delivery a un repartidor (`PedidosDesk`, campo "Repartidor"; solo pedidos delivery, y el select se bloquea en `entregado` y `cancelado`).
+2. El repartidor ve la entrega en `/reparto`, la abre en Google Maps o Waze y marca **Salir en camino** (`listo` → `en_camino`).
+3. Mientras está en turno, su celular envía la posición (`useGpsSharing`): `watchPosition` con upsert throttled cada 12 s a `repartidor_ubicaciones`. Wake Lock mantiene la pantalla encendida cuando el navegador lo permite.
+4. Al llegar: **Marcar entregado**. Si el pedido no está pagado, el repartidor debe elegir cómo cobró (`COBRO_ENTREGA_METODOS`). El trigger de `pedidos` setea `pagado_at` y `cobrado_entrega_at`.
+
+**Datos y permisos:**
+
+- `repartidor_ubicaciones`: una fila por repartidor (última posición, no historial). Lectura: el propio repartidor y `gm`/`recepcion`. `cocina` y `mesero` no la leen. Escritura: solo la propia fila, con rol `repartidor`.
+- Retención: `purge_repartidor_ubicaciones()` borra filas con más de 1 día (pg_cron, cada 6 h, si la extensión está activa).
+- Cliente: solo ve la posición redondeada vía `GET /api/pedidos/[codigo]/ubicacion` (ver §2).
+- Pedidos: `lat`, `lng`, `referencia`, `repartidor_id`, `asignado_at`, `en_camino_at`, `entregado_at`, `cobrado_entrega_at`. El trigger `pedidos_guard_staff_update` impide que el repartidor toque montos, ítems, teléfono ni otros pedidos.
+
+**Estados de GPS en el panel (admin):** `en_linea` (fix de ≤ 60 s), `sin_senal` (en turno pero sin fix reciente) y `fuera_de_turno`.
+
+**Limitaciones conocidas:**
+
+- **iPhone (Safari/PWA):** iOS suspende el GPS cuando la app no está en primer plano. Por eso el repartidor debe mantener la pantalla encendida y la app abierta. El aviso aparece en `/reparto`.
+- Android en Chrome es más confiable, pero la pantalla bloqueada también puede cortar el envío según el fabricante (batería).
+- Ruta para iPhone **pendiente de decisión**: (A) PWA piloto (lo que hay hoy, sin costo extra, con limitaciones de fondo); (B) app nativa con Expo + EAS Build (funciona desde Windows, requiere cuenta de Apple Developer); (C) Capacitor (requiere Xcode en Mac o build en la nube). Para GPS confiable en iPhone con el celular bloqueado, la recomendación es B.
+
+## 6. Mapas
+
+Componentes en `src/components/map/`:
+
+- **Proveedor de tiles:** OpenStreetMap (`TILE_URL` en `mapCore.ts`). Su política de uso no es para tráfico masivo de producción: antes de escalar, cambiar a un proveedor con API key (p. ej. MapTiler o Stadia) solo cambiando esa constante.
+- **Carga:** Leaflet se importa dinámicamente (`loadLeaflet()`), así que no rompe el SSR.
+- **Pines:** `pinIcon(lib, variant)`. `destino` (azul, pin del cliente) y `repartidor` (naranja). Estilos en `map.css`.
+- `LocationPicker`: pin opcional en el checkout (click, arrastre, "Usar mi ubicación"). Sale en el pedido como `lat`/`lng`.
+- `LiveMap`: mapa de solo lectura que actualiza posiciones sin mover la vista. Solo reajusta el encuadre cuando cambia el conjunto de marcadores.
+- Navegación externa: `mapsDirectionsUrl` (Google Maps) y `wazeUrl` en `src/lib/geo.ts`. No hay ruteo interno.
+- Permisos: `vercel.json` debe mantener `geolocation=(self)` en `Permissions-Policy`; con `()` el GPS queda bloqueado.

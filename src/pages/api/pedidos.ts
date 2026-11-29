@@ -13,6 +13,7 @@ import {
   recalculatePedido,
 } from "../../lib/orders";
 import { checkRateLimitDurable } from "../../lib/ratelimit";
+import { isValidLatLng } from "../../lib/geo";
 import { getUsdVesRate, toVes } from "../../lib/rates";
 import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
@@ -129,6 +130,14 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
+    // The pin only matters for delivery, and is trusted only when it is a real point.
+    const pin =
+      body.tipo === "delivery" &&
+      isValidLatLng({ lat: body.lat ?? undefined, lng: body.lng ?? undefined })
+        ? { lat: body.lat as number, lng: body.lng as number }
+        : null;
+    const referencia = body.tipo === "delivery" ? body.referencia?.trim() || null : null;
+
     let inserted: { id: string; codigo: string } | null = null;
     let lastError: string | null = null;
 
@@ -152,6 +161,9 @@ export const POST: APIRoute = async ({ request }) => {
           notas: body.notas?.trim() || null,
           tipo: body.tipo,
           direccion: body.tipo === "delivery" ? body.direccion?.trim() || null : null,
+          lat: pin?.lat ?? null,
+          lng: pin?.lng ?? null,
+          referencia,
           estado: "nuevo",
         })
         .select("id, codigo")

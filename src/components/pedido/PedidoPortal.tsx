@@ -6,6 +6,7 @@ import { buildWhatsAppUrl } from "../../lib/whatsapp";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
 import { CariIcon } from "../ui/CariIcon";
+import { DeliveryTracker } from "./DeliveryTracker";
 
 type PortalPedido = {
   codigo: string;
@@ -36,7 +37,7 @@ const MACRO_PHASES = [
   { id: "recibido", label: "Recibido", states: ["nuevo", "disponible", "no_disponible"] as PedidoEstado[] },
   { id: "pago", label: "Pago", states: ["esperando_pago", "pago_en_revision", "pagado"] as PedidoEstado[] },
   { id: "cocina", label: "Cocina", states: ["en_preparacion"] as PedidoEstado[] },
-  { id: "listo", label: "Listo", states: ["listo", "entregado"] as PedidoEstado[] },
+  { id: "listo", label: "Listo", states: ["listo", "en_camino", "entregado"] as PedidoEstado[] },
 ];
 
 function macroIndex(estado: PedidoEstado): number {
@@ -53,6 +54,7 @@ const calmCopy: Partial<Record<PedidoEstado, string>> = {
   pagado: "Pago confirmado. Ya preparamos tu pedido.",
   en_preparacion: "Estamos preparando tu pedido.",
   listo: "¡Listo! Podés retirar o esperá el delivery.",
+  en_camino: "Tu pedido va en camino.",
   entregado: "Pedido entregado. Gracias por elegir Cari.",
   cancelado: "Este pedido fue cancelado.",
 };
@@ -216,6 +218,12 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             );
           })}
         </ol>
+      )}
+
+      {estado === "en_camino" && pedido.tipo === "delivery" && (
+        <div className="mt-8">
+          <DeliveryTracker codigo={pedido.codigo} />
+        </div>
       )}
 
       <div className="mt-10 space-y-6">

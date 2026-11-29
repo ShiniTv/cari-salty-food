@@ -1,0 +1,51 @@
+/* Leaflet restyled to the dark product palette. Scoped to .cari-map so nothing else changes.
+ * `isolation: isolate` + `z-index: 0` traps Leaflet's internal z-index: 400-1000 panes inside
+ * this container so they never float above the header flyout, modals, or toasts. */
+.cari-map {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  background: #0d0d0d;
+}
+
+.cari-map .leaflet-tile-pane {
+  filter: saturate(0.55) brightness(0.8) contrast(1.05);
+}
+
+.cari-map .leaflet-control-attribution {
+  background: rgba(0, 0, 0, 0.6) !important;
+  color: rgba(255, 255, 255, 0.55) !important;
+  font-size: 10px;
+}
+
+.cari-map .leaflet-control-attribution a {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.cari-map .leaflet-control-zoom a {
+  background: #111 !important;
+  color: #fff !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.cari-map-pin {
+  background: transparent;
+  border: 0;
+}
+
+.cari-map-pin span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  transform: rotate(45deg);
+  border: 2px solid #0a0a0a;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.cari-map-pin--destino span {
+  background: #38bdf8;
+}
+
+.cari-map-pin--repartidor span {
+  background: #ff6a1a;
+}

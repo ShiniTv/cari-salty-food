@@ -6,16 +6,37 @@ export type Database = {
       profiles: {
         Row: {
           user_id: string;
-          role: "gm" | "recepcion" | "cocina" | "mesero" | "viewer";
+          role: "gm" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
           display_name: string | null;
           created_at: string;
         };
         Insert: {
           user_id: string;
-          role?: "gm" | "recepcion" | "cocina" | "mesero" | "viewer";
+          role?: "gm" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
           display_name?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      repartidor_ubicaciones: {
+        Row: {
+          user_id: string;
+          lat: number;
+          lng: number;
+          precision_m: number | null;
+          heading: number | null;
+          en_turno: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          lat: number;
+          lng: number;
+          precision_m?: number | null;
+          heading?: number | null;
+          en_turno?: boolean;
+        };
+        Update: Partial<Database["public"]["Tables"]["repartidor_ubicaciones"]["Insert"]>;
         Relationships: [];
       };
       mesas: {
@@ -132,6 +153,14 @@ export type Database = {
           preparacion_at: string | null;
           listo_at: string | null;
           pagado_at: string | null;
+          repartidor_id: string | null;
+          asignado_at: string | null;
+          en_camino_at: string | null;
+          entregado_at: string | null;
+          cobrado_entrega_at: string | null;
+          lat: number | null;
+          lng: number | null;
+          referencia: string | null;
           created_at: string;
         };
         Insert: {
@@ -163,6 +192,14 @@ export type Database = {
           preparacion_at?: string | null;
           listo_at?: string | null;
           pagado_at?: string | null;
+          repartidor_id?: string | null;
+          asignado_at?: string | null;
+          en_camino_at?: string | null;
+          entregado_at?: string | null;
+          cobrado_entrega_at?: string | null;
+          lat?: number | null;
+          lng?: number | null;
+          referencia?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["pedidos"]["Insert"]>;
         Relationships: [];

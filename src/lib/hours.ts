@@ -14,6 +14,49 @@ const DAY_MAP: Record<string, number> = {
   Sa: 6,
 };
 
+export const DAY_OPTIONS = [
+  { code: "Mo", label: "Lun" },
+  { code: "Tu", label: "Mar" },
+  { code: "We", label: "Mié" },
+  { code: "Th", label: "Jue" },
+  { code: "Fr", label: "Vie" },
+  { code: "Sa", label: "Sáb" },
+  { code: "Su", label: "Dom" },
+] as const;
+
+export type DayCode = (typeof DAY_OPTIONS)[number]["code"];
+
+export type OpeningHoursParts = {
+  startDay: DayCode;
+  endDay: DayCode;
+  openTime: string; // "HH:MM"
+  closeTime: string; // "HH:MM"
+};
+
+/** Extract editable UI parts from "Mo-Su 17:00-23:00". Returns null if invalid. */
+export function parseOpeningHoursParts(raw: string): OpeningHoursParts | null {
+  const m = raw.trim().match(/^([A-Za-z]{2})-([A-Za-z]{2})\s+(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  if (DAY_MAP[m[1]] === undefined || DAY_MAP[m[2]] === undefined) return null;
+  const openH = Number(m[3]);
+  const openM = Number(m[4]);
+  const closeH = Number(m[5]);
+  const closeM = Number(m[6]);
+  if (openH > 23 || closeH > 23 || openM > 59 || closeM > 59) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    startDay: m[1] as DayCode,
+    endDay: m[2] as DayCode,
+    openTime: `${pad(openH)}:${pad(openM)}`,
+    closeTime: `${pad(closeH)}:${pad(closeM)}`,
+  };
+}
+
+/** Format editable UI parts back to "Mo-Su 17:00-23:00". */
+export function formatOpeningHours(parts: OpeningHoursParts): string {
+  return `${parts.startDay}-${parts.endDay} ${parts.openTime}-${parts.closeTime}`;
+}
+
 export type HoursParsed = {
   days: Set<number>;
   openMin: number; // minutes from midnight

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   allowedEstadoTransitions,
   canAccessRoute,
+  canAssignRepartidor,
   canCreatePosPedido,
   canDeletePedido,
   canSetEstado,
@@ -89,6 +90,42 @@ describe("allowedEstadoTransitions", () => {
 
   it("gives viewer nothing", () => {
     expect(allowedEstadoTransitions("viewer", "nuevo")).toEqual([]);
+  });
+
+  it("lets the courier take a ready order out and mark it delivered, and nothing else", () => {
+    expect(allowedEstadoTransitions("repartidor", "listo")).toEqual(["en_camino"]);
+    expect(allowedEstadoTransitions("repartidor", "en_camino")).toEqual(["entregado"]);
+    expect(canSetEstado("repartidor", "listo", "entregado")).toBe(false);
+    expect(canSetEstado("repartidor", "pagado", "en_camino")).toBe(false);
+    expect(canSetEstado("repartidor", "en_camino", "cancelado")).toBe(false);
+  });
+
+  it("includes en_camino in the full board for gm and recepcion", () => {
+    expect(canSetEstado("gm", "listo", "en_camino")).toBe(true);
+    expect(canSetEstado("recepcion", "en_camino", "listo")).toBe(true);
+  });
+
+  it("keeps kitchen and mesero out of the delivery line", () => {
+    expect(canSetEstado("cocina", "listo", "en_camino")).toBe(false);
+    expect(canSetEstado("mesero", "listo", "en_camino")).toBe(false);
+  });
+});
+
+describe("delivery assignment and cash at the door", () => {
+  it("lets only admin and caja assign a courier", () => {
+    expect(canAssignRepartidor("gm")).toBe(true);
+    expect(canAssignRepartidor("recepcion")).toBe(true);
+    expect(canAssignRepartidor("repartidor")).toBe(false);
+    expect(canAssignRepartidor("cocina")).toBe(false);
+    expect(canAssignRepartidor("mesero")).toBe(false);
+  });
+
+  it("opens the courier home on /reparto only", () => {
+    expect(homeRouteForRole("repartidor")).toBe("/reparto");
+    expect(canAccessRoute("repartidor", "/gm")).toBe(false);
+    expect(canAccessRoute("repartidor", "/pos")).toBe(false);
+    expect(canAccessRoute("gm", "/reparto")).toBe(true);
+    expect(canAccessRoute("recepcion", "/reparto")).toBe(false);
   });
 });
 

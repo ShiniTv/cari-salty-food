@@ -6,7 +6,7 @@ import type { PosTipo } from "./pos";
  * `recepcion`, `cocina` and `mesero` only ever reach `pedidos` (and `mesas`).
  * Keep in sync with the `profiles_role_check` constraint.
  */
-export const STAFF_ROLES = ["gm", "recepcion", "cocina", "mesero", "viewer"] as const;
+export const STAFF_ROLES = ["gm", "recepcion", "cocina", "mesero", "repartidor", "viewer"] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
@@ -15,24 +15,27 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
   recepcion: "Recepción",
   cocina: "Cocina",
   mesero: "Mesero",
+  repartidor: "Repartidor",
   viewer: "Sin acceso",
 };
 
-export type StaffRoute = "/gm" | "/pos" | "/salon" | "/cocina";
+export type StaffRoute = "/gm" | "/pos" | "/salon" | "/cocina" | "/reparto";
 
 export const ROUTE_LABELS: Record<StaffRoute, string> = {
   "/gm": "Panel de administración",
   "/pos": "Caja / Recepción",
   "/salon": "Salón / Mesas",
   "/cocina": "Pantalla de cocina",
+  "/reparto": "Mis entregas",
 };
 
 /** Routes each role may open, in the order they should be offered. */
 const ROLE_ROUTES: Record<StaffRole, readonly StaffRoute[]> = {
-  gm: ["/gm", "/pos", "/salon", "/cocina"],
+  gm: ["/gm", "/pos", "/salon", "/cocina", "/reparto"],
   recepcion: ["/pos", "/salon", "/cocina"],
   cocina: ["/cocina"],
   mesero: ["/salon"],
+  repartidor: ["/reparto"],
   viewer: [],
 };
 
@@ -81,9 +84,16 @@ const ALL_ESTADOS: readonly PedidoEstado[] = [
   "pagado",
   "en_preparacion",
   "listo",
+  "en_camino",
   "entregado",
   "cancelado",
 ];
+
+/** Estados the courier can move a delivery through: listo -> en_camino -> entregado. */
+const REPARTIDOR_TRANSITIONS: Partial<Record<PedidoEstado, PedidoEstado[]>> = {
+  listo: ["en_camino"],
+  en_camino: ["entregado"],
+};
 
 /**
  * Estados a role may move an order to. The kitchen can only push an order forward
@@ -102,7 +112,15 @@ export function allowedEstadoTransitions(role: StaffRole, from: PedidoEstado): P
     if (from === "listo") return ["entregado"];
     return [];
   }
+  if (role === "repartidor") {
+    return REPARTIDOR_TRANSITIONS[from] ?? [];
+  }
   return [];
+}
+
+/** Only admin and caja assign a courier to an order (mirrors the guard trigger). */
+export function canAssignRepartidor(role: StaffRole): boolean {
+  return role === "gm" || role === "recepcion";
 }
 
 export function canSetEstado(role: StaffRole, from: PedidoEstado, to: PedidoEstado): boolean {

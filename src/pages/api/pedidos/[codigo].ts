@@ -11,6 +11,7 @@ const FULL_PII_ESTADOS = new Set<PedidoEstado>([
   "pagado",
   "en_preparacion",
   "listo",
+  "en_camino",
   "entregado",
 ]);
 

@@ -8,6 +8,8 @@ import { formatVes, toVes } from "../../lib/money";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
+import { LocationPicker } from "../map/LocationPicker";
+import type { LatLng } from "../../lib/geo";
 export { AddToCartButton } from "./AddToCartButton";
 
 type CatalogItem = {
@@ -56,6 +58,8 @@ export function CartTicket() {
   const [direccion, setDireccion] = useState("");
   const [tipo, setTipo] = useState<"delivery" | "pickup">("delivery");
   const [zonaId, setZonaId] = useState("");
+  const [pin, setPin] = useState<LatLng | null>(null);
+  const [referencia, setReferencia] = useState("");
   const [zonas, setZonas] = useState<DeliveryZona[]>([]);
   const [descuentoPct, setDescuentoPct] = useState(0);
   const [shopOpen, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
@@ -322,6 +326,9 @@ export function CartTicket() {
       tipo,
       direccion: tipo === "delivery" ? direccion.trim() : null,
       zona_id: tipo === "delivery" ? zonaId : null,
+      lat: tipo === "delivery" && pin ? pin.lat : null,
+      lng: tipo === "delivery" && pin ? pin.lng : null,
+      referencia: tipo === "delivery" && referencia.trim() ? referencia.trim() : null,
     };
 
     try {
@@ -806,6 +813,26 @@ export function CartTicket() {
                             </p>
                           )}
                         </label>
+                      )}
+                      {tipo === "delivery" && (
+                        <div className="mt-3">
+                          <span className="text-[12px] font-medium text-[var(--color-muted)]">
+                            Punto en el mapa <span className="text-white/35">(opcional, ayuda al repartidor)</span>
+                          </span>
+                          <div className="mt-1.5">
+                            <LocationPicker value={pin} onChange={setPin} />
+                          </div>
+                          <label className="mt-2.5 block">
+                            <span className="text-[12px] font-medium text-[var(--color-muted)]">Referencia</span>
+                            <input
+                              value={referencia}
+                              onChange={(e) => setReferencia(e.target.value)}
+                              maxLength={240}
+                              className={fieldOk}
+                              placeholder="Casa verja negra, frente a la farmacia…"
+                            />
+                          </label>
+                        </div>
                       )}
                     </section>
                   </div>

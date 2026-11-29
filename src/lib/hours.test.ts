@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOpenStatus, parseOpeningHours } from "./hours";
+import { formatOpeningHours, getOpenStatus, parseOpeningHours, parseOpeningHoursParts } from "./hours";
 import { sniffProofMime } from "./fileMagic";
 
 describe("parseOpeningHours", () => {
@@ -13,6 +13,13 @@ describe("parseOpeningHours", () => {
 
   it("returns null on garbage", () => {
     expect(parseOpeningHours("all day")).toBeNull();
+  });
+
+  it("round-trips editable parts", () => {
+    const parts = parseOpeningHoursParts("Tu-Su 9:30-22:00");
+    expect(parts).toEqual({ startDay: "Tu", endDay: "Su", openTime: "09:30", closeTime: "22:00" });
+    expect(formatOpeningHours(parts!)).toBe("Tu-Su 09:30-22:00");
+    expect(parseOpeningHoursParts("invalido")).toBeNull();
   });
 });
 

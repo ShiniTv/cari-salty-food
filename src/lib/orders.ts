@@ -10,6 +10,7 @@ export const PEDIDO_ESTADOS = [
   "pagado",
   "en_preparacion",
   "listo",
+  "en_camino",
   "entregado",
   "cancelado",
 ] as const;
@@ -25,6 +26,7 @@ export const ESTADO_LABELS: Record<PedidoEstado, string> = {
   pagado: "Pago confirmado",
   en_preparacion: "En preparación",
   listo: "Listo",
+  en_camino: "En camino",
   entregado: "Entregado",
   cancelado: "Cancelado",
 };
@@ -53,6 +55,10 @@ export const pedidoRequestSchema = z.object({
   direccion: z.string().max(240).nullable().optional(),
   /** Delivery zone id — cost resolved server-side; never trust client fee. */
   zona_id: z.string().min(1).max(80).nullable().optional(),
+  /** Optional map pin chosen by the customer. Only meaningful for delivery. */
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  referencia: z.string().trim().max(240).nullable().optional(),
 });
 
 export type PedidoRequest = z.infer<typeof pedidoRequestSchema>;

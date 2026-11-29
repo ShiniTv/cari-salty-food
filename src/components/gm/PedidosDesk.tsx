@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
 import { deleteStaffPedido } from "../../lib/pos";
+import { mapsDirectionsUrl } from "../../lib/geo";
+import { hasDestinoPin } from "../../lib/reparto";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner } from "./ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
@@ -28,6 +30,11 @@ type PedidoRow = {
   comprobante_at: string | null;
   pago_referencia: string | null;
   motivo: string | null;
+  repartidor_id: string | null;
+  asignado_at: string | null;
+  lat: number | null;
+  lng: number | null;
+  referencia: string | null;
   created_at: string;
 };
 
@@ -49,6 +56,7 @@ const ESTADO_TONE: Record<string, "neutral" | "orange" | "green" | "red" | "blue
   pagado: "green",
   en_preparacion: "blue",
   listo: "green",
+  en_camino: "blue",
   entregado: "green",
   cancelado: "red",
 };
@@ -70,6 +78,7 @@ const ESTADO_CHIP: Record<PedidoEstado, string> = {
   pagado: "Pagado",
   en_preparacion: "Cocina",
   listo: "Listo",
+  en_camino: "En camino",
   entregado: "Entregado",
   cancelado: "Cancelado",
 };
@@ -158,6 +167,7 @@ export function PedidosDesk({
     return localStorage.getItem("cari-gm-sound") !== "0";
   });
   const [signed, setSigned] = useState<Record<string, string>>({});
+  const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
   const usdVes = useUsdVesRate();
   const idsRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<number | null>(null);
@@ -216,6 +226,20 @@ export function PedidosDesk({
     },
     [supabase, announceNew],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void supabase
+      .from("profiles")
+      .select("user_id, display_name")
+      .eq("role", "repartidor")
+      .then(({ data }) => {
+        if (!cancelled && data) setRepartidores(data);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   useEffect(() => {
     void fetchPedidos();
@@ -292,7 +316,7 @@ export function PedidosDesk({
   const filtered = useMemo(() => {
     return pedidos.filter((p) => {
       if (estadoFilter !== "todos" && p.estado !== estadoFilter) return false;
-      if (onlyPending && !["nuevo", "disponible", "no_disponible", "esperando_pago", "pago_en_revision", "en_preparacion"].includes(p.estado)) return false;
+      if (onlyPending && !["nuevo", "disponible", "no_disponible", "esperando_pago", "pago_en_revision", "en_preparacion", "listo", "en_camino"].includes(p.estado)) return false;
       if (soloHoy && !todayCaracasEquals(p.created_at)) return false;
       return true;
     });
@@ -341,6 +365,23 @@ export function PedidosDesk({
       return;
     }
     success(`${p.codigo} → ${ESTADO_LABELS[estado]}`);
+  }
+
+  async function asignarRepartidor(p: PedidoRow, repartidorId: string | null) {
+    setChangingId(p.id);
+    const patch = {
+      repartidor_id: repartidorId,
+      asignado_at: repartidorId ? new Date().toISOString() : null,
+    };
+    const { error: err } = await supabase.from("pedidos").update(patch).eq("id", p.id);
+    setChangingId(null);
+    if (err) {
+      error(`No se pudo asignar ${p.codigo}: ${err.message}`);
+      return;
+    }
+    setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
+    const nombre = repartidores.find((r) => r.user_id === repartidorId)?.display_name || "repartidor";
+    success(repartidorId ? `${p.codigo} asignado a ${nombre}` : `${p.codigo} sin repartidor`);
   }
 
   async function borrar(p: PedidoRow) {
@@ -555,6 +596,18 @@ export function PedidosDesk({
                         </ul>
                         <div className="mt-3 grid gap-1.5 text-[12px] text-white/50 sm:grid-cols-2">
                           {p.tipo === "delivery" && p.direccion && <p>Dirección: {p.direccion}</p>}
+                          {p.tipo === "delivery" && p.referencia && <p>Referencia: {p.referencia}</p>}
+                          {p.tipo === "delivery" && hasDestinoPin(p) && (
+                            <a
+                              href={mapsDirectionsUrl({ lat: p.lat as number, lng: p.lng as number })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-sky-300 underline underline-offset-4 hover:opacity-70"
+                            >
+                              <CariIcon name="pin" size={13} />
+                              Ver pin en Google Maps
+                            </a>
+                          )}
                           {p.notas && <p>Notas: {p.notas}</p>}
                           {p.pago_referencia && <p>Referencia: {p.pago_referencia}</p>}
                           {p.motivo && <p className="text-amber-300">Motivo: {p.motivo}</p>}
@@ -569,6 +622,29 @@ export function PedidosDesk({
                             </p>
                           )}
                         </div>
+                        {p.tipo === "delivery" && (
+                          <label className="mt-3 block max-w-md">
+                            <span className="text-[11px] uppercase tracking-[0.12em] text-white/35">Repartidor</span>
+                            <select
+                              value={p.repartidor_id ?? ""}
+                              disabled={changingId === p.id || p.estado === "entregado" || p.estado === "cancelado"}
+                              onChange={(e) => void asignarRepartidor(p, e.target.value || null)}
+                              className="mt-1.5 h-9 w-full border border-white/10 bg-black/40 px-3 text-[13px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none disabled:opacity-40"
+                            >
+                              <option value="">Sin asignar</option>
+                              {repartidores.map((r) => (
+                                <option key={r.user_id} value={r.user_id}>
+                                  {r.display_name || "Repartidor"}
+                                </option>
+                              ))}
+                            </select>
+                            {repartidores.length === 0 && (
+                              <span className="mt-1 block text-[11px] text-white/35">
+                                Todavía no hay cuentas de repartidor. Creá una en Equipo.
+                              </span>
+                            )}
+                          </label>
+                        )}
                         <label className="mt-3 block max-w-md">
                           <span className="text-[11px] uppercase tracking-[0.12em] text-white/35">
                             Motivo (no disponible / cancelado)
