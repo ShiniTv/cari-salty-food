@@ -51,9 +51,7 @@ export const GET: APIRoute = async ({ request }) => {
   const [pedidosRes, turnosRes] = await Promise.all([
     db
       .from("pedidos")
-      .select(
-        "codigo, created_at, origen, tipo, mesa, nombre_cliente, telefono, estado, subtotal, descuento, cupon_codigo, costo_envio, total_estimado, tasa_usd_ves, total_bs, metodo_pago, pago_referencia, items_json",
-      )
+      .select("*")
       .gte("created_at", fromIso)
       .lte("created_at", toIso)
       .order("created_at", { ascending: false })
@@ -75,6 +73,27 @@ export const GET: APIRoute = async ({ request }) => {
       headers: JSON_HEADERS,
     });
   }
+
+  const pedidos = ((pedidosRes.data ?? []) as Array<Record<string, unknown>>).map((p) => ({
+    codigo: String(p.codigo ?? ""),
+    created_at: String(p.created_at ?? ""),
+    origen: (p.canal as string | null) ?? null,
+    tipo: (p.tipo as string | null) ?? null,
+    mesa: (p.mesa as string | null) ?? null,
+    nombre_cliente: (p.nombre_cliente as string | null) ?? null,
+    telefono: (p.telefono as string | null) ?? null,
+    estado: String(p.estado ?? ""),
+    subtotal: p.subtotal != null ? Number(p.subtotal) : null,
+    descuento: p.descuento != null ? Number(p.descuento) : null,
+    cupon_codigo: (p.cupon_codigo as string | null) ?? null,
+    costo_envio: p.costo_envio != null ? Number(p.costo_envio) : null,
+    total_estimado: Number(p.total_estimado ?? 0),
+    tasa_usd_ves: p.tasa_usd_ves != null ? Number(p.tasa_usd_ves) : null,
+    total_bs: p.total_bs != null ? Number(p.total_bs) : null,
+    metodo_pago: (p.metodo_pago as string | null) ?? null,
+    pago_referencia: (p.pago_referencia as string | null) ?? null,
+    items_json: p.items_json,
+  }));
 
   const turnos = ((turnosRes.data ?? []) as Array<Record<string, unknown>>).map((t) => ({
     abierto_at: String(t.abierto_at ?? ""),
@@ -106,7 +125,7 @@ export const GET: APIRoute = async ({ request }) => {
     JSON.stringify({
       desde: desdeParam,
       hasta: hastaParam,
-      pedidos: pedidosRes.data ?? [],
+      pedidos,
       turnos,
     }),
     { status: 200, headers: JSON_HEADERS },
