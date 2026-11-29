@@ -39,6 +39,7 @@ import { MesasPanel } from "./MesasPanel";
 import { ContabilidadPanel } from "./ContabilidadPanel";
 import { MetodosPagoPanel } from "./MetodosPagoPanel";
 import { CuponesPanel } from "./CuponesPanel";
+import { MarcaPanel } from "./MarcaPanel";
 import { parseModifierGroups } from "../../lib/modificadores";
 import {
   DAY_OPTIONS,
@@ -2114,6 +2115,19 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           {tab === "pagos" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
               <MetodosPagoPanel supabase={supabase} success={success} error={error} />
+            </div>
+          )}
+
+          {tab === "marca" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+              <MarcaPanel
+                supabase={supabase}
+                mediaImages={media
+                  .filter((m) => m.kind === "image")
+                  .map((m) => ({ id: m.id, public_url: m.public_url, alt: m.alt }))}
+                success={success}
+                error={error}
+              />
             </div>
           )}
 

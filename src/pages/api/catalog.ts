@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { getCatalog, getActiveDiscountPct, getDeliveryZonas, getSiteContent } from "../../lib/catalog";
+import { resolveBrand } from "../../lib/brand";
 import { getOpenStatus } from "../../lib/hours";
 import { SITE } from "../../data/site";
 
@@ -24,11 +25,18 @@ export const GET: APIRoute = async () => {
       getSiteContent(),
     ]);
     const open = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
+    const brand = resolveBrand(content);
     const hasItems = catalog.items.length > 0;
 
     return new Response(
       JSON.stringify({
         ok: true,
+        brand: {
+          nombre: brand.nombre,
+          whatsappDisplay: brand.whatsappDisplay,
+          whatsappUrl: brand.whatsappUrl,
+          instagramHandle: brand.instagramHandle,
+        },
         items: catalog.items.map((i) => ({
           id: i.id,
           title: i.title,

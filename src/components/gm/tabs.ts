@@ -9,6 +9,7 @@ export type Tab =
   | "promos"
   | "media"
   | "contenido"
+  | "marca"
   | "reseñas"
   | "equipo"
   | "contabilidad"
@@ -44,6 +45,7 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
     id: "sitio",
     title: "Sitio",
     items: [
+      { id: "marca", label: "Marca", short: "B", description: "Nombre, logo, color y contacto white-label" },
       { id: "media", label: "Imágenes", short: "I", description: "Librería de fotos del sitio" },
       { id: "reseñas", label: "Reseñas", short: "R", description: "Testimonios que se publican" },
       { id: "contenido", label: "Contenido", short: "C", description: "Textos de las páginas públicas" },

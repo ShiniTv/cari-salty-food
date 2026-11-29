@@ -3,7 +3,14 @@ import Logo from "./Logo.astro";
 import NavMorphIcon from "./NavMorphIcon";
 import StaticIcon from "./StaticIcon.astro";
 import { NAV, SITE } from "../../data/site";
+import { resolveBrand, type BrandConfig } from "../../lib/brand";
 
+interface Props {
+  brand?: BrandConfig;
+}
+
+const brand = Astro.props.brand ?? resolveBrand();
+const isCustomBrand = brand.nombre !== SITE.name;
 const pathname = Astro.url.pathname;
 ---
 
@@ -13,8 +20,16 @@ const pathname = Astro.url.pathname;
     <div class="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between">
       {/* Left slot: logo (desktop + mobile) */}
       <div class="flex items-center md:flex-1">
-        <a href="/" class="inline-flex items-center" aria-label={SITE.name}>
-          <Logo class="text-[1.4rem] leading-none transition-opacity duration-[var(--duration-base)] hover:opacity-70" />
+        <a href="/" class="inline-flex items-center gap-2" aria-label={brand.nombre}>
+          {brand.logoUrl ? (
+            <img src={brand.logoUrl} alt={brand.nombre} class="h-7 w-auto max-w-[140px] object-contain" />
+          ) : isCustomBrand ? (
+            <span class="font-display text-[1.15rem] uppercase leading-none tracking-tight text-[var(--color-orange)] transition-opacity hover:opacity-75">
+              {brand.nombre}
+            </span>
+          ) : (
+            <Logo class="text-[1.4rem] leading-none transition-opacity duration-[var(--duration-base)] hover:opacity-70" />
+          )}
         </a>
       </div>
 

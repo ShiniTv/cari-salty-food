@@ -17,6 +17,7 @@ import { isValidLatLng } from "../../lib/geo";
 import { getUsdVesRate, toVes } from "../../lib/rates";
 import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
+import { resolveBrand } from "../../lib/brand";
 import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cupones";
 import { SITE } from "../../data/site";
 
@@ -157,8 +158,9 @@ export const POST: APIRoute = async ({ request }) => {
 
     const rate = await getUsdVesRate();
     const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
+    const orderPrefix = resolveBrand(content).prefijoPedido;
 
-    const codigo = generatePedidoCodigo();
+    const codigo = generatePedidoCodigo(orderPrefix);
     if (!supabase) {
       logWarn("api.pedidos.unconfigured", "SUPABASE_SERVICE_ROLE_KEY missing; returning unstored code", {
         codigo,
@@ -193,7 +195,7 @@ export const POST: APIRoute = async ({ request }) => {
     let lastError: string | null = null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
-      const code = attempt === 0 ? codigo : generatePedidoCodigo();
+      const code = attempt === 0 ? codigo : generatePedidoCodigo(orderPrefix);
       const { data, error } = await supabase
         .from("pedidos")
         .insert({

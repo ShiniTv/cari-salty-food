@@ -155,13 +155,14 @@ export function recalculatePedido(
   return { ok: true, items, subtotal, descuento, descuento_pct, cupon_descuento, costo_envio, total };
 }
 
-/** Short human code e.g. CARI-A3F2 */
-export function generatePedidoCodigo(): string {
+/** Short human code e.g. CARI-A3F2 (supports custom white-label prefix). */
+export function generatePedidoCodigo(prefix = "CARI"): string {
+  const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "CARI";
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   const bytes = crypto.getRandomValues(new Uint8Array(4));
   for (const b of bytes) code += alphabet[b % alphabet.length];
-  return `CARI-${code}`;
+  return `${cleanPrefix}-${code}`;
 }
 
 /**

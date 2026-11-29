@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
-import { getActiveDiscountPct, getAllItemsForPricing, getDeliveryZonaById } from "../../../lib/catalog";
+import { getActiveDiscountPct, getAllItemsForPricing, getDeliveryZonaById, getSiteContent } from "../../../lib/catalog";
+import { resolveBrand } from "../../../lib/brand";
 import { generatePedidoCodigo, getClientIp, recalculatePedido } from "../../../lib/orders";
 import { initialEstadoForPos, posPedidoRequestSchema, deletePedidoRequestSchema } from "../../../lib/pos";
 import { canCreatePosPedido } from "../../../lib/roles";
@@ -128,7 +129,11 @@ export const POST: APIRoute = async ({ request }) => {
       return new Response(JSON.stringify({ ok: false, error: priced.error }), { status: 400, headers });
     }
 
-    const rate = await getUsdVesRate();
+    const [rate, siteContent] = await Promise.all([
+      getUsdVesRate(),
+      getSiteContent().catch(() => ({})),
+    ]);
+    const orderPrefix = resolveBrand(siteContent).prefijoPedido;
     const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
     const cobrado = isMesero ? false : body.cobrado;
     const estado = initialEstadoForPos(body.tipo, cobrado);
@@ -142,7 +147,7 @@ export const POST: APIRoute = async ({ request }) => {
     let lastError: string | null = null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
-      const codigo = generatePedidoCodigo();
+      const codigo = generatePedidoCodigo(orderPrefix);
       const { data, error } = await supabase
         .from("pedidos")
         .insert({

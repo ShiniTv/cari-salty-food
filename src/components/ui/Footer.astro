@@ -2,7 +2,14 @@
 import Logo from "./Logo.astro";
 import Button from "./Button.astro";
 import { SITE } from "../../data/site";
+import { resolveBrand, type BrandConfig } from "../../lib/brand";
 
+interface Props {
+  brand?: BrandConfig;
+}
+
+const brand = Astro.props.brand ?? resolveBrand();
+const isCustomBrand = brand.nombre !== SITE.name;
 const year = new Date().getFullYear();
 const legal = [
   { href: "/copyright", label: "Copyright" },
@@ -14,19 +21,27 @@ const legal = [
 <footer class="cari-cv relative shrink-0 border-t border-white/10 bg-[var(--color-bg)]">
   <div class="mx-auto flex w-[var(--container)] flex-col items-center gap-8 py-14 text-center md:py-16">
     <div>
-      <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
-      <p class="mt-2 text-[10px] font-bold uppercase tracking-[0.35em] text-white/45">bakery &amp; salty</p>
-      <Logo class="sr-only" />
-      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/55">{SITE.slogan}</p>
+      {brand.logoUrl ? (
+        <img src={brand.logoUrl} alt={brand.nombre} class="mx-auto h-12 w-auto max-w-[200px] object-contain" />
+      ) : isCustomBrand ? (
+        <p class="font-display text-[length:var(--text-xl)] uppercase leading-none tracking-tight text-[var(--color-orange)]">
+          {brand.nombre}
+        </p>
+      ) : (
+        <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
+      )}
+      <p class="mt-2 text-[10px] font-bold uppercase tracking-[0.35em] text-white/45">{brand.subtitulo}</p>
+      {!isCustomBrand && !brand.logoUrl && <Logo class="sr-only" />}
+      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/55">{brand.slogan}</p>
     </div>
 
     <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[14px] text-white/60">
-      <a class="transition hover:text-[var(--color-orange)]" href={SITE.whatsappUrl} target="_blank" rel="noopener">
-        WhatsApp {SITE.whatsappDisplay}
+      <a class="transition hover:text-[var(--color-orange)]" href={brand.whatsappUrl} target="_blank" rel="noopener">
+        WhatsApp {brand.whatsappDisplay}
       </a>
       <span class="hidden text-white/20 sm:inline" aria-hidden="true">·</span>
-      <a class="transition hover:text-[var(--color-orange)]" href={SITE.instagramUrl} target="_blank" rel="noopener">
-        {SITE.instagramHandle}
+      <a class="transition hover:text-[var(--color-orange)]" href={brand.instagramUrl} target="_blank" rel="noopener">
+        {brand.instagramHandle}
       </a>
     </div>
 
@@ -35,13 +50,13 @@ const legal = [
     </div>
 
     <p class="text-[13px] text-white/40">
-      {SITE.address} · {SITE.city}, {SITE.state}
+      {brand.direccion} · {brand.ciudad}, {brand.estado}
     </p>
   </div>
 
   <div class="border-t border-white/10 py-4">
     <div class="mx-auto flex w-[var(--container)] flex-col items-center gap-2 text-center text-xs text-white/35 sm:flex-row sm:justify-between sm:text-left">
-      <p>© {year} {SITE.name}</p>
+      <p>© {year} {brand.nombre}</p>
       <nav class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label="Legal">
         {
           legal.map((item) => (

@@ -6,6 +6,8 @@ import Footer from "../components/ui/Footer.astro";
 import { CartTicket } from "../components/cart/Cart";
 import { GlobalSearch } from "../components/search/GlobalSearch";
 import { SITE } from "../data/site";
+import { getSiteContent } from "../lib/catalog";
+import { buildBrandCssOverride, resolveBrand } from "../lib/brand";
 import { parseOpeningHours } from "../lib/hours";
 import { resolveMediaSrc } from "../lib/img";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
@@ -29,9 +31,13 @@ interface Props {
   lcpImage?: { href: string; srcset?: string; sizes?: string };
 }
 
+const siteContent: Record<string, string> = await getSiteContent().catch(() => ({}));
+const brand = resolveBrand(siteContent);
+const brandCss = buildBrandCssOverride(brand.colorPrimario);
+
 const {
-  title = `${SITE.name} — ${SITE.tagline}`,
-  description = `${SITE.tagline}. Delivery y pick-up en ${SITE.city}. Pedí por WhatsApp.`,
+  title = `${brand.nombre} — ${brand.tagline}`,
+  description = `${brand.tagline}. Delivery y pick-up en ${brand.ciudad}. Pedí por WhatsApp.`,
   image = "/media/burger-bacon.jpg",
   noCart = false,
   noIndex = false,
@@ -50,7 +56,7 @@ const ogImage = resolvedOgSource.startsWith("http")
   ? resolvedOgSource
   : new URL(resolvedOgSource, siteOrigin).href;
 const htmlTheme = forceTheme ?? undefined;
-const hoursParsed = parseOpeningHours(SITE.openingHours);
+const hoursParsed = parseOpeningHours(siteContent["ops.horario"] || SITE.openingHours);
 const opens = hoursParsed
   ? `${String(Math.floor(hoursParsed.openMin / 60)).padStart(2, "0")}:${String(hoursParsed.openMin % 60).padStart(2, "0")}`
   : "17:00";
@@ -77,7 +83,7 @@ const closes = hoursParsed
     {noIndex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonical.href} />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:site_name" content={brand.nombre} />
     <meta property="og:locale" content="es_VE" />
     <meta property="og:url" content={canonical.href} />
     <meta property="og:title" content={title} />
@@ -88,6 +94,7 @@ const closes = hoursParsed
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {brandCss && <style is:inline set:html={brandCss} />}
     <ClientRouter fallback="swap" />
     {archivoBlackUrl && (
       <link rel="preload" href={archivoBlackUrl} as="font" type="font/woff2" crossorigin />
@@ -111,15 +118,15 @@ const closes = hoursParsed
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",
       "@type": "Restaurant",
-      name: SITE.name,
+      name: brand.nombre,
       image: ogImage,
       servesCuisine: ["Comida venezolana", "Burgers", "Hot Dogs", "Street Food"],
       priceRange: "$$",
       address: {
         "@type": "PostalAddress",
-        streetAddress: SITE.address,
-        addressLocality: SITE.city,
-        addressRegion: SITE.state,
+        streetAddress: brand.direccion,
+        addressLocality: brand.ciudad,
+        addressRegion: brand.estado,
         addressCountry: "VE",
       },
       geo: {
@@ -144,8 +151,8 @@ const closes = hoursParsed
         },
       ],
       url: siteOrigin,
-      telephone: `+${SITE.whatsappE164}`,
-      sameAs: [SITE.instagramUrl],
+      telephone: `+${brand.whatsappE164}`,
+      sameAs: [brand.instagramUrl],
       acceptsReservations: false,
       hasMenu: `${siteOrigin}/menu`,
     })} />
@@ -157,11 +164,11 @@ const closes = hoursParsed
     >
       Ir al contenido
     </a>
-    {!noHeader && <Header />}
+    {!noHeader && <Header brand={brand} />}
     <main id="main" class:list={["flex min-h-0 flex-1 flex-col", lockViewport ? "overflow-hidden" : "overflow-x-clip"]}>
       <slot />
     </main>
-    {!noFooter && <Footer />}
+    {!noFooter && <Footer brand={brand} />}
     {!noCart && (
       <div id="cari-cart-root" transition:persist="cari-cart">
         <CartTicket client:load />
