@@ -118,11 +118,18 @@ export const POST: APIRoute = async ({ request }) => {
           headers,
         });
       }
-      const { data: foundCupon } = await supabase
+      const { data: foundCupon, error: cuponErr } = await supabase
         .from("cupones")
         .select("*")
         .eq("codigo", rawCupon)
         .maybeSingle();
+      if (cuponErr) {
+        logWarn("api.pedidos.cupon_lookup", cuponErr.message, { code: cuponErr.code });
+        return new Response(JSON.stringify({ ok: false, error: "Cupón no disponible" }), {
+          status: 400,
+          headers,
+        });
+      }
       if (!foundCupon) {
         return new Response(JSON.stringify({ ok: false, error: "Cupón no válido" }), {
           status: 400,
@@ -205,8 +212,12 @@ export const POST: APIRoute = async ({ request }) => {
           subtotal: priced.subtotal,
           descuento: priced.descuento,
           descuento_pct: priced.descuento_pct,
-          cupon_codigo: cuponRow?.codigo ?? null,
-          cupon_descuento: priced.cupon_descuento,
+          ...(cuponRow
+            ? {
+                cupon_codigo: cuponRow.codigo,
+                cupon_descuento: priced.cupon_descuento,
+              }
+            : {}),
           costo_envio: priced.costo_envio,
           zona_id: zonaId,
           total_bs: totalBs,

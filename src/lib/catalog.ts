@@ -8,6 +8,7 @@ import {
 } from "../data/menu";
 import { SITE } from "../data/site";
 import { parseModifierGroups, type ModifierGroup } from "./modificadores";
+import { logError } from "./observability";
 
 export type Promotion = {
   id: string;
@@ -188,9 +189,13 @@ export async function getAllItemsForPricing(): Promise<
     return [];
   }
 
-  const { data } = await client
+  const { data, error } = await client
     .from("items")
-    .select("id, titulo, precio, disponible, imagen_url, modificadores, media_assets(public_url)");
+    .select("*, media_assets(public_url)");
+  if (error) {
+    logError("catalog.getAllItemsForPricing", new Error(error.message), { code: error.code });
+    return [];
+  }
   if (!data?.length) return [];
   return data.map((r) => ({
     id: r.id,

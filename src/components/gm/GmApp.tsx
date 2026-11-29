@@ -691,6 +691,9 @@ export function GmApp() {
 
   async function saveItemFull(draft: EditableItem) {
     if (!supabase) return;
+    const existing = items.find((i) => i.id === draft.id);
+    const includeModificadores =
+      draft.modificadores.length > 0 || (existing?.modificadores?.length ?? 0) > 0;
     const { error: err } = await supabase
       .from("items")
       .update({
@@ -701,7 +704,7 @@ export function GmApp() {
         disponible: draft.disponible,
         destacado: draft.destacado,
         nuevo: draft.nuevo,
-        modificadores: draft.modificadores,
+        ...(includeModificadores ? { modificadores: draft.modificadores } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", draft.id);
