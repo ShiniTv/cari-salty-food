@@ -12,10 +12,11 @@ import {
   locationAgeMs,
   type DriverStatus,
 } from "../../lib/reparto";
-import { Badge, Card, EmptyState, Spinner } from "./ui";
+import { Badge, Card, EmptyState } from "./ui";
 import { LiveMap, type MapMarker } from "../map/LiveMap";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
+import { GmRepartoSkeleton } from "../ui/Skeletons";
 
 type Profile = { user_id: string; display_name: string | null };
 
@@ -111,17 +112,31 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
 
   useEffect(() => {
     let cancelled = false;
+    setFail("");
     void Promise.all([loadProfiles(), loadUbicaciones(), loadEntregas()]).then(() => {
-      if (!cancelled) {
-        setLoading(false);
-        setFail("");
-      }
+      if (!cancelled) setLoading(false);
     });
+    let entregasTimer: number | undefined;
+    const scheduleEntregas = () => {
+      window.clearTimeout(entregasTimer);
+      entregasTimer = window.setTimeout(() => void loadEntregas(), 350);
+    };
     const poll = window.setInterval(() => {
-      void loadUbicaciones();
-      void loadEntregas();
+      if (!document.hidden) {
+        void loadUbicaciones();
+        void loadEntregas();
+      }
     }, POLL_MS);
-    const tick = window.setInterval(() => setNow(Date.now()), TICK_MS);
+    const tick = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, TICK_MS);
+    const onVis = () => {
+      if (!document.hidden) {
+        void loadUbicaciones();
+        void loadEntregas();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
 
     const channel = supabase
       .channel("gm-reparto")
@@ -134,13 +149,15 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
         const row = payload.new as Ubicacion;
         setUbicaciones((prev) => [row, ...prev.filter((u) => u.user_id !== row.user_id)]);
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => void loadEntregas())
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, scheduleEntregas)
       .subscribe();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(entregasTimer);
       window.clearInterval(poll);
       window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVis);
       void supabase.removeChannel(channel);
     };
   }, [supabase, loadProfiles, loadUbicaciones, loadEntregas]);
@@ -201,11 +218,7 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
   }, [loadProfiles, loadUbicaciones, loadEntregas]);
 
   if (loading) {
-    return (
-      <div className="flex h-full min-h-[12rem] items-center justify-center gap-2 text-[13px] text-white/40">
-        <Spinner /> Cargando reparto…
-      </div>
-    );
+    return <GmRepartoSkeleton />;
   }
 
   return (

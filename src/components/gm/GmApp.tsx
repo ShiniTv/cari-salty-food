@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { User } from "@supabase/supabase-js";
-import { createBrowserClient, getStaffProfile, getSupabaseEnv } from "../../lib/supabase/client";
-import { ROLE_LABELS, ROUTE_LABELS, homeRouteForRole, type StaffRole } from "../../lib/roles";
-import { staffAuthMessage } from "../../lib/staffSignIn";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ROLE_LABELS } from "../../lib/roles";
 import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { validateMediaFile } from "../../lib/mediaUpload";
@@ -13,8 +10,6 @@ import {
   Icon,
   IconButton,
   PhotoPicker,
-  PillButton,
-  ScriptLogo,
   Segmented,
   Spinner,
   Toggle,
@@ -25,22 +20,47 @@ import {
   StaffIconButton,
   type StaffNavEntry,
 } from "../staff/StaffHeader";
-import { StaffSignIn } from "../staff/StaffSignIn";
+import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
+import {
+  GmContabilidadSkeleton,
+  GmMarcaSkeleton,
+  GmPedidosSkeleton,
+  GmRepartoSkeleton,
+  GmSalesSkeleton,
+  GmSplitPanelSkeleton,
+} from "../ui/Skeletons";
 import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
-import { ItemEditModal, toEditable, type EditableItem } from "./ItemEditModal";
-import { CommandPalette, type PaletteAction } from "./CommandPalette";
-import { PedidosDesk } from "./PedidosDesk";
-import { RepartoPanel } from "./RepartoPanel";
-import { SalesDashboard } from "./SalesDashboard";
+import type { EditableItem } from "./ItemEditModal";
+import type { PaletteAction } from "./CommandPalette";
 import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
-import { UsuariosPanel } from "./UsuariosPanel";
-import { MesasPanel } from "./MesasPanel";
-import { ContabilidadPanel } from "./ContabilidadPanel";
-import { MetodosPagoPanel } from "./MetodosPagoPanel";
-import { CuponesPanel } from "./CuponesPanel";
-import { MarcaPanel } from "./MarcaPanel";
 import { parseModifierGroups } from "../../lib/modificadores";
+
+const ItemEditModal = lazy(() => import("./ItemEditModal").then((m) => ({ default: m.ItemEditModal })));
+const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const PedidosDesk = lazy(() => import("./PedidosDesk").then((m) => ({ default: m.PedidosDesk })));
+const RepartoPanel = lazy(() => import("./RepartoPanel").then((m) => ({ default: m.RepartoPanel })));
+const SalesDashboard = lazy(() => import("./SalesDashboard").then((m) => ({ default: m.SalesDashboard })));
+const UsuariosPanel = lazy(() => import("./UsuariosPanel").then((m) => ({ default: m.UsuariosPanel })));
+const MesasPanel = lazy(() => import("./MesasPanel").then((m) => ({ default: m.MesasPanel })));
+const ContabilidadPanel = lazy(() => import("./ContabilidadPanel").then((m) => ({ default: m.ContabilidadPanel })));
+const MetodosPagoPanel = lazy(() => import("./MetodosPagoPanel").then((m) => ({ default: m.MetodosPagoPanel })));
+const CuponesPanel = lazy(() => import("./CuponesPanel").then((m) => ({ default: m.CuponesPanel })));
+const MarcaPanel = lazy(() => import("./MarcaPanel").then((m) => ({ default: m.MarcaPanel })));
+
+function toEditable(item: MenuItem): EditableItem {
+  return {
+    id: item.id,
+    title: item.title,
+    description: item.description,
+    price: item.price,
+    category: item.category,
+    disponible: item.disponible !== false,
+    destacado: !!item.destacado,
+    nuevo: !!item.nuevo,
+    modificadores: item.modificadores ? structuredClone(item.modificadores) : [],
+  };
+}
 import {
   DAY_OPTIONS,
   formatOpeningHours,
@@ -133,7 +153,7 @@ function toLocalItems(
 /* ------------------------------------------------------------------ */
 
 const compactField =
-  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none";
+  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]";
 
 const SITE_PHOTOS: { key: string; label: string; apartado: string; fallback: string }[] = [
   { key: "hero_bg", label: "Fondo del hero", apartado: "Inicio", fallback: "/media/hero-bg.avif" },
@@ -268,54 +288,21 @@ function StarPick({
 /* Panel skeleton (initial load)                                       */
 /* ------------------------------------------------------------------ */
 
-function PanelSkeleton() {
+/* ------------------------------------------------------------------ */
+
+export function GmApp({ session }: { session?: StaffSession } = {}) {
+  if (session) return <GmWorkspace session={session} />;
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--color-bg)]/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-[52px] w-[var(--container)] items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <ScriptLogo size="text-[1.35rem]" />
-            <span className="h-3 w-8 animate-pulse bg-white/10" />
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="h-3 w-40 animate-pulse bg-white/10" />
-            <span className="h-8 w-16 animate-pulse bg-white/10" />
-          </div>
-        </div>
-      </header>
-      <main className="flex-1">
-        <div className="mx-auto mt-5 w-[var(--container)] space-y-6">
-          <div className="h-8 w-44 animate-pulse bg-white/10" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="border border-white/10 bg-[var(--color-panel)] p-3">
-                <div className="aspect-[4/3] w-full animate-pulse bg-white/5" />
-                <div className="mt-3 h-4 w-3/4 animate-pulse bg-white/10" />
-                <div className="mt-2 h-4 w-1/3 animate-pulse bg-white/10" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </main>
-    </div>
+    <StaffAuthGate route="/gm" allowMagicLink>
+      {(s) => <GmWorkspace session={s} />}
+    </StaffAuthGate>
   );
 }
 
-/* ------------------------------------------------------------------ */
-
-export function GmApp() {
-  const { configured } = getSupabaseEnv();
-  const supabase = useMemo(() => createBrowserClient(), []);
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<StaffRole>("viewer");
-  const [displayName, setDisplayName] = useState<string | null>(null);
-  const isGm = role === "gm";
-  const [loading, setLoading] = useState(true);
+function GmWorkspace({ session }: { session: StaffSession }) {
+  const { supabase, user, role, displayName, logout } = session;
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [authMsg, setAuthMsg] = useState<string | null>(null);
-  const [authInfo, setAuthInfo] = useState<string | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("menu");
   const [pedidosPendientes, setPedidosPendientes] = useState(0);
   const [items, setItems] = useState<MenuItem[]>(MENU_ITEMS);
@@ -410,19 +397,11 @@ export function GmApp() {
       return next;
     });
 
-  /* ---- Load all remote data ---- */
+  /* ---- Load remote data (checks Supabase errors explicitly) ---- */
   const loadAll = useCallback(async () => {
-    if (!supabase) return;
     setRefreshing(true);
     try {
-      const [
-        { data: remoteItems },
-        { data: remoteContent },
-        { data: remoteMedia },
-        { data: remotePromos },
-        { data: remoteCats },
-        { data: remoteResenas },
-      ] = await Promise.all([
+      const [itemsRes, contentRes, mediaRes, promosRes, catsRes, resenasRes] = await Promise.all([
         supabase.from("items").select("*, media_assets(public_url)").order("orden"),
         supabase.from("site_content").select("section_key, field_key, value_text"),
         supabase.from("media_assets").select("*").order("created_at", { ascending: false }).limit(100),
@@ -435,11 +414,19 @@ export function GmApp() {
           .order("created_at", { ascending: false }),
       ]);
 
-      if (remoteItems?.length) {
-        const mediaUrlById = new Map((remoteMedia || []).map((m) => [m.id, m.public_url]));
-        setItems(toLocalItems(remoteItems, mediaUrlById));
+      const queryErr =
+        itemsRes.error ||
+        contentRes.error ||
+        mediaRes.error ||
+        promosRes.error ||
+        catsRes.error ||
+        resenasRes.error;
+
+      if (itemsRes.data?.length) {
+        const mediaUrlById = new Map((mediaRes.data || []).map((m) => [m.id, m.public_url]));
+        setItems(toLocalItems(itemsRes.data, mediaUrlById));
       }
-      if (remoteContent?.length) {
+      if (contentRes.data?.length) {
         const pagoDefaults: ContentRow[] = [
           { section_key: "pago", field_key: "titular", value_text: "Cari Salty Food" },
           { section_key: "pago", field_key: "pago_movil", value_text: "0426-0478368" },
@@ -451,7 +438,7 @@ export function GmApp() {
               "Realizá el pago por Pago Móvil o transferencia y subí el comprobante en tu enlace de pedido.",
           },
         ];
-        const merged = [...(remoteContent as ContentRow[])];
+        const merged = [...(contentRes.data as ContentRow[])];
         for (const d of pagoDefaults) {
           if (!merged.some((r) => r.section_key === d.section_key && r.field_key === d.field_key)) {
             merged.push(d);
@@ -459,13 +446,15 @@ export function GmApp() {
         }
         setContent(merged);
       }
-      if (remoteMedia) setMedia(remoteMedia as MediaRow[]);
-      if (remotePromos) setPromos(remotePromos as PromoRow[]);
-      if (remoteResenas) setResenas(remoteResenas as ResenaRow[]);
-      if (remoteCats?.length) {
-        setCategories(remoteCats.map((c) => ({ id: c.id as MenuCategory["id"], nombre: c.nombre, orden: c.orden })));
+      if (mediaRes.data) setMedia(mediaRes.data as MediaRow[]);
+      if (promosRes.data) setPromos(promosRes.data as PromoRow[]);
+      if (resenasRes.data) setResenas(resenasRes.data as ResenaRow[]);
+      if (catsRes.data?.length) {
+        setCategories(
+          catsRes.data.map((c) => ({ id: c.id as MenuCategory["id"], nombre: c.nombre, orden: c.orden })),
+        );
       }
-      setLoadError("");
+      setLoadError(queryErr ? queryErr.message || "No pudimos cargar algunos datos del panel." : "");
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Error cargando datos.");
     } finally {
@@ -474,52 +463,39 @@ export function GmApp() {
   }, [supabase]);
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-    const sync = async (u: User | null) => {
-      setUser(u);
-      if (!u) {
-        setRole("viewer");
-        setDisplayName(null);
-        return;
-      }
-      const profile = await getStaffProfile(supabase, u.id);
-      setRole(profile.role);
-      setDisplayName(profile.displayName);
-      if (profile.role === "gm") await loadAll();
-    };
-    supabase.auth.getSession().then(async ({ data }) => {
-      await sync(data.session?.user ?? null);
-      setLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "INITIAL_SESSION") return;
-      void sync(session?.user ?? null);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [supabase, loadAll]);
+    void loadAll();
+  }, [loadAll]);
 
   /* ---- Sidebar badge: PedidosDesk only mounts on its own tab, so count here ---- */
   useEffect(() => {
-    if (!supabase || !isGm) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const count = async () => {
+      if (document.hidden) return;
       const { count: n } = await supabase
         .from("pedidos")
         .select("id", { count: "exact", head: true })
         .in("estado", ["nuevo", "esperando_pago", "pago_en_revision", "pagado"]);
       setPedidosPendientes(n ?? 0);
     };
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void count(), 350);
+    };
     void count();
     const channel = supabase
       .channel("gm-pedidos-count")
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => void count())
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, schedule)
       .subscribe();
+    const onVisible = () => {
+      if (!document.hidden) void count();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };
-  }, [supabase, isGm]);
+  }, [supabase]);
 
   /* ---- Keyboard shortcuts (ignore while typing) ---- */
   useEffect(() => {
@@ -534,6 +510,7 @@ export function GmApp() {
       else if (k === "s") setTab("salon");
       else if (k === "v") setTab("ventas");
       else if (k === "p") setTab("promos");
+      else if (k === "b") setTab("marca");
       else if (k === "i") setTab("media");
       else if (k === "r") setTab("reseñas");
       else if (k === "c") setTab("contenido");
@@ -622,42 +599,6 @@ export function GmApp() {
     if (!q) return media;
     return media.filter((m) => (m.alt || m.path).toLowerCase().includes(q));
   }, [media, mediaSearch]);
-
-  async function login(email: string, password: string): Promise<boolean> {
-    if (!supabase) return false;
-    setAuthBusy(true);
-    setAuthMsg(null);
-    setAuthInfo(null);
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    setAuthBusy(false);
-    if (authError) {
-      setAuthMsg(staffAuthMessage(authError));
-      return false;
-    }
-    return true;
-  }
-
-  async function magicLink(email: string) {
-    if (!supabase) return;
-    if (!email) {
-      setAuthMsg("Escribí el correo primero.");
-      setAuthInfo(null);
-      return;
-    }
-    setAuthBusy(true);
-    setAuthMsg(null);
-    const { error: authError } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: `${window.location.origin}/gm` },
-    });
-    setAuthBusy(false);
-    if (authError) setAuthMsg(staffAuthMessage(authError));
-    else setAuthInfo("Si la cuenta existe, vas a recibir un correo para entrar.");
-  }
-
-  async function logout() {
-    await supabase?.auth.signOut();
-  }
 
   /* ---- Items: patch (optimistic + rollback + toast) ---- */
   async function saveItemPatch(item: MenuItem, patch: Partial<MenuItem>) {
@@ -866,7 +807,7 @@ export function GmApp() {
       error(check.error);
       return;
     }
-    const ext = file.name.split(".").pop() || "bin";
+    const ext = check.ext;
     const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
     const kind = file.type.startsWith("video/") ? "video" : "image";
     const { error: upErr } = await supabase.storage.from("menu-media").upload(path, file, {
@@ -934,7 +875,7 @@ export function GmApp() {
       return;
     }
     markSaving(item.id, true);
-    const ext = file.name.split(".").pop() || "bin";
+    const ext = check.ext;
     const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
     const { error: upErr } = await supabase.storage.from("menu-media").upload(path, file, {
       cacheControl: "3600",
@@ -977,7 +918,7 @@ export function GmApp() {
       error(check.error);
       return;
     }
-    const ext = file.name.split(".").pop() || "bin";
+    const ext = check.ext;
     const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
     const { error: upErr } = await supabase.storage.from("menu-media").upload(path, file, {
       cacheControl: "3600",
@@ -1012,7 +953,7 @@ export function GmApp() {
       error(check.error);
       return;
     }
-    const ext = file.name.split(".").pop() || "bin";
+    const ext = check.ext;
     const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
     const { error: upErr } = await supabase.storage.from("menu-media").upload(path, file, {
       cacheControl: "3600",
@@ -1093,7 +1034,7 @@ export function GmApp() {
         errors.push(`${catId}: ${check.error}`);
         continue;
       }
-      const ext = p.file.name.split(".").pop() || "bin";
+      const ext = check.ext;
       const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
       const { error: upErr } = await supabase.storage.from("menu-media").upload(path, p.file, {
         cacheControl: "3600",
@@ -1392,96 +1333,6 @@ export function GmApp() {
     return content.find((r) => r.section_key === section && r.field_key === field)?.value_text ?? fallback;
   }
 
-  /* -------------------------------------------------------------- */
-  /* States                                                          */
-  /* -------------------------------------------------------------- */
-
-  if (!configured) {
-    return (
-      <div className="flex min-h-svh flex-1 flex-col items-center justify-center px-5 py-12 text-center text-white">
-        <ScriptLogo size="text-4xl" />
-        <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.2em] text-[var(--color-muted)]">Acceso GM</p>
-        <h1 className="font-display mt-4 text-[clamp(2rem,5vw,2.75rem)] uppercase leading-none">Configurar Supabase</h1>
-        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[var(--color-muted)]">
-          Migraciones + usuario con <code className="text-[var(--color-orange)]">profiles.role = gm</code> y variables de entorno.
-        </p>
-        <Card className="mt-8 w-full max-w-md p-5">
-          <pre className="overflow-x-auto text-left text-xs leading-relaxed text-white/70">{`PUBLIC_SUPABASE_URL=
-PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=`}</pre>
-        </Card>
-        <p className="mt-5 text-xs text-white/40">
-          Luego: <code>update profiles set role=&apos;gm&apos; where user_id=&apos;...&apos;;</code>
-        </p>
-      </div>
-    );
-  }
-
-  if (loading) return <PanelSkeleton />;
-
-  /* ---------------- LOGIN ---------------- */
-  if (!user) {
-    return (
-      <StaffSignIn
-        heading="Entrar al panel"
-        hint="Cuenta de personal. Una vez adentro, el sistema te lleva a tu pantalla."
-        submitting={authBusy}
-        error={authMsg}
-        info={authInfo}
-        onSubmit={login}
-        extra={(mail) => (
-          <button
-            type="button"
-            disabled={authBusy}
-            onClick={() => void magicLink(mail)}
-            className="text-[14px] font-medium text-white/45 transition hover:text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-          >
-            Enviar enlace al correo
-          </button>
-        )}
-      />
-    );
-  }
-
-  /* ---------------- NO ADMIN ACCESS ---------------- */
-  if (!isGm) {
-    const home = homeRouteForRole(role);
-    return (
-      <div className="flex min-h-svh flex-1 flex-col items-center justify-center px-5 text-center text-white">
-        <ScriptLogo size="text-4xl" />
-        <h1 className="font-display mt-5 text-3xl uppercase leading-none">
-          {home ? "Esta no es tu pantalla" : "Sin acceso"}
-        </h1>
-        <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-[var(--color-muted)]">
-          Tu cuenta (<span className="text-white/80">{user.email}</span>) tiene el rol{" "}
-          <span className="text-white/80">{ROLE_LABELS[role]}</span>
-          {home ? ", que no abre el panel de administración." : (
-            <>
-              , sin acceso al sistema. Pedile a un administrador que te asigne un rol en{" "}
-              <code className="text-xs text-[var(--color-orange)]">profiles</code>.
-            </>
-          )}
-        </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          {home && (
-            <a
-              href={home}
-              className="inline-flex min-h-11 items-center bg-[var(--color-orange)] px-5 text-[15px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
-            >
-              Ir a {ROUTE_LABELS[home].toLowerCase()}
-            </a>
-          )}
-          <PillButton
-            onClick={logout}
-            className="min-h-11 border border-white/15 bg-white/[0.04] px-5 text-white hover:bg-white/10"
-          >
-            Cerrar sesión
-          </PillButton>
-        </div>
-      </div>
-    );
-  }
-
   /* ---------------- MAIN PANEL ---------------- */
   const navEntries: StaffNavEntry[] = [
     ...TAB_GROUPS.map((group) => ({
@@ -1541,7 +1392,7 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <main className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+        <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
           <h1 className="sr-only">
             {activeTab.label}
             {refreshing ? " · actualizando" : ""}
@@ -1907,7 +1758,9 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
                 />
               </div>
               {promosView === "cupones" && supabase ? (
-                <CuponesPanel supabase={supabase} />
+                <Suspense fallback={<GmSplitPanelSkeleton />}>
+                  <CuponesPanel supabase={supabase} />
+                </Suspense>
               ) : (
             <div className="staff-split">
               <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
@@ -2085,39 +1938,51 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
           )}
 
           {/* EQUIPO */}
-          {tab === "salon" && supabase && <MesasPanel supabase={supabase} />}
+          {tab === "salon" && supabase && (
+            <Suspense fallback={<GmSplitPanelSkeleton />}>
+              <MesasPanel supabase={supabase} />
+            </Suspense>
+          )}
 
           {tab === "equipo" && supabase && (
-            <UsuariosPanel
-              supabase={supabase}
-              currentUserId={user.id}
-              success={success}
-              error={error}
-            />
+            <Suspense fallback={<GmSplitPanelSkeleton />}>
+              <UsuariosPanel
+                supabase={supabase}
+                currentUserId={user.id}
+                success={success}
+                error={error}
+              />
+            </Suspense>
           )}
 
           {tab === "contabilidad" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
-              <ContabilidadPanel supabase={supabase} />
+              <Suspense fallback={<GmContabilidadSkeleton />}>
+                <ContabilidadPanel supabase={supabase} />
+              </Suspense>
             </div>
           )}
 
           {tab === "pagos" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
-              <MetodosPagoPanel supabase={supabase} success={success} error={error} />
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <MetodosPagoPanel supabase={supabase} success={success} error={error} />
+              </Suspense>
             </div>
           )}
 
           {tab === "marca" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
-              <MarcaPanel
-                supabase={supabase}
-                mediaImages={media
-                  .filter((m) => m.kind === "image")
-                  .map((m) => ({ id: m.id, public_url: m.public_url, alt: m.alt }))}
-                success={success}
-                error={error}
-              />
+              <Suspense fallback={<GmMarcaSkeleton />}>
+                <MarcaPanel
+                  supabase={supabase}
+                  mediaImages={media
+                    .filter((m) => m.kind === "image")
+                    .map((m) => ({ id: m.id, public_url: m.public_url, alt: m.alt }))}
+                  success={success}
+                  error={error}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -2691,31 +2556,41 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
 
           {tab === "pedidos" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
-              <PedidosDesk supabase={supabase} success={success} error={error} />
+              <Suspense fallback={<GmPedidosSkeleton />}>
+                <PedidosDesk supabase={supabase} success={success} error={error} />
+              </Suspense>
             </div>
           )}
           {tab === "reparto" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
-              <RepartoPanel supabase={supabase} />
+              <Suspense fallback={<GmRepartoSkeleton />}>
+                <RepartoPanel supabase={supabase} />
+              </Suspense>
             </div>
           )}
           {tab === "ventas" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
-              <SalesDashboard supabase={supabase} />
+              <Suspense fallback={<GmSalesSkeleton />}>
+                <SalesDashboard supabase={supabase} />
+              </Suspense>
             </div>
           )}
-        </main>
+        </div>
       </div>
 
       {/* Overlays */}
       <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
-      <CommandPalette
-        items={items}
-        promoTitles={promos.map((p) => ({ id: p.id, titulo: p.titulo }))}
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onAction={handlePaletteAction}
-      />
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            items={items}
+            promoTitles={promos.map((p) => ({ id: p.id, titulo: p.titulo }))}
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            onAction={handlePaletteAction}
+          />
+        </Suspense>
+      )}
       <ToastHost toasts={toasts} onDismiss={dismiss} onAction={(id) => {
         const t = toasts.find((x) => x.id === id);
         t?.action?.onAction();
@@ -2723,7 +2598,9 @@ SUPABASE_SERVICE_ROLE_KEY=`}</pre>
       }} />
 
       {editItem && (
-        <ItemEditModal item={editItem} onClose={() => setEditItem(null)} onSave={saveItemFull} />
+        <Suspense fallback={null}>
+          <ItemEditModal item={editItem} onClose={() => setEditItem(null)} onSave={saveItemFull} />
+        </Suspense>
       )}
 
       {editPromo && (

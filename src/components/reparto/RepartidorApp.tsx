@@ -8,6 +8,8 @@ import type { PedidoEstado } from "../../lib/orders";
 import { formatPrice } from "../../data/menu";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
+import { useBrand } from "../../lib/useBrand";
+import { RepartoListSkeleton } from "../ui/Skeletons";
 import {
   isValidLatLng,
   mapsDirectionsUrl,
@@ -108,13 +110,15 @@ function itemCount(items: unknown): number {
   return items.reduce((n: number, l: { qty?: number }) => n + (l.qty || 0), 0);
 }
 
-export function RepartidorApp() {
-  return <StaffAuthGate route="/reparto">{(session) => <RepartidorDesk session={session} />}</StaffAuthGate>;
+export function RepartidorApp({ session }: { session?: StaffSession } = {}) {
+  if (session) return <RepartidorDesk session={session} />;
+  return <StaffAuthGate route="/reparto">{(s) => <RepartidorDesk session={s} />}</StaffAuthGate>;
 }
 
 function RepartidorDesk({ session }: { session: StaffSession }) {
   const { supabase, user, role, displayName, logout } = session;
   const usdVes = useUsdVesRate();
+  const brand = useBrand();
   const [pedidos, setPedidos] = useState<RepartoPedido[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -127,11 +131,19 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
   const [isIOS, setIsIOS] = useState(false);
   const [disponibles, setDisponibles] = useState<Disponible[]>([]);
   const [tomandoId, setTomandoId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const gps = useGpsSharing(supabase, user.id, enTurno);
 
   useEffect(() => {
     setIsIOS(isIosDevice());
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 10_000);
+    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -173,14 +185,27 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
 
   useEffect(() => {
     void fetchPedidos();
-    const timer = window.setInterval(() => void fetchPedidos(), POLL_MS);
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void fetchPedidos(), 350);
+    };
+    const poll = window.setInterval(() => {
+      if (!document.hidden) void fetchPedidos();
+    }, POLL_MS);
+    const onVis = () => {
+      if (!document.hidden) void fetchPedidos();
+    };
+    document.addEventListener("visibilitychange", onVis);
     // RLS already limits the stream to this courier's orders.
     const channel = supabase
       .channel(`reparto-${user.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => void fetchPedidos())
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, schedule)
       .subscribe();
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVis);
       void supabase.removeChannel(channel);
     };
   }, [supabase, user.id, fetchPedidos]);
@@ -204,7 +229,9 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
       return;
     }
     void fetchDisponibles();
-    const timer = window.setInterval(() => void fetchDisponibles(), 15_000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void fetchDisponibles();
+    }, 15_000);
     return () => window.clearInterval(timer);
   }, [enTurno, fetchDisponibles]);
 
@@ -335,7 +362,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
         }
       />
 
-      <main className="cari-scroll-ghost mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+      <div className="cari-scroll-ghost mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <h1 className="sr-only">Mis entregas, {activos.length} activas</h1>
 
         {notice && (
@@ -359,7 +386,27 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                 {enTurno ? "En turno" : "Fuera de turno"}
               </p>
             </div>
-            <Badge tone={enTurno ? "green" : "neutral"}>{enTurno ? "Compartiendo GPS" : "Sin GPS"}</Badge>
+            <Badge
+              tone={
+                !enTurno
+                  ? "neutral"
+                  : gps.status === "activo"
+                    ? "green"
+                    : gps.status === "buscando"
+                      ? "orange"
+                      : "red"
+              }
+            >
+              {!enTurno
+                ? "Sin GPS"
+                : gps.status === "activo"
+                  ? "Compartiendo GPS"
+                  : gps.status === "buscando"
+                    ? "Buscando GPS"
+                    : gps.status === "sin_permiso"
+                      ? "Sin permiso GPS"
+                      : "GPS sin señal"}
+            </Badge>
           </div>
 
           <button
@@ -378,7 +425,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                 {gpsCopy.text}
                 {gps.status === "activo" && gps.fix && ` · precisión ${Math.round(gps.fix.accuracy)} m`}
               </p>
-              {gps.sentAt && <p className="text-[12px] text-white/40">Última ubicación enviada {formatHace(Date.now() - gps.sentAt)}</p>}
+              {gps.sentAt && <p className="text-[12px] text-white/40">Última ubicación enviada {formatHace(now - gps.sentAt)}</p>}
               {gps.sendError && <p className="text-[12px] text-red-300">No se envía la ubicación: {gps.sendError}</p>}
               {isIOS && (
                 <p className="text-[12px] leading-relaxed text-amber-200/90">
@@ -448,9 +495,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
           </div>
 
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-white/40">
-              <Spinner /> Cargando entregas…
-            </div>
+            <RepartoListSkeleton />
           ) : activos.length === 0 ? (
             <EmptyState
               icon="clock"
@@ -465,7 +510,8 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                 const needsCobro = entregaRequiereCobro(p.estado, p.pagado_at);
                 const pin = isValidLatLng({ lat: p.lat ?? undefined, lng: p.lng ?? undefined });
                 const busy = busyId === p.id;
-                const address = [p.direccion, "San Fernando de Apure, Venezuela"].filter(Boolean).join(", ");
+                const citySuffix = [brand.ciudad, brand.estado, "Venezuela"].filter(Boolean).join(", ");
+                const address = [p.direccion, citySuffix].filter(Boolean).join(", ");
                 const telDigits = p.telefono ? waNumber(p.telefono) : null;
                 const open = cobroId === p.id;
                 return (
@@ -622,7 +668,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
             </ul>
           </section>
         )}
-      </main>
+      </div>
     </div>
   );
 }

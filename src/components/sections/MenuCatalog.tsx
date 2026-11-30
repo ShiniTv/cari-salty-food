@@ -49,9 +49,19 @@ function splitTitle(nombre: string): { lead: string; accent: string } {
   return { lead, accent };
 }
 
-function MenuRow({ item, catId, skin }: { item: MenuItem; catId: string; skin: CatSkin }) {
+function MenuRow({
+  item,
+  catId,
+  skin,
+  thumbUrl,
+}: {
+  item: MenuItem;
+  catId: string;
+  skin: CatSkin;
+  thumbUrl?: string;
+}) {
   const soldOut = item.disponible === false;
-  const thumbSrc = resolveMediaSrc(item.image || CAT_IMG[catId]);
+  const thumbSrc = thumbUrl || resolveMediaSrc(item.image || CAT_IMG[catId]);
   const titleCls =
     skin === "orange"
       ? "text-white"
@@ -68,12 +78,15 @@ function MenuRow({ item, catId, skin }: { item: MenuItem; catId: string; skin: C
 
   return (
     <article
-      className={`grid grid-cols-[auto_1fr_auto] items-center gap-3 py-3 sm:gap-3.5 ${soldOut ? "opacity-55" : ""}`}
+      id={item.id}
+      className={`grid scroll-mt-[calc(var(--header-h)+1rem)] grid-cols-[auto_1fr_auto] items-center gap-3 py-3 sm:gap-3.5 ${soldOut ? "opacity-55" : ""}`}
     >
       {thumbSrc ? (
         <img
           src={thumbSrc}
           alt=""
+          width={56}
+          height={56}
           loading="lazy"
           decoding="async"
           className={`h-12 w-12 shrink-0 rounded-[var(--radius-sm)] object-cover sm:h-14 sm:w-14 ${
@@ -160,7 +173,15 @@ function MenuRow({ item, catId, skin }: { item: MenuItem; catId: string; skin: C
   );
 }
 
-function CategoryBlock({ cat, items }: { cat: MenuCategory; items: MenuItem[] }) {
+function CategoryBlock({
+  cat,
+  items,
+  thumbs,
+}: {
+  cat: MenuCategory;
+  items: MenuItem[];
+  thumbs?: Record<string, string>;
+}) {
   const list = items.filter((i) => i.category === cat.id).sort((a, b) => a.orden - b.orden);
   if (!list.length) return null;
 
@@ -191,7 +212,7 @@ function CategoryBlock({ cat, items }: { cat: MenuCategory; items: MenuItem[] })
     <section
       id={cat.id}
       data-cat-block={cat.id}
-      className={`scroll-mt-[calc(var(--header-h)+0.75rem)] ${colClass(cat.id)} ${shell}`}
+      className={`cari-cv scroll-mt-[calc(var(--header-h)+0.75rem)] ${colClass(cat.id)} ${shell}`}
     >
       <div className={`mb-3 flex flex-wrap items-end gap-2 pb-2 ${skin === "ink" ? `border-b ${rule}` : ""}`}>
         <h2 className="font-display text-[1.75rem] uppercase leading-none sm:text-[2.15rem]">
@@ -206,7 +227,7 @@ function CategoryBlock({ cat, items }: { cat: MenuCategory; items: MenuItem[] })
       </div>
       <div className={`divide-y ${rowRule}`}>
         {list.map((item) => (
-          <MenuRow key={item.id} item={item} catId={cat.id} skin={skin} />
+          <MenuRow key={item.id} item={item} catId={cat.id} skin={skin} thumbUrl={thumbs?.[item.id]} />
         ))}
       </div>
     </section>
@@ -216,16 +237,35 @@ function CategoryBlock({ cat, items }: { cat: MenuCategory; items: MenuItem[] })
 export function MenuCatalog({
   categories,
   items,
+  thumbs,
 }: {
   categories: MenuCategory[];
   items: MenuItem[];
+  thumbs?: Record<string, string>;
 }) {
   const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
 
+  if (!items.length) {
+    return (
+      <div className="border border-white/10 bg-[var(--color-panel)] px-6 py-12 text-center" role="status">
+        <p className="font-display text-xl uppercase text-white">Menú en actualización</p>
+        <p className="mt-2 text-sm text-white/60">
+          Estamos actualizando nuestra carta. Recargá en unos segundos o escribinos por WhatsApp.
+        </p>
+        <a
+          href="/contacto"
+          className="mt-5 inline-flex min-h-11 items-center justify-center bg-[var(--color-orange)] px-5 text-sm font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+        >
+          Ir a contacto
+        </a>
+      </div>
+    );
+  }
+
   return (
-    <div className="cari-cv flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-10">
+    <div className="flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-10">
       {sorted.map((cat) => (
-        <CategoryBlock key={cat.id} cat={cat} items={items} />
+        <CategoryBlock key={cat.id} cat={cat} items={items} thumbs={thumbs} />
       ))}
     </div>
   );

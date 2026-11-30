@@ -22,7 +22,10 @@ import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cu
 import { SITE } from "../../data/site";
 
 export const POST: APIRoute = async ({ request }) => {
-  const headers = { "Content-Type": "application/json" };
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
 
   try {
     const ip = getClientIp(request);
@@ -198,6 +201,36 @@ export const POST: APIRoute = async ({ request }) => {
         : null;
     const referencia = body.tipo === "delivery" ? body.referencia?.trim() || null : null;
 
+    // Reservar cupón de forma atómica antes de insertar el pedido (cierra TOCTOU en max_usos).
+    let cuponReservedViaRpc = false;
+    if (cuponRow) {
+      const { data: redeemed, error: rpcErr } = await supabase.rpc("redeem_cupon", {
+        p_cupon_id: cuponRow.id,
+      });
+      if (!rpcErr) {
+        if (!redeemed) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Este cupón ya alcanzó su límite de usos o venció" }),
+            { status: 409, headers },
+          );
+        }
+        cuponReservedViaRpc = true;
+      } else {
+        // Fallback si la migración del RPC aún no se aplicó en esta base.
+        const missingFn =
+          rpcErr.code === "42883" ||
+          rpcErr.code === "PGRST202" ||
+          rpcErr.message.toLowerCase().includes("redeem_cupon");
+        if (!missingFn) {
+          logError("api.pedidos.redeem_cupon", rpcErr, { cuponId: cuponRow.id });
+          return new Response(
+            JSON.stringify({ ok: false, error: "No pudimos aplicar el cupón. Reintentá." }),
+            { status: 502, headers },
+          );
+        }
+      }
+    }
+
     let inserted: { id: string; codigo: string } | null = null;
     let lastError: string | null = null;
 
@@ -247,6 +280,10 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     if (!inserted) {
+      if (cuponRow && cuponReservedViaRpc) {
+        const { error: relErr } = await supabase.rpc("release_cupon", { p_cupon_id: cuponRow.id });
+        if (relErr) logError("api.pedidos.release_cupon", relErr, { cuponId: cuponRow.id });
+      }
       logWarn(
         "api.pedidos.insert_failed",
         lastError || "insert failed",
@@ -259,13 +296,12 @@ export const POST: APIRoute = async ({ request }) => {
           stored: false,
           error:
             "No pudimos guardar el pedido en el sistema. Escribinos por WhatsApp para confirmarlo.",
-          detail: lastError,
         }),
         { status: 502, headers },
       );
     }
 
-    if (cuponRow) {
+    if (cuponRow && !cuponReservedViaRpc) {
       await supabase
         .from("cupones")
         .update({ usos_actuales: (cuponRow.usos_actuales || 0) + 1 })

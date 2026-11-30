@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORIES } from "../../data/menu";
 import { POS_TIPOS, TIPO_LABELS, type MetodoPago, type PosTipo } from "../../lib/pos";
+import { modifiersKey, parseModifierGroups, type SelectedModifier } from "../../lib/modificadores";
+import { useModalLock } from "../../lib/useModalLock";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { formatVes, resolveBsTotal } from "../../lib/money";
+import { ModifierModal } from "../cart/ModifierModal";
 import { Badge, Card, EmptyState, inputClass, Spinner, Toggle } from "../gm/ui";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
-import { usd, type CatalogSnapshot, type TicketLine } from "./types";
+import { usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "./types";
 
 type SubmitResult = { ok: true; codigo: string; total: number } | { ok: false; error: string };
 
@@ -44,12 +47,19 @@ export function Register({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
+  const [modItem, setModItem] = useState<CatalogItem | null>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
   const ticketDialogRef = useRef<HTMLElement | null>(null);
   const ticketTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalLock({
+    open: catOpen,
+    containerRef: catDialogRef,
+    onClose: () => setCatOpen(false),
+  });
 
   useEffect(() => {
     if (!ticketOpen) return;
@@ -92,31 +102,47 @@ export function Register({
     };
   }, [ticketOpen]);
 
-  useEffect(() => {
-    if (!catOpen) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setCatOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    requestAnimationFrame(() => {
-      const selected = catDialogRef.current?.querySelector<HTMLElement>("button[aria-current]");
-      const firstCat = catDialogRef.current?.querySelector<HTMLElement>("ul button");
-      (selected ?? firstCat)?.focus();
-    });
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      (previous ?? catTriggerRef.current)?.focus();
-    };
-  }, [catOpen]);
+  const addLine = useCallback(
+    (
+      item: { id: string; title: string; price: number },
+      opts?: { qty?: number; notes?: string; modificadores?: SelectedModifier[]; modificadoresLabels?: string[] },
+    ) => {
+      const mKey = modifiersKey(opts?.modificadores);
+      const n = opts?.notes?.trim() || undefined;
+      const inc = Math.max(1, Math.min(50, opts?.qty ?? 1));
+      setLines((prev) => {
+        const hit = prev.find(
+          (l) => l.id === item.id && (l.notes || "") === (n || "") && modifiersKey(l.modificadores) === mKey,
+        );
+        if (hit) return prev.map((l) => (l === hit ? { ...l, qty: Math.min(50, l.qty + inc) } : l));
+        return [
+          ...prev,
+          {
+            id: item.id,
+            title: item.title,
+            price: item.price,
+            qty: inc,
+            notes: n,
+            modificadores: opts?.modificadores,
+            modificadoresLabels: opts?.modificadoresLabels,
+          },
+        ];
+      });
+    },
+    [],
+  );
 
-  const add = useCallback((item: { id: string; title: string; price: number }) => {
-    setLines((prev) => {
-      const hit = prev.find((l) => l.id === item.id && !l.notes);
-      if (hit) return prev.map((l) => (l === hit ? { ...l, qty: Math.min(50, l.qty + 1) } : l));
-      return [...prev, { id: item.id, title: item.title, price: item.price, qty: 1 }];
-    });
-  }, []);
+  const add = useCallback(
+    (item: CatalogItem) => {
+      const groups = parseModifierGroups(item.modificadores);
+      if (groups.length > 0) {
+        setModItem({ ...item, modificadores: groups });
+        return;
+      }
+      addLine(item);
+    },
+    [addLine],
+  );
 
   const setQty = useCallback((index: number, delta: number) => {
     setLines((prev) =>
@@ -177,7 +203,13 @@ export function Register({
     setSending(true);
     setError(null);
     const result = await onSubmit({
-      items_json: lines.map((l) => ({ id: l.id, qty: l.qty, notes: l.notes || undefined })),
+      items_json: lines.map((l) => ({
+        id: l.id,
+        qty: l.qty,
+        notes: l.notes || undefined,
+        modificadores: l.modificadores,
+        modificadoresLabels: l.modificadoresLabels,
+      })),
       tipo,
       nombre_cliente: nombre.trim() || null,
       telefono: telefono.trim() || null,
@@ -228,7 +260,7 @@ export function Register({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar producto…"
-              className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
+              className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
             />
             {search && (
               <button
@@ -310,7 +342,7 @@ export function Register({
         aria-modal={ticketOpen ? true : undefined}
         className={`${ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] block max-h-[88svh]" : "hidden"} min-h-0 md:static md:flex md:h-full md:max-h-full md:overflow-hidden`}
       >
-        <Card className="flex max-h-[88svh] min-h-0 flex-col overflow-hidden border-b-0 p-3 shadow-[var(--shadow-lift)] md:h-full md:max-h-full md:border-b md:py-3 md:shadow-none">
+        <Card className="flex max-h-[88svh] min-h-0 flex-col overflow-hidden border-b-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] md:h-full md:max-h-full md:border-b md:py-3 md:shadow-none">
           <header className="flex shrink-0 items-center justify-between border-b border-white/10 pb-1.5">
             <div className="flex items-center gap-2">
               <span className="text-[var(--color-orange)]">
@@ -356,6 +388,11 @@ export function Register({
                     <div className="flex items-center gap-2">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-medium leading-snug text-white">{line.title}</p>
+                        {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                          <p className="mt-0.5 text-[11px] leading-snug text-white/50">
+                            {line.modificadoresLabels.join(" · ")}
+                          </p>
+                        )}
                         <button
                           type="button"
                           onClick={() => setNoteFor(noteFor === `${line.id}-${i}` ? null : `${line.id}-${i}`)}
@@ -370,7 +407,7 @@ export function Register({
                             type="button"
                             onClick={() => setQty(i, -1)}
                             aria-label={`Quitar uno de ${line.title}`}
-                            className="inline-flex h-8 w-8 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white"
+                            className="inline-flex h-9 w-9 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white sm:h-8 sm:w-8"
                           >
                             <CariIcon name="minus" size={13} />
                           </button>
@@ -379,7 +416,7 @@ export function Register({
                             type="button"
                             onClick={() => setQty(i, 1)}
                             aria-label={`Agregar uno de ${line.title}`}
-                            className="inline-flex h-8 w-8 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white"
+                            className="inline-flex h-9 w-9 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white sm:h-8 sm:w-8"
                           >
                             <CariIcon name="plus" size={13} />
                           </button>
@@ -443,7 +480,7 @@ export function Register({
                       setMesa(found ? (found.etiqueta ? `${found.numero} · ${found.etiqueta}` : String(found.numero)) : "");
                     }}
                     aria-label="Mesa"
-                    className="h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
                   >
                     <option value="">Mesa (opcional)</option>
                     {mesas.map((m) => (
@@ -461,7 +498,7 @@ export function Register({
                     placeholder="Mesa (opcional)"
                     aria-label="Mesa"
                     maxLength={20}
-                    className="h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
                   />
                 ))}
               <input
@@ -471,7 +508,7 @@ export function Register({
                 placeholder={tipo === "local" ? "Nombre (opcional)" : "Nombre del cliente"}
                 aria-label="Nombre del cliente"
                 maxLength={80}
-                className={`h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none ${tipo !== "local" ? "col-span-2" : ""}`}
+                className={`h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px] ${tipo !== "local" ? "col-span-2" : ""}`}
               />
               {tipo !== "local" && (
                 <input
@@ -481,7 +518,7 @@ export function Register({
                   placeholder={tipo === "delivery" ? "Teléfono (requerido)" : "Teléfono (opcional)"}
                   aria-label="Teléfono del cliente"
                   maxLength={30}
-                  className="col-span-2 h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                  className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
                 />
               )}
               {tipo === "delivery" && (
@@ -493,20 +530,26 @@ export function Register({
                     placeholder="Dirección"
                     aria-label="Dirección de entrega"
                     maxLength={240}
-                    className="col-span-2 h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                    className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
                   />
-                  <select
-                    value={zonaId}
-                    onChange={(e) => setZonaId(e.target.value)}
-                    aria-label="Zona de delivery"
-                    className="col-span-2 h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
-                  >
-                    {catalog.zonas.map((z) => (
-                      <option key={z.id} value={z.id}>
-                        {z.nombre} · {usd(z.costo_usd)}
-                      </option>
-                    ))}
-                  </select>
+                  {catalog.zonas.length > 0 ? (
+                    <select
+                      value={zonaId}
+                      onChange={(e) => setZonaId(e.target.value)}
+                      aria-label="Zona de delivery"
+                      className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                    >
+                      {catalog.zonas.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {z.nombre} · {usd(z.costo_usd)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="col-span-2 border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-200">
+                      Sin zonas de delivery configuradas (envío $0).
+                    </p>
+                  )}
                 </>
               )}
               <input
@@ -516,7 +559,7 @@ export function Register({
                 placeholder="Nota del pedido (opcional)"
                 aria-label="Nota general del pedido"
                 maxLength={500}
-                className="col-span-2 h-9 min-w-0 border border-white/10 bg-black/35 px-3 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
               />
             </div>
           </div>
@@ -667,6 +710,25 @@ export function Register({
           )}
         </span>
       </button>
+
+      {modItem && modItem.modificadores && (
+        <ModifierModal
+          open
+          item={modItem}
+          onClose={() => setModItem(null)}
+          onConfirm={({ qty, unitPrice, modificadores, modificadoresLabels, notes }) => {
+            addLine(
+              {
+                id: modItem.id,
+                title: modItem.title,
+                price: unitPrice,
+              },
+              { qty, notes, modificadores, modificadoresLabels },
+            );
+            setModItem(null);
+          }}
+        />
+      )}
     </div>
   );
 }

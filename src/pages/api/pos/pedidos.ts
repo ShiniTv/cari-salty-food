@@ -20,7 +20,10 @@ import { logError, logWarn } from "../../../lib/observability";
  * register, the shop is open.
  */
 export const POST: APIRoute = async ({ request }) => {
-  const headers = { "Content-Type": "application/json" };
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
 
   try {
     const auth = await authorizeStaff(request, ["gm", "recepcion", "mesero"]);
@@ -199,7 +202,7 @@ export const POST: APIRoute = async ({ request }) => {
         { alert: true },
       );
       return new Response(
-        JSON.stringify({ ok: false, error: "No pudimos guardar el pedido. Reintentá.", detail: lastError }),
+        JSON.stringify({ ok: false, error: "No pudimos guardar el pedido. Reintentá." }),
         { status: 502, headers },
       );
     }
@@ -227,7 +230,10 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const headers = { "Content-Type": "application/json" };
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
 
   try {
     const auth = await authorizeStaff(request, ["gm", "recepcion"]);

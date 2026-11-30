@@ -5,9 +5,10 @@ import { ROLE_LABELS, ROUTE_LABELS, STAFF_ROLES, homeRouteForRole, type StaffRol
 import { suggestPassword, type StaffUserRow } from "../../lib/staffUsers";
 import { Badge, Card, Icon, IconButton, Spinner } from "./ui";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
+import { SkeletonBlock } from "../ui/Skeletons";
 
 const compactField =
-  "w-full min-w-0 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:outline-none";
+  "w-full min-w-0 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]";
 
 const ROLE_TONES: Record<StaffRole, "orange" | "blue" | "green" | "neutral"> = {
   gm: "orange",
@@ -136,6 +137,9 @@ export function UsuariosPanel({
   }
 
   async function remove(user: StaffUserRow) {
+    if (!window.confirm(`¿Eliminar la cuenta de ${user.email}? Esta acción revoca el acceso inmediatamente.`)) {
+      return;
+    }
     setBusyId(user.user_id);
     const result = await call("DELETE", { user_id: user.user_id });
     if (result.ok) {
@@ -271,7 +275,13 @@ export function UsuariosPanel({
           </span>
         </div>
 
-        {!loading && users.length === 0 ? (
+        {loading ? (
+          <div className="space-y-2" role="status" aria-label="Cargando equipo">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonBlock key={i} className="h-16 w-full" />
+            ))}
+          </div>
+        ) : users.length === 0 ? (
           <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
             <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
               <CariIcon name="sparkle" size={18} />

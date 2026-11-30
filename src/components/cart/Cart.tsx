@@ -1,17 +1,21 @@
-﻿import { useEffect, useId, useMemo, useRef, useState } from "react";
+﻿import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useCart } from "../../lib/cart";
 import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
-import { modifiersKey } from "../../lib/modificadores";
+import { modifiersKey, parseModifierGroups, type ModifierGroup } from "../../lib/modificadores";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
-import { LocationPicker } from "../map/LocationPicker";
+import { ModifierModal } from "./ModifierModal";
 import type { LatLng } from "../../lib/geo";
 export { AddToCartButton } from "./AddToCartButton";
+
+const LocationPicker = lazy(() =>
+  import("../map/LocationPicker").then((m) => ({ default: m.LocationPicker })),
+);
 
 type CatalogItem = {
   id: string;
@@ -20,6 +24,8 @@ type CatalogItem = {
   disponible: boolean;
   image: string | null;
   category?: string;
+  description?: string;
+  modificadores?: ModifierGroup[];
 };
 
 type DeliveryZona = { id: string; nombre: string; costo_usd: number };
@@ -32,13 +38,13 @@ function setLenisLocked(locked: boolean) {
 }
 
 const fieldBase =
-  "mt-1 w-full bg-[var(--color-bg-elevated)] px-3 py-2 text-[13px] text-[var(--color-white)] placeholder:text-white/35 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+  "mt-1 w-full bg-[var(--color-bg-elevated)] px-3 py-2.5 text-base text-[var(--color-white)] placeholder:text-white/35 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:py-2 sm:text-[13px]";
 const fieldOk = `${fieldBase} border border-white/10`;
 const fieldError = `${fieldBase} border border-red-400/70`;
 const qtyBtn =
-  "inline-flex h-7 w-7 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+  "inline-flex h-9 w-9 items-center justify-center border border-white/10 text-white/75 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7 sm:w-7";
 const iconBtn =
-  "inline-flex h-8 w-8 shrink-0 items-center justify-center text-white/45 transition hover:text-white active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-white active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8";
 const kicker = "text-[10px] font-medium uppercase tracking-[0.16em] text-white/35";
 const ctaClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
@@ -88,7 +94,9 @@ export function CartTicket() {
   const [leaving, setLeaving] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [justAdded, setJustAdded] = useState<string | null>(null);
-  const usdVes = useUsdVesRate();
+  const [catalogStatus, setCatalogStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [suggestionModItem, setSuggestionModItem] = useState<MenuItem | null>(null);
+  const usdVes = useUsdVesRate(open || count > 0);
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -104,23 +112,28 @@ export function CartTicket() {
   const direccionErrId = useId();
   const snapshotRef = useRef(lines);
 
-  const catalogPool = liveItems.length
-    ? liveItems.map(
-        (i) =>
-          ({
-            id: i.id,
-            title: i.title,
-            price: i.price,
-            image: i.image || undefined,
-            category: (i.category || "extras") as MenuItem["category"],
-            description: "",
-            disponible: i.disponible,
-            orden: 0,
-            destacado: false,
-            nuevo: false,
-          }) satisfies MenuItem,
-      )
-    : MENU_ITEMS;
+  const catalogPool = useMemo<MenuItem[]>(
+    () =>
+      liveItems.length
+        ? liveItems.map(
+            (i) =>
+              ({
+                id: i.id,
+                title: i.title,
+                price: i.price,
+                image: i.image || undefined,
+                category: (i.category || "extras") as MenuItem["category"],
+                description: i.description ?? "",
+                disponible: i.disponible,
+                orden: 0,
+                destacado: false,
+                nuevo: false,
+                modificadores: parseModifierGroups(i.modificadores),
+              }) satisfies MenuItem,
+          )
+        : MENU_ITEMS,
+    [liveItems],
+  );
 
   /** Cross-sell: complementos fuera del carrito; preferimos ítems con foto. */
   const suggestions = useMemo(() => {
@@ -215,37 +228,41 @@ export function CartTicket() {
     return () => document.removeEventListener("astro:page-load", onNav);
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    fetch("/api/catalog")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (cancelled || !d?.ok) return;
-        const items = (d.items || []) as CatalogItem[];
-        setLiveItems(items);
-        setDescuentoPct(Number(d.descuento_pct) || 0);
-        setZonas((d.zonas || []) as DeliveryZona[]);
-        if (d.open) setShopOpen(d.open);
-        if (items.length) {
-          const removed = revalidate(items);
-          if (removed.length) {
-            setStaleNotice(
-              `Actualizamos el carrito: no disponibles — ${removed.join(", ")}.`,
-            );
-          } else {
-            setStaleNotice("");
-          }
+  const fetchLiveCatalog = useCallback(async () => {
+    setCatalogStatus("loading");
+    try {
+      const r = await fetch("/api/catalog");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = await r.json();
+      if (!d?.ok) throw new Error("Respuesta inválida");
+      const items = (d.items || []) as CatalogItem[];
+      setLiveItems(items);
+      setDescuentoPct(Number(d.descuento_pct) || 0);
+      setZonas((d.zonas || []) as DeliveryZona[]);
+      if (d.open) setShopOpen(d.open);
+      setCatalogStatus("ok");
+      if (items.length) {
+        const removed = revalidate(items);
+        if (removed.length) {
+          setStaleNotice(
+            `Actualizamos el carrito: no disponibles o requieren personalización — ${removed.join(", ")}.`,
+          );
+        } else {
+          setStaleNotice("");
         }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [open, revalidate]);
+      }
+    } catch {
+      setCatalogStatus("error");
+    }
+  }, [revalidate]);
 
   useEffect(() => {
-    if (!open || sheetView !== 3) return;
+    if (!open) return;
+    void fetchLiveCatalog();
+  }, [open, fetchLiveCatalog]);
+
+  useEffect(() => {
+    if (!open) return;
     const root = scrollRef.current;
     if (!root) return;
     const onFocus = (e: FocusEvent) => {
@@ -258,10 +275,10 @@ export function CartTicket() {
     };
     root.addEventListener("focusin", onFocus);
     return () => root.removeEventListener("focusin", onFocus);
-  }, [open, sheetView]);
+  }, [open]);
 
   useEffect(() => {
-    if (!open || sheetView !== 3) return;
+    if (!open) return;
     const vv = window.visualViewport;
     const root = scrollRef.current;
     if (!vv || !root) return;
@@ -277,7 +294,7 @@ export function CartTicket() {
       vv.removeEventListener("scroll", syncInset);
       root.style.paddingBottom = "";
     };
-  }, [open, sheetView]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -342,6 +359,10 @@ export function CartTicket() {
   }
 
   function addSuggestion(item: MenuItem) {
+    if (item.modificadores && item.modificadores.length > 0) {
+      setSuggestionModItem(item);
+      return;
+    }
     add(itemToCartLine(item));
     setJustAdded(item.id);
     window.clearTimeout(justAddedRef.current);
@@ -360,9 +381,17 @@ export function CartTicket() {
     if (!nombre.trim()) errs.nombre = "Ingresá tu nombre";
     if (telefono.trim().replace(/\D/g, "").length < 7) errs.telefono = "Ingresá un teléfono válido";
     if (tipo === "delivery" && !direccion.trim()) errs.direccion = "Ingresá dirección o punto de referencia";
-    if (tipo === "delivery" && !zonaId) errs.zona = "Seleccioná una zona de delivery";
+    if (tipo === "delivery" && !zonaId) {
+      errs.zona =
+        zonas.length === 0
+          ? "No hay zonas de delivery cargadas. Reintentá o elegí Pick-up."
+          : "Seleccioná una zona de delivery";
+    }
     if (errs.nombre || errs.telefono || errs.direccion || errs.zona) {
       setFieldErrors(errs);
+      if ((errs.zona || errs.direccion) && !errs.nombre && !errs.telefono) {
+        setSheetView(2);
+      }
       const first = errs.nombre ? nombreRef : errs.telefono ? telefonoRef : direccionRef;
       window.setTimeout(() => first.current?.focus(), 0);
       return;
@@ -742,11 +771,11 @@ export function CartTicket() {
                               </span>
                               <button
                                 type="button"
-                                className="inline-flex h-7 w-7 items-center justify-center text-white/35 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                className="ml-1 inline-flex h-9 w-9 items-center justify-center text-white/45 transition hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7 sm:w-7"
                                 onClick={() => removeLine(line)}
                                 aria-label={`Quitar ${line.title}`}
                               >
-                                <CariIcon name="trash" size={13} />
+                                <CariIcon name="trash" size={14} />
                               </button>
                             </div>
                           </div>
@@ -786,7 +815,7 @@ export function CartTicket() {
                                 type="button"
                                 onClick={() => addSuggestion(s)}
                                 aria-label={`Agregar ${s.title}`}
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center bg-[var(--color-orange)] text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center bg-[var(--color-orange)] text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7 sm:w-7"
                               >
                                 <CariMorphIcon from="plus" to="check" active={added} size={13} />
                               </button>
@@ -808,10 +837,10 @@ export function CartTicket() {
                           type="button"
                           onClick={() => setTipo("delivery")}
                           aria-pressed={tipo === "delivery"}
-                          className={`flex h-8 items-center justify-center gap-1.5 text-[12px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                          className={`flex h-11 items-center justify-center gap-1.5 text-[13px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[12px] ${
                             tipo === "delivery"
                               ? "bg-[var(--color-orange)] text-black"
-                              : "bg-[var(--color-bg)] text-white/55 hover:text-white"
+                              : "bg-[var(--color-bg)] text-white/60 hover:text-white"
                           }`}
                         >
                           <CariMorphIcon from="truck" to="check" active={tipo === "delivery"} size={14} />
@@ -821,10 +850,10 @@ export function CartTicket() {
                           type="button"
                           onClick={() => setTipo("pickup")}
                           aria-pressed={tipo === "pickup"}
-                          className={`flex h-8 items-center justify-center gap-1.5 text-[12px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                          className={`flex h-11 items-center justify-center gap-1.5 text-[13px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[12px] ${
                             tipo === "pickup"
                               ? "bg-[var(--color-orange)] text-black"
-                              : "bg-[var(--color-bg)] text-white/55 hover:text-white"
+                              : "bg-[var(--color-bg)] text-white/60 hover:text-white"
                           }`}
                         >
                           <CariMorphIcon from="home" to="check" active={tipo === "pickup"} size={14} />
@@ -855,6 +884,39 @@ export function CartTicket() {
                           )}
                         </label>
                       )}
+                      {tipo === "delivery" && zonas.length === 0 && (
+                        <div className="mt-3 border border-white/10 bg-white/[0.03] px-3 py-2.5 text-[12px] text-white/65">
+                          {catalogStatus === "loading" ? (
+                            <div className="h-5 w-44 motion-safe:animate-pulse bg-white/10" />
+                          ) : catalogStatus === "error" ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <span>No pudimos cargar las zonas de delivery.</span>
+                              <button
+                                type="button"
+                                onClick={() => void fetchLiveCatalog()}
+                                className="shrink-0 font-semibold text-[var(--color-orange)] underline"
+                              >
+                                Reintentar
+                              </button>
+                            </div>
+                          ) : (
+                            <p>
+                              Delivery sin zonas activas en este momento. Elegí{" "}
+                              <button
+                                type="button"
+                                onClick={() => setTipo("pickup")}
+                                className="font-semibold text-[var(--color-orange)] underline"
+                              >
+                                Pick-up
+                              </button>{" "}
+                              o consultá por WhatsApp.
+                            </p>
+                          )}
+                          {fieldErrors.zona && (
+                            <p className="mt-1.5 text-[12px] text-red-400">{fieldErrors.zona}</p>
+                          )}
+                        </div>
+                      )}
                       {tipo === "delivery" && (
                         <label className="mt-3 block">
                           <span className="text-[12px] font-medium text-[var(--color-muted)]">Dirección / referencia</span>
@@ -883,7 +945,13 @@ export function CartTicket() {
                             Punto en el mapa <span className="text-white/35">(opcional, ayuda al repartidor)</span>
                           </span>
                           <div className="mt-1.5">
-                            <LocationPicker value={pin} onChange={setPin} />
+                            <Suspense
+                              fallback={
+                                <div className="h-[220px] w-full border border-white/10 bg-white/[0.04] motion-safe:animate-pulse" />
+                              }
+                            >
+                              <LocationPicker value={pin} onChange={setPin} />
+                            </Suspense>
                           </div>
                           <label className="mt-2.5 block">
                             <span className="text-[12px] font-medium text-[var(--color-muted)]">Referencia</span>
@@ -1037,13 +1105,13 @@ export function CartTicket() {
                             }}
                             placeholder="Código de cupón"
                             aria-label="Código de cupón"
-                            className="min-w-0 flex-1 border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-[12px] uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/35 focus:border-[var(--color-orange)] focus:outline-none"
+                            className="min-w-0 flex-1 border border-white/15 bg-black/40 px-2.5 py-2 font-mono text-base uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/35 focus:border-[var(--color-orange)] focus:outline-none sm:py-1.5 sm:text-[12px]"
                           />
                           <button
                             type="button"
                             disabled={cuponBusy || !cuponInput.trim()}
                             onClick={() => void applyCupon()}
-                            className="shrink-0 border border-white/20 bg-white/[0.05] px-3 py-1.5 text-[12px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40"
+                            className="min-h-11 shrink-0 border border-white/20 bg-white/[0.05] px-3.5 text-[12px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40 sm:min-h-0 sm:py-1.5"
                           >
                             {cuponBusy ? "…" : "Aplicar"}
                           </button>
@@ -1105,7 +1173,12 @@ export function CartTicket() {
                       if (sheetView === 2) {
                         const errs: typeof fieldErrors = {};
                         if (tipo === "delivery") {
-                          if (zonas.length > 0 && !zonaId) errs.zona = "Elegí tu zona";
+                          if (!zonaId) {
+                            errs.zona =
+                              zonas.length === 0
+                                ? "No hay zonas de delivery cargadas. Reintentá o elegí Pick-up."
+                                : "Elegí tu zona";
+                          }
                           if (!direccion.trim()) errs.direccion = "Indicá la dirección";
                         }
                         if (Object.keys(errs).length) {
@@ -1150,6 +1223,29 @@ export function CartTicket() {
             )}
           </div>
         </div>
+      )}
+
+      {suggestionModItem && suggestionModItem.modificadores && (
+        <ModifierModal
+          open
+          item={suggestionModItem}
+          onClose={() => setSuggestionModItem(null)}
+          onConfirm={({ qty, unitPrice, modificadores, modificadoresLabels, notes }) => {
+            add({
+              ...itemToCartLine(suggestionModItem),
+              qty,
+              price: unitPrice,
+              notes: notes || undefined,
+              modificadores,
+              modificadoresLabels,
+            });
+            setJustAdded(suggestionModItem.id);
+            window.clearTimeout(justAddedRef.current);
+            justAddedRef.current = window.setTimeout(() => setJustAdded(null), 1100);
+            window.dispatchEvent(new CustomEvent("cari:cart-added", { detail: { title: suggestionModItem.title } }));
+            setSuggestionModItem(null);
+          }}
+        />
       )}
 
       <style>{`

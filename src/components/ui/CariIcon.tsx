@@ -1,9 +1,10 @@
 /**
- * System icons via morphicons + Lucide data nodes.
- * Prefer this over hand-rolled SVG for React islands and interactive buttons.
+ * System icons using Lucide data nodes.
+ * - `CariIcon`: pure lightweight SVG (zero morphicons state/animation overhead).
+ * - `CariMorphIcon`: uses `morphicons/react` only when morphing between two states.
  */
+import { createElement, type ComponentProps, type SVGProps } from "react";
 import { MorphIcon } from "morphicons/react";
-import type { ComponentProps } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -89,29 +90,32 @@ export function CariIcon({
   name,
   size = 18,
   strokeWidth = DEFAULT_STROKE,
-  spring = "snappy",
   className,
-  reducedMotion = "user",
   ...rest
 }: {
   name: CariIconName;
   size?: number;
   strokeWidth?: number;
-  spring?: MorphProps["spring"];
   className?: string;
-  reducedMotion?: MorphProps["reducedMotion"];
-} & Omit<MorphProps, "icon" | "from" | "to" | "size" | "strokeWidth" | "spring" | "className" | "reducedMotion">) {
+} & Omit<SVGProps<SVGSVGElement>, "width" | "height" | "strokeWidth" | "className">) {
+  const nodes = CARI_ICONS[name];
   return (
-    <MorphIcon
-      icon={CARI_ICONS[name]}
-      size={size}
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
       strokeWidth={strokeWidth}
-      spring={spring}
-      reducedMotion={reducedMotion}
+      strokeLinecap="round"
+      strokeLinejoin="round"
       className={className}
-      aria-hidden
+      aria-hidden="true"
       {...rest}
-    />
+    >
+      {nodes.map(([tag, attrs], idx) => createElement(tag, { ...attrs, key: idx }))}
+    </svg>
   );
 }
 

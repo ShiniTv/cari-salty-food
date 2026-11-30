@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
+import { parseModifierGroups, type ModifierGroup } from "../../lib/modificadores";
+import { useModalLock } from "../../lib/useModalLock";
 import { CariIcon } from "../ui/CariIcon";
+import { GlobalSearchSkeleton } from "../ui/Skeletons";
 
 type CatalogItem = {
   id: string;
@@ -12,6 +15,7 @@ type CatalogItem = {
   image: string | null;
   category?: string;
   description?: string;
+  modificadores?: ModifierGroup[];
 };
 
 function toMenuItem(row: CatalogItem): MenuItem {
@@ -26,11 +30,8 @@ function toMenuItem(row: CatalogItem): MenuItem {
     orden: 0,
     destacado: false,
     nuevo: false,
+    modificadores: parseModifierGroups(row.modificadores),
   };
-}
-
-function setBodyLocked(locked: boolean) {
-  document.body.style.overflow = locked ? "hidden" : "";
 }
 
 export function GlobalSearch() {
@@ -38,20 +39,29 @@ export function GlobalSearch() {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const loadCatalog = useCallback(async () => {
-    if (loaded) return;
+  const loadCatalog = useCallback(async (force = false) => {
+    if (loaded && !force) return;
+    setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/catalog");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.ok && Array.isArray(data.items)) {
         setItems(data.items);
         setLoaded(true);
+      } else {
+        throw new Error("Respuesta inválida del catálogo");
       }
     } catch {
-      /* fallback: empty results */
+      setLoadError("No pudimos cargar el menú. Revisá tu conexión e intentá de nuevo.");
+    } finally {
+      setLoading(false);
     }
   }, [loaded]);
 
@@ -66,10 +76,22 @@ export function GlobalSearch() {
     setQ("");
   }, []);
 
+  useModalLock({
+    open,
+    containerRef: panelRef,
+    onClose: closeSearch,
+    autoFocus: false,
+  });
+
   useEffect(() => {
     const onOpen = () => openSearch();
+    const onPageLoad = () => setOpen(false);
     window.addEventListener("cari:search-open", onOpen);
-    return () => window.removeEventListener("cari:search-open", onOpen);
+    document.addEventListener("astro:page-load", onPageLoad);
+    return () => {
+      window.removeEventListener("cari:search-open", onOpen);
+      document.removeEventListener("astro:page-load", onPageLoad);
+    };
   }, [openSearch]);
 
   useEffect(() => {
@@ -81,12 +103,6 @@ export function GlobalSearch() {
           t.tagName === "TEXTAREA" ||
           t.tagName === "SELECT" ||
           t.isContentEditable);
-
-      if (open && e.key === "Escape") {
-        e.preventDefault();
-        closeSearch();
-        return;
-      }
 
       if (typing && !(open && t === inputRef.current)) return;
 
@@ -102,20 +118,14 @@ export function GlobalSearch() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, closeSearch, openSearch]);
+  }, [open, openSearch]);
 
   useEffect(() => {
-    setBodyLocked(open);
-    if (open) {
-      const id = window.requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-      return () => {
-        window.cancelAnimationFrame(id);
-        setBodyLocked(false);
-      };
-    }
-    return () => setBodyLocked(false);
+    if (!open) return;
+    const id = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [open]);
 
   const results = useMemo(() => {
@@ -133,7 +143,7 @@ export function GlobalSearch() {
 
   return (
     <div
-      className="cari-search-overlay fixed inset-0 z-[70] flex items-start justify-center bg-black/55 px-4 pt-[calc(var(--header-h)+1rem)] backdrop-blur-md sm:pt-[calc(var(--header-h)+2rem)]"
+      className="cari-search-overlay fixed inset-0 z-[75] flex items-start justify-center bg-black/55 px-4 pt-[calc(var(--header-h)+1rem+env(safe-area-inset-top))] backdrop-blur-md sm:pt-[calc(var(--header-h)+2rem)]"
       onClick={(e) => {
         if (e.target === e.currentTarget) closeSearch();
       }}
@@ -145,8 +155,8 @@ export function GlobalSearch() {
         aria-label="Buscar en el menú"
         className="cari-frost w-full max-w-lg overflow-hidden rounded-[var(--radius-lg)] ring-1 ring-white/10"
       >
-        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-          <CariIcon name="search" size={18} className="shrink-0 text-white/40" />
+        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--color-orange)]">
+          <CariIcon name="search" size={18} className="shrink-0 text-white/45" />
           <input
             ref={inputRef}
             type="search"
@@ -154,27 +164,37 @@ export function GlobalSearch() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscá burgers, bebidas, extras…"
             aria-label="Buscar productos"
-            className="min-w-0 flex-1 bg-transparent text-[16px] text-white placeholder:text-white/35 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent py-1 text-[16px] text-white placeholder:text-white/40 focus:outline-none"
           />
           <button
             type="button"
             onClick={closeSearch}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-white/45 transition hover:bg-white/8 hover:text-white active:scale-[0.97]"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-white/55 transition hover:bg-white/8 hover:text-white active:scale-[0.97] sm:h-8 sm:w-8"
             aria-label="Cerrar búsqueda"
           >
             <CariIcon name="x" size={16} />
           </button>
         </div>
 
-        <div className="max-h-[min(60svh,28rem)] overflow-y-auto overscroll-contain px-2 py-2" data-lenis-prevent>
-          {!loaded ? (
-            <p className="px-3 py-8 text-center text-[14px] text-white/45" role="status">
-              Cargando menú…
-            </p>
+        <div className="max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain px-2 py-2" data-lenis-prevent>
+          {loading && !loaded ? (
+            <GlobalSearchSkeleton />
+          ) : loadError && !loaded ? (
+            <div className="px-4 py-10 text-center" role="alert">
+              <p className="font-display text-base uppercase text-white/85">Error de conexión</p>
+              <p className="mt-2 text-[14px] text-white/55">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => void loadCatalog(true)}
+                className="mt-5 inline-flex min-h-11 items-center justify-center bg-[var(--color-orange)] px-5 text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+              >
+                Reintentar
+              </button>
+            </div>
           ) : results.length === 0 ? (
             <div className="px-4 py-10 text-center" role="status">
               <p className="font-display text-lg uppercase text-white/80">Sin resultados</p>
-              <p className="mt-2 text-[14px] text-white/45">
+              <p className="mt-2 text-[14px] text-white/55">
                 {q.trim()
                   ? `No encontramos «${q.trim()}». Probá otro ingrediente.`
                   : "No hay productos disponibles ahora."}
@@ -182,7 +202,7 @@ export function GlobalSearch() {
               <a
                 href="/menu"
                 onClick={closeSearch}
-                className="mt-5 inline-flex text-[14px] font-medium text-[var(--color-orange)] transition hover:text-[var(--color-orange-soft)]"
+                className="mt-5 inline-flex min-h-11 items-center text-[14px] font-medium text-[var(--color-orange)] transition hover:text-[var(--color-orange-soft)]"
               >
                 Ver menú completo
               </a>
@@ -198,7 +218,10 @@ export function GlobalSearch() {
                       <img
                         src={img}
                         alt=""
+                        width={48}
+                        height={48}
                         loading="lazy"
+                        decoding="async"
                         className="h-12 w-12 shrink-0 rounded-[var(--radius-sm)] object-cover bg-white/5 ring-1 ring-white/10"
                       />
                     ) : (
@@ -208,7 +231,7 @@ export function GlobalSearch() {
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[14px] font-medium text-white">{row.title}</p>
-                      <p className="mt-0.5 text-[12px] tabular-nums text-white/45">{formatPrice(row.price)}</p>
+                      <p className="mt-0.5 text-[12px] tabular-nums text-white/55">{formatPrice(row.price)}</p>
                     </div>
                     <AddToCartButton item={item} compact tone="orange" />
                   </li>
@@ -218,7 +241,7 @@ export function GlobalSearch() {
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[11px] text-white/35">
+        <div className="flex items-center justify-between border-t border-white/10 px-4 py-2.5 text-[11px] text-white/50">
           <span>
             <kbd className="rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px]">/</kbd>
             {" "}o{" "}
@@ -228,7 +251,7 @@ export function GlobalSearch() {
           <a
             href="/menu"
             onClick={closeSearch}
-            className="font-medium text-white/50 transition hover:text-[var(--color-orange)]"
+            className="font-medium text-white/70 transition hover:text-[var(--color-orange)]"
           >
             Menú completo
           </a>

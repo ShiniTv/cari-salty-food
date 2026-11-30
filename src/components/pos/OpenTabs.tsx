@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
+import type { BrandConfig } from "../../lib/brand";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { ESTADO_LABELS } from "../../lib/orders";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
@@ -29,6 +30,7 @@ export function OpenTabs({
   onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
+  const brand = useBrand();
   const groups = useMemo(() => {
     const map = new Map<string, { label: string; items: PosPedidoRow[]; total: number }>();
     for (const p of pedidos) {
@@ -74,6 +76,7 @@ export function OpenTabs({
             {group.items.map((pedido) => (
               <TabCard
                 key={pedido.id}
+                brand={brand}
                 pedido={pedido}
                 now={now}
                 usdVes={usdVes}
@@ -90,6 +93,7 @@ export function OpenTabs({
 }
 
 function TabCard({
+  brand,
   pedido,
   now,
   usdVes,
@@ -97,6 +101,7 @@ function TabCard({
   onCobrar,
   onDelete,
 }: {
+  brand: BrandConfig;
   pedido: PosPedidoRow;
   now: number;
   usdVes: number | null;
@@ -105,7 +110,6 @@ function TabCard({
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [picking, setPicking] = useState(false);
-  const brand = useBrand();
   const lines = pedidoLines(pedido);
   const total = Number(pedido.total_estimado);
 
@@ -135,6 +139,12 @@ function TabCard({
           <li key={`${pedido.id}-${i}`} className="flex justify-between gap-2">
             <span className="min-w-0 text-white/70">
               <span className="text-[var(--color-orange)]">{line.qty}×</span> {line.title}
+              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                <span className="block text-[11px] text-white/45">
+                  {line.modificadoresLabels.join(" · ")}
+                </span>
+              )}
+              {line.notes && <span className="block text-[12px] text-amber-300/80">{line.notes}</span>}
             </span>
             <span className="shrink-0 tabular-nums text-white/50">{usd(line.price * line.qty)}</span>
           </li>

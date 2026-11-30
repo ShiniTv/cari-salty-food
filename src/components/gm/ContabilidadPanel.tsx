@@ -28,6 +28,7 @@ import { Badge, Card, EmptyState, Spinner, Toggle } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
+import { GmContabilidadSkeleton } from "../ui/Skeletons";
 
 type Segment = "resumen" | "gastos" | "facturas" | "proveedores";
 
@@ -37,7 +38,7 @@ type FacturaWithSaldo = FacturaRow & {
 };
 
 const fieldCls =
-  "h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none";
+  "h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
 
 const labelCls = "mb-1 block text-[11px] uppercase tracking-wider text-white/45";
 
@@ -136,36 +137,42 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
   );
 
   const loadAll = useCallback(async () => {
-    const token = await getToken();
-    if (!token) return;
     setLoading(true);
     setError(null);
-    const headers = { Authorization: `Bearer ${token}` };
-    const [rRes, gRes, fRes, pRes] = await Promise.all([
-      fetch(`/api/gm/contabilidad/resumen?vista=${vista}&fecha=${fecha}`, { headers }),
-      fetch("/api/gm/contabilidad/gastos", { headers }),
-      fetch("/api/gm/contabilidad/facturas", { headers }),
-      fetch("/api/gm/contabilidad/proveedores", { headers }),
-    ]);
+    try {
+      const token = await getToken();
+      if (!token) {
+        setError("Sesión expirada. Recargá la página.");
+        return;
+      }
+      const headers = { Authorization: `Bearer ${token}` };
+      const [rRes, gRes, fRes, pRes] = await Promise.all([
+        fetch(`/api/gm/contabilidad/resumen?vista=${vista}&fecha=${fecha}`, { headers }),
+        fetch("/api/gm/contabilidad/gastos", { headers }),
+        fetch("/api/gm/contabilidad/facturas", { headers }),
+        fetch("/api/gm/contabilidad/proveedores", { headers }),
+      ]);
 
-    const [rJson, gJson, fJson, pJson] = await Promise.all([
-      rRes.json().catch(() => null),
-      gRes.json().catch(() => null),
-      fRes.json().catch(() => null),
-      pRes.json().catch(() => null),
-    ]);
+      const [rJson, gJson, fJson, pJson] = await Promise.all([
+        rRes.json().catch(() => null),
+        gRes.json().catch(() => null),
+        fRes.json().catch(() => null),
+        pRes.json().catch(() => null),
+      ]);
 
-    if (rRes.ok && rJson?.ok) setResumen(rJson.resumen);
-    else if (rJson?.error) setError(rJson.error);
-
-    if (gRes.ok && gJson?.ok) {
-      setGastos(gJson.gastos ?? []);
-      setCategorias(gJson.categorias ?? []);
+      if (rRes.ok && rJson?.ok) setResumen(rJson.resumen);
+      else if (rJson?.error) setError(rJson.error);
+      if (gRes.ok && gJson?.ok) {
+        setGastos(gJson.gastos ?? []);
+        setCategorias(gJson.categorias ?? []);
+      }
+      if (fRes.ok && fJson?.ok) setFacturas(fJson.facturas ?? []);
+      if (pRes.ok && pJson?.ok) setProveedores(pJson.proveedores ?? []);
+    } catch {
+      setError("Error de red al cargar el libro contable");
+    } finally {
+      setLoading(false);
     }
-    if (fRes.ok && fJson?.ok) setFacturas(fJson.facturas ?? []);
-    if (pRes.ok && pJson?.ok) setProveedores(pJson.proveedores ?? []);
-
-    setLoading(false);
   }, [getToken, vista, fecha]);
 
   useEffect(() => {
@@ -597,10 +604,20 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
       )}
 
       {loading ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[13px] text-white/40">
-          <Spinner /> Cargando libro…
-        </div>
-      ) : segment === "resumen" && resumen ? (
+        <GmContabilidadSkeleton />
+      ) : segment === "resumen" ? (
+        !resumen ? (
+          <div className="mt-4 flex flex-col items-center justify-center gap-3 border border-white/10 bg-[var(--color-panel)] p-8 text-center">
+            <p className="text-[14px] text-white/70">No pudimos cargar el resumen del período.</p>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="min-h-10 bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : (
         <div className="cari-scroll-ghost mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
             <Card className="p-3">
@@ -735,6 +752,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
             )}
           </Card>
         </div>
+        )
       ) : segment === "gastos" ? (
         <div className="staff-split mt-3 min-h-0 flex-1">
           <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">

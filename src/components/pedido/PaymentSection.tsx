@@ -63,7 +63,7 @@ function CopyButton({
       type="button"
       onClick={() => onCopy(value)}
       aria-label={`Copiar ${label}`}
-      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 border px-3 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 border px-3 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:min-h-9 ${
         copied
           ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
           : "border-white/15 bg-white/[0.04] text-white/80 hover:border-[var(--color-orange)]/60 hover:text-white"
@@ -349,7 +349,7 @@ export function PaymentSection({
             <input
               value={referencia}
               onChange={(e) => onReferenciaChange(e.target.value)}
-              className="mt-1.5 w-full border border-white/10 bg-black/40 px-3.5 py-3 text-[15px] text-white placeholder:text-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+              className="mt-1.5 w-full border border-white/10 bg-black/40 px-3.5 py-3 text-base text-white placeholder:text-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:text-[15px]"
               placeholder="Nº de referencia o ID de transacción"
             />
           </label>

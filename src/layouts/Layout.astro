@@ -10,6 +10,8 @@ import { getSiteContent } from "../lib/catalog";
 import { buildBrandCssOverride, resolveBrand } from "../lib/brand";
 import { parseOpeningHours } from "../lib/hours";
 import { resolveMediaSrc } from "../lib/img";
+import { safeJsonLd } from "../lib/jsonLd";
+import { resolveSiteOrigin } from "../lib/siteUrl";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
 import pacificoUrl from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff2?url";
 import dmSans400Url from "@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2?url";
@@ -18,6 +20,8 @@ interface Props {
   title?: string;
   description?: string;
   image?: string;
+  imageAlt?: string;
+  siteContent?: Record<string, string>;
   noCart?: boolean;
   noIndex?: boolean;
   noHeader?: boolean;
@@ -28,17 +32,19 @@ interface Props {
   /** Preload Pacifico only on pages that show script type above the fold (Home). */
   preloadPacifico?: boolean;
   /** LCP hero / above-the-fold image preload (home). */
-  lcpImage?: { href: string; srcset?: string; sizes?: string };
+  lcpImage?: { href: string; srcset?: string; sizes?: string; type?: string };
 }
 
-const siteContent: Record<string, string> = await getSiteContent().catch(() => ({}));
+const siteContent: Record<string, string> =
+  Astro.props.siteContent ?? (await getSiteContent().catch(() => ({})));
 const brand = resolveBrand(siteContent);
 const brandCss = buildBrandCssOverride(brand.colorPrimario);
 
 const {
   title = `${brand.nombre} — ${brand.tagline}`,
-  description = `${brand.tagline}. Delivery y pick-up en ${brand.ciudad}. Pedí por WhatsApp.`,
+  description = `${brand.tagline}. Burgers, hot dogs y street food en ${brand.ciudad}, ${brand.estado}. Delivery y pick-up directo por WhatsApp.`,
   image = "/media/burger-bacon.jpg",
+  imageAlt = `${brand.nombre} — Burgers #1 en ${brand.ciudad}`,
   noCart = false,
   noIndex = false,
   noHeader = false,
@@ -49,12 +55,18 @@ const {
   lcpImage,
 } = Astro.props;
 
-const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
+const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
 const canonical = new URL(Astro.url.pathname, siteOrigin);
-const resolvedOgSource = resolveMediaSrc(image) ?? image;
-const ogImage = resolvedOgSource.startsWith("http")
-  ? resolvedOgSource
-  : new URL(resolvedOgSource, siteOrigin).href;
+
+// OpenGraph / WhatsApp crawlers do not render AVIF thumbnails reliably — force JPEG/WebP fallback.
+const rawOgSource = resolveMediaSrc(image) ?? image;
+const safeOgSource = /\.avif(\?|$)/i.test(rawOgSource)
+  ? (resolveMediaSrc("/media/burger-bacon.jpg") ?? "/media/burger-bacon.jpg")
+  : rawOgSource;
+const ogImage = safeOgSource.startsWith("http")
+  ? safeOgSource
+  : new URL(safeOgSource, siteOrigin).href;
+
 const htmlTheme = forceTheme ?? undefined;
 const hoursParsed = parseOpeningHours(siteContent["ops.horario"] || SITE.openingHours);
 const opens = hoursParsed
@@ -63,6 +75,49 @@ const opens = hoursParsed
 const closes = hoursParsed
   ? `${String(Math.floor(hoursParsed.closeMin / 60)).padStart(2, "0")}:${String(hoursParsed.closeMin % 60).padStart(2, "0")}`
   : "23:00";
+
+const restaurantLd = {
+  "@context": "https://schema.org",
+  "@type": "Restaurant",
+  "@id": `${siteOrigin}/#restaurant`,
+  name: brand.nombre,
+  image: ogImage,
+  servesCuisine: ["Comida venezolana", "Burgers", "Hot Dogs", "Street Food"],
+  priceRange: "$$",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: brand.direccion,
+    addressLocality: brand.ciudad,
+    addressRegion: brand.estado,
+    addressCountry: "VE",
+  },
+  geo: {
+    "@type": "GeoCoordinates",
+    latitude: SITE.geo.lat,
+    longitude: SITE.geo.lng,
+  },
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ],
+      opens,
+      closes,
+    },
+  ],
+  url: siteOrigin,
+  telephone: `+${brand.whatsappE164}`,
+  sameAs: [brand.instagramUrl],
+  acceptsReservations: false,
+  hasMenu: `${siteOrigin}/menu`,
+};
 ---
 
 <!doctype html>
@@ -76,12 +131,17 @@ const closes = hoursParsed
         el.dataset.theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
       })();
     </script>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0a" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {noIndex && <meta name="robots" content="noindex, nofollow" />}
-    <link rel="canonical" href={canonical.href} />
+    {noIndex ? (
+      <meta name="robots" content="noindex, nofollow" />
+    ) : (
+      <link rel="canonical" href={canonical.href} />
+    )}
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={brand.nombre} />
     <meta property="og:locale" content="es_VE" />
@@ -89,17 +149,21 @@ const closes = hoursParsed
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={imageAlt} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     {brandCss && <style is:inline set:html={brandCss} />}
     <ClientRouter fallback="swap" />
-    {archivoBlackUrl && (
+    {!noHeader && archivoBlackUrl && (
       <link rel="preload" href={archivoBlackUrl} as="font" type="font/woff2" crossorigin />
     )}
-    {preloadPacifico && pacificoUrl && (
+    {!noHeader && preloadPacifico && pacificoUrl && (
       <link rel="preload" href={pacificoUrl} as="font" type="font/woff2" crossorigin />
     )}
     {dmSans400Url && (
@@ -110,54 +174,18 @@ const closes = hoursParsed
         rel="preload"
         as="image"
         href={lcpImage.href}
+        type={lcpImage.type}
         imagesrcset={lcpImage.srcset}
         imagesizes={lcpImage.sizes ?? "100vw"}
         fetchpriority="high"
       />
     )}
-    <script type="application/ld+json" set:html={JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "Restaurant",
-      name: brand.nombre,
-      image: ogImage,
-      servesCuisine: ["Comida venezolana", "Burgers", "Hot Dogs", "Street Food"],
-      priceRange: "$$",
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: brand.direccion,
-        addressLocality: brand.ciudad,
-        addressRegion: brand.estado,
-        addressCountry: "VE",
-      },
-      geo: {
-        "@type": "GeoCoordinates",
-        latitude: SITE.geo.lat,
-        longitude: SITE.geo.lng,
-      },
-      openingHoursSpecification: [
-        {
-          "@type": "OpeningHoursSpecification",
-          dayOfWeek: [
-            "Monday",
-            "Tuesday",
-            "Wednesday",
-            "Thursday",
-            "Friday",
-            "Saturday",
-            "Sunday",
-          ],
-          opens,
-          closes,
-        },
-      ],
-      url: siteOrigin,
-      telephone: `+${brand.whatsappE164}`,
-      sameAs: [brand.instagramUrl],
-      acceptsReservations: false,
-      hasMenu: `${siteOrigin}/menu`,
-    })} />
+    {!noIndex && (
+      <script is:inline type="application/ld+json" set:html={safeJsonLd(restaurantLd)} />
+    )}
+    <slot name="head" />
   </head>
-  <body class:list={["flex flex-col pb-[env(safe-area-inset-bottom)]", lockViewport ? "h-svh overflow-hidden" : "min-h-svh"]}>
+  <body class:list={["flex flex-col pb-[env(safe-area-inset-bottom)]", lockViewport ? "cari-viewport-lock h-dvh overflow-hidden" : "min-h-svh"]}>
     <a
       href="#main"
       class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-[var(--color-orange)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"

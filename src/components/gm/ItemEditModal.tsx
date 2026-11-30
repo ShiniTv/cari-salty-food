@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CATEGORIES, type MenuCategoryId, type MenuItem } from "../../data/menu";
 import type { ModifierGroup } from "../../lib/modificadores";
+import { useModalLock } from "../../lib/useModalLock";
 import { ModificadoresEditor } from "./ModificadoresEditor";
 import { inputClass, labelClass, Toggle, Spinner } from "./ui";
 
@@ -41,44 +42,27 @@ export function ItemEditModal({
 }) {
   const [draft, setDraft] = useState<EditableItem>(item);
   const [busy, setBusy] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const set = <K extends keyof EditableItem>(k: K, v: EditableItem[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
-  useEffect(() => {
-    closeBtnRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "Tab" && dialogRef.current) {
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useModalLock({
+    open: true,
+    containerRef: dialogRef,
+    onClose,
+  });
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-end" role="presentation">
+    <div className="fixed inset-0 z-[90] flex items-end justify-end" role="presentation">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative flex h-svh w-full flex-col overflow-hidden border-t border-white/10 bg-[var(--color-panel)] shadow-2xl sm:h-svh sm:max-w-lg sm:border-l sm:border-t-0"
+        className="relative flex h-dvh w-full flex-col overflow-hidden border-t border-white/10 bg-[var(--color-panel)] shadow-2xl sm:h-svh sm:max-w-lg sm:border-l sm:border-t-0"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
           <div>
@@ -92,18 +76,26 @@ export function ItemEditModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar edición"
-            className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white"
+            className="inline-flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white sm:h-9 sm:w-9"
           >
             ✕
           </button>
         </div>
 
         <form
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 pb-8"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 pb-8"
           onSubmit={async (e) => {
             e.preventDefault();
             const price = Number(draft.price);
-            if (!draft.title.trim() || !Number.isFinite(price) || price < 0) return;
+            if (!draft.title.trim()) {
+              setValidationError("El título del plato es obligatorio.");
+              return;
+            }
+            if (!Number.isFinite(price) || price < 0) {
+              setValidationError("Ingresá un precio válido mayor o igual a 0.");
+              return;
+            }
+            setValidationError(null);
             setBusy(true);
             try {
               await onSave({ ...draft, price, title: draft.title.trim() });
@@ -112,6 +104,11 @@ export function ItemEditModal({
             }
           }}
         >
+          {validationError && (
+            <p className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+              {validationError}
+            </p>
+          )}
           <label className="block">
             <span className={labelClass}>Título</span>
             <input required className={`${inputClass} mt-1.5`} value={draft.title} onChange={(e) => set("title", e.target.value)} />

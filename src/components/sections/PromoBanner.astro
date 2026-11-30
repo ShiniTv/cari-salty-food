@@ -27,6 +27,9 @@ const { promotions } = Astro.props;
                     src={promo.imagen_url}
                     alt=""
                     class="absolute inset-0 h-full w-full object-cover opacity-[0.38] transition-opacity duration-[var(--duration-slow)] group-hover:opacity-[0.48]"
+                    width={1200}
+                    height={600}
+                    sizes="100vw"
                     loading="lazy"
                     decoding="async"
                   />

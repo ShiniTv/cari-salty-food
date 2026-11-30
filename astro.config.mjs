@@ -3,7 +3,6 @@ import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@astrojs/react";
 import vercel from "@astrojs/vercel";
-import sitemap from "@astrojs/sitemap";
 
 export default defineConfig({
   site: "https://carisaltyfood.com",
@@ -23,32 +22,24 @@ export default defineConfig({
         /^\/pedido/,
         /^\/gm/,
         /^\/admin/,
+        /^\/staff/,
         /^\/cocina/,
         /^\/pos/,
         /^\/salon/,
+        /^\/reparto/,
         /^\/api/,
+        /^\/sitemap\.xml$/,
+        /^\/robots\.txt$/,
       ],
     },
   }),
-  integrations: [
-    react(),
-    sitemap({
-      changefreq: "weekly",
-      lastmod: new Date(),
-      filter: (page) => {
-        // Excluir secciones privadas/dinámicas del índice público.
-        return !/(\/pedido\/|\/gm\/?$|\/admin|\/cocina|\/pos|\/salon|\/design-system)/.test(
-          new URL(page).pathname,
-        );
-      },
-    }),
-  ],
+  integrations: [react()],
   image: {
     remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }],
   },
   prefetch: {
     defaultStrategy: "hover",
-    prefetchAll: true,
+    prefetchAll: false,
   },
   devToolbar: {
     enabled: false,

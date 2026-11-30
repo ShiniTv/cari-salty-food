@@ -14,7 +14,7 @@ import {
   routesForRole,
 } from "../../lib/roles";
 import { ESTADO_LABELS } from "../../lib/orders";
-import { Badge, PillButton, Spinner } from "../gm/ui";
+import { Badge, PillButton } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   CariIcon,
@@ -31,6 +31,7 @@ import {
 } from "../pos/types";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { StaffTotal } from "../staff/StaffTotal";
+import { SalonFloorSkeleton } from "../ui/Skeletons";
 import { SalonOrderComposer } from "./SalonOrderComposer";
 
 const POLL_MS = 20_000;
@@ -60,8 +61,9 @@ const STATUS_BADGE_TONE: Record<MesaStatus, "neutral" | "orange" | "green" | "bl
   servido: "blue",
 };
 
-export function SalonApp() {
-  return <StaffAuthGate route="/salon">{(session) => <SalonDesk session={session} />}</StaffAuthGate>;
+export function SalonApp({ session }: { session?: StaffSession } = {}) {
+  if (session) return <SalonDesk session={session} />;
+  return <StaffAuthGate route="/salon">{(s) => <SalonDesk session={s} />}</StaffAuthGate>;
 }
 
 function SalonDesk({ session }: { session: StaffSession }) {
@@ -79,7 +81,9 @@ function SalonDesk({ session }: { session: StaffSession }) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 30_000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -90,25 +94,27 @@ function SalonDesk({ session }: { session: StaffSession }) {
   }, [flash]);
 
   /* ---- Catalog ---- */
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/catalog")
-      .then((r) => r.json())
-      .then((data) => {
-        if (!alive) return;
+  const loadCatalog = useCallback(async () => {
+    try {
+      const r = await fetch("/api/catalog");
+      const data = await r.json();
+      if (data?.ok) {
         setCatalog({
           items: Array.isArray(data?.items) ? data.items : [],
           descuento_pct: Number(data?.descuento_pct ?? 0),
           zonas: Array.isArray(data?.zonas) ? data.zonas : [],
         });
-      })
-      .catch(() => {
-        if (alive) setError("No pudimos cargar el menú.");
-      });
-    return () => {
-      alive = false;
-    };
+      } else {
+        setError("No pudimos cargar el menú.");
+      }
+    } catch {
+      setError("No pudimos cargar el menú.");
+    }
   }, []);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
 
   /* ---- Mesas + pedidos ---- */
   const loadData = useCallback(async () => {
@@ -145,18 +151,27 @@ function SalonDesk({ session }: { session: StaffSession }) {
 
   useEffect(() => {
     void loadData();
-    const poll = window.setInterval(() => void loadData(), POLL_MS);
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void loadData(), 350);
+    };
+    const poll = window.setInterval(() => {
+      if (!document.hidden) void loadData();
+    }, POLL_MS);
+    const onVis = () => {
+      if (!document.hidden) void loadData();
+    };
+    document.addEventListener("visibilitychange", onVis);
     const channel = supabase
       .channel("salon-pedidos-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => {
-        void loadData();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "mesas" }, () => {
-        void loadData();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos", filter: "tipo=eq.local" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mesas" }, schedule)
       .subscribe();
     return () => {
+      window.clearTimeout(timer);
       window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVis);
       void supabase.removeChannel(channel);
     };
   }, [loadData, supabase]);
@@ -259,21 +274,43 @@ function SalonDesk({ session }: { session: StaffSession }) {
         }}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
-          <StaffIconButton label="Salir" onClick={() => void logout()}>
-            <CariIcon name="logout" size={17} />
-          </StaffIconButton>
+          <>
+            <StaffIconButton
+              label="Actualizar salón"
+              onClick={() => {
+                void loadData();
+                if (!catalog) void loadCatalog();
+              }}
+            >
+              <CariIcon name="refresh" size={16} />
+            </StaffIconButton>
+            <StaffIconButton label="Salir" onClick={() => void logout()}>
+              <CariIcon name="logout" size={17} />
+            </StaffIconButton>
+          </>
         }
       />
 
-      <main className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+      <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">Salón · Mesas</h1>
 
         {(error || flash) && (
           <div className="shrink-0 pt-2">
             {error && (
-              <p className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
-                {error}
-              </p>
+              <div className="flex items-center justify-between gap-3 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    void loadData();
+                    if (!catalog) void loadCatalog();
+                  }}
+                  className="shrink-0 font-semibold underline hover:text-white"
+                >
+                  Reintentar
+                </button>
+              </div>
             )}
             {flash && (
               <p className="border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-200" role="status">
@@ -284,8 +321,17 @@ function SalonDesk({ session }: { session: StaffSession }) {
         )}
 
         {loading ? (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <Spinner className="h-6 w-6" />
+          <SalonFloorSkeleton />
+        ) : selectedMesa && composing && !catalog ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-[14px] text-white/70">Cargando el menú para esta mesa…</p>
+            <button
+              type="button"
+              onClick={() => void loadCatalog()}
+              className="min-h-11 bg-[var(--color-orange)] px-5 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Reintentar menú
+            </button>
           </div>
         ) : selectedMesa && composing && catalog ? (
           <SalonOrderComposer
@@ -383,8 +429,13 @@ function SalonDesk({ session }: { session: StaffSession }) {
                           <li key={`${line.id}-${idx}`} className="flex justify-between gap-2">
                             <span>
                               <strong className="tabular-nums text-white">{line.qty}×</strong> {line.title}
+                              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                                <span className="block text-[11px] text-white/45">
+                                  {line.modificadoresLabels.join(" · ")}
+                                </span>
+                              )}
                               {line.notes && (
-                                <span className="block text-[11px] text-white/50">{line.notes}</span>
+                                <span className="block text-[11px] text-amber-300/80">{line.notes}</span>
                               )}
                             </span>
                             <span className="tabular-nums text-white/55">{usd(line.price * line.qty)}</span>
@@ -488,7 +539,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
             )}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

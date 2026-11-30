@@ -1,11 +1,16 @@
 ---
 import Label from "../ui/Label.astro";
 import OptImg from "../ui/OptImg.astro";
-import { CATEGORIES } from "../../data/menu";
+import type { MenuCategory } from "../../data/menu";
 import { getCatalog, getSiteContent } from "../../lib/catalog";
 
-const { categories } = await getCatalog();
-const content = await getSiteContent();
+interface Props {
+  categories?: MenuCategory[];
+  content?: Record<string, string>;
+}
+
+const categories = Astro.props.categories ?? (await getCatalog()).categories;
+const content = Astro.props.content ?? (await getSiteContent());
 const ordered = [...categories].sort((a, b) => a.orden - b.orden);
 
 const CAT_IMG: Record<string, string> = {
@@ -41,7 +46,7 @@ const cats = ordered.map((c, i) => ({
 }));
 ---
 
-<section class="py-[var(--space-unit)]" id="categorias">
+<section class="cari-cv py-[var(--space-unit)]" id="categorias">
   <div class="mx-auto w-[var(--container)] text-center">
     <div data-animate="fade-up">
       <Label>Explora por antojo</Label>
@@ -59,7 +64,7 @@ const cats = ordered.map((c, i) => ({
       cats.map((c) => (
         <a
           href={`/menu#${c.id}`}
-          class={`cat-tile group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-soft)] transition-all duration-300 hover:-translate-y-0.5 hover:border-white/15 ${c.class}`}
+          class={`cat-tile group relative overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-tile)] border border-[var(--color-border)] shadow-[var(--shadow-soft)] transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-white/15 ${c.class}`}
         >
           <OptImg
             src={c.img}
@@ -72,7 +77,7 @@ const cats = ordered.map((c, i) => ({
           />
           <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent transition-opacity duration-300 group-hover:via-black/45"></div>
 
-          <span class="absolute left-5 top-5 font-display text-sm uppercase tracking-[0.2em] text-white/45 transition-colors duration-300 group-hover:text-[var(--color-orange)]" aria-hidden="true">
+          <span class="absolute left-5 top-5 font-display text-sm uppercase tracking-[0.2em] text-white/55 transition-colors duration-300 group-hover:text-[var(--color-orange)]" aria-hidden="true">
             {c.num}
           </span>
 
@@ -88,8 +93,6 @@ const cats = ordered.map((c, i) => ({
       ))
     }
   </div>
-
-  <p class="sr-only">{CATEGORIES.map((c) => c.nombre).join(", ")}</p>
 </section>
 
 <style>

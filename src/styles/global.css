@@ -22,16 +22,31 @@ html.lenis body {
   height: auto;
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--color-bg);
-  color: var(--color-white);
-  font-family: var(--font-body);
-  font-size: var(--text-base);
-  line-height: 1.55;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background: var(--color-bg);
+    color: var(--color-white);
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    line-height: 1.55;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body.cari-viewport-lock {
+    height: 100svh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
 }
 
 .font-display {
@@ -48,14 +63,6 @@ h1,
 h2,
 h3 {
   text-wrap: balance;
-}
-
-@layer base {
-  img,
-  video {
-    max-width: 100%;
-    height: auto;
-  }
 }
 
 ::selection {
@@ -87,10 +94,10 @@ select {
   }
 }
 
-/* Heavy grids: skip off-screen paint (use on large lists/galleries) */
+/* Heavy grids: skip off-screen paint (use per section/category block) */
 .cari-cv {
   content-visibility: auto;
-  contain-intrinsic-size: 900px;
+  contain-intrinsic-size: auto 500px;
 }
 
 /* Horizontal filter rails keep their native scroll behavior without chrome. */
@@ -125,26 +132,35 @@ select {
 
 /*
  * Staff two-column shells live here (not as Tailwind arbitrary classes).
- * ClientRouter drops per-route Tailwind chunks when leaving /gm|/pos, so
- * `md:grid-cols-[minmax(16rem,18rem)_…]` vanishes until a full reload.
+ * Mobile (<768px) uses a single vertical scroll flow so forms and lists are never
+ * crushed inside tiny nested scroll boxes when the virtual keyboard opens.
  */
 .staff-split {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   flex: 1 1 0%;
-  grid-template-rows: minmax(12rem, 38svh) minmax(0, 1fr);
   gap: 0.75rem;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-block: 0.5rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 .staff-split > * {
   min-width: 0;
-  min-height: 0;
+  flex-shrink: 0;
 }
 @media (min-width: 768px) {
   .staff-split {
+    display: grid;
     grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
     grid-template-rows: none;
+    overflow: hidden;
+    padding-bottom: 0.5rem;
+  }
+  .staff-split > * {
+    min-height: 0;
+    flex-shrink: 1;
   }
   .staff-split.staff-split-wide {
     grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
@@ -240,7 +256,6 @@ select {
 }
 .lm > span {
   display: block;
-  will-change: transform;
 }
 
 /* Gradient headline text (follows theme) */
@@ -251,14 +266,9 @@ select {
   color: transparent;
 }
 
-/* Image reveal (JS clips the frame; inner img scales out) */
-[data-animate="img-reveal"] {
+/* Image reveal (progressive enhancement: never hides images before JS runs) */
+html.cari-motion-ready [data-animate="img-reveal"] {
   clip-path: inset(0 0 100% 0);
-  will-change: clip-path;
-}
-[data-animate="img-reveal"] img,
-[data-animate="img-reveal"] picture {
-  will-change: transform;
 }
 
 /* Ghost scrollbar — almost invisible, no chrome, for staff lists */
@@ -291,7 +301,6 @@ select {
 }
 [data-tilt] {
   transform-style: preserve-3d;
-  will-change: transform;
 }
 [data-tilt] .cari-tilt-inner {
   transform-style: preserve-3d;

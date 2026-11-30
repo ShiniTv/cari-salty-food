@@ -10,6 +10,7 @@ import {
 } from "../../../lib/caja";
 import { getUsdVesRate } from "../../../lib/rates";
 import { logError } from "../../../lib/observability";
+import { checkRateLimitDurable } from "../../../lib/ratelimit";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 
@@ -53,6 +54,9 @@ async function fetchShiftPedidos(
 export const GET: APIRoute = async ({ request }) => {
   const auth = await authorizeStaff(request, ["gm", "recepcion"]);
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+  if (!(await checkRateLimitDurable(`pos-caja:${auth.userId}`, 90, 60_000))) {
+    return json({ ok: false, error: "Demasiadas consultas seguidas" }, 429);
+  }
 
   const supabase = createServiceClient();
   if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);
@@ -119,6 +123,9 @@ export const GET: APIRoute = async ({ request }) => {
 export const POST: APIRoute = async ({ request }) => {
   const auth = await authorizeStaff(request, ["gm", "recepcion"]);
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+  if (!(await checkRateLimitDurable(`pos-caja-write:${auth.userId}`, 30, 60_000))) {
+    return json({ ok: false, error: "Demasiados intentos seguidos" }, 429);
+  }
 
   const supabase = createServiceClient();
   if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);
@@ -175,6 +182,9 @@ export const POST: APIRoute = async ({ request }) => {
 export const PATCH: APIRoute = async ({ request }) => {
   const auth = await authorizeStaff(request, ["gm", "recepcion"]);
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+  if (!(await checkRateLimitDurable(`pos-caja-write:${auth.userId}`, 30, 60_000))) {
+    return json({ ok: false, error: "Demasiados intentos seguidos" }, 429);
+  }
 
   const supabase = createServiceClient();
   if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);

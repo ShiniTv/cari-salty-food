@@ -129,35 +129,61 @@ function rowToItem(r: {
   };
 }
 
+const SSR_CACHE_TTL_MS = 5_000;
+const ssrCache = new Map<string, { value: unknown; expiresAt: number }>();
+const ssrInFlight = new Map<string, Promise<unknown>>();
+
+function cachedSsr<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = ssrCache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return Promise.resolve(hit.value as T);
+  }
+  const existing = ssrInFlight.get(key);
+  if (existing) return existing as Promise<T>;
+  const promise = loader()
+    .then((val) => {
+      ssrCache.set(key, { value: val, expiresAt: Date.now() + SSR_CACHE_TTL_MS });
+      return val;
+    })
+    .finally(() => {
+      ssrInFlight.delete(key);
+    });
+  ssrInFlight.set(key, promise);
+  return promise;
+}
+
 export async function getCatalog(): Promise<{ categories: MenuCategory[]; items: MenuItem[] }> {
-  const { configured } = getSupabaseEnv();
-  if (!configured) {
-    return { categories: CATEGORIES, items: MENU_ITEMS };
-  }
+  return cachedSsr("catalog", async () => {
+    const { configured } = getSupabaseEnv();
+    if (!configured) {
+      return { categories: CATEGORIES, items: MENU_ITEMS };
+    }
 
-  const client = createServiceClient() || createBrowserClient();
-  if (!client) return { categories: CATEGORIES, items: MENU_ITEMS };
+    const client = createServiceClient() || createBrowserClient();
+    if (!client) return { categories: CATEGORIES, items: MENU_ITEMS };
 
-  try {
-    const [{ data: cats }, { data: items }] = await Promise.all([
-      client.from("categorias").select("*").order("orden"),
-      client.from("items").select("*, media_assets(public_url)").order("orden"),
-    ]);
+    try {
+      const [{ data: cats }, { data: items }] = await Promise.all([
+        client.from("categorias").select("*").order("orden"),
+        client.from("items").select("*, media_assets(public_url)").order("orden"),
+      ]);
 
-    // When Supabase is configured, never silently swap in the local seed menu —
-    // that hides an empty GM catalog and can sell/price against stale seed IDs.
-    return {
-      categories: (cats ?? []).map((c) => ({
-        id: c.id as MenuCategoryId,
-        nombre: c.nombre,
-        orden: c.orden,
-        highlight: !!c.highlight,
-      })),
-      items: (items ?? []).map(rowToItem),
-    };
-  } catch {
-    return { categories: [], items: [] };
-  }
+      // When Supabase is configured, never silently swap in the local seed menu —
+      // that hides an empty GM catalog and can sell/price against stale seed IDs.
+      return {
+        categories: (cats ?? []).map((c) => ({
+          id: c.id as MenuCategoryId,
+          nombre: c.nombre,
+          orden: c.orden,
+          highlight: !!c.highlight,
+        })),
+        items: (items ?? []).map(rowToItem),
+      };
+    } catch {
+      return { categories: [], items: [] };
+    }
+  });
 }
 
 export async function getAllItemsForPricing(): Promise<
@@ -264,61 +290,63 @@ export async function getDeliveryZonaById(id: string): Promise<DeliveryZona | nu
 }
 
 export async function getSiteContent(): Promise<SiteContentMap> {
-  const defaults: SiteContentMap = {
-    "home.tagline": SITE.tagline,
-    "home.slogan": SITE.slogan,
-    "contacto.horarios": SITE.hoursPlaceholder,
-    "contacto.zonas_delivery": "Consultar por WhatsApp al pedir",
-    "ops.horario": SITE.openingHours,
-    "ops.cerrado": "0",
-    "pago.titular": "Cari Salty Food",
-    "pago.pago_movil": SITE.whatsappDisplay,
-    "pago.banco": "Consultar en el panel",
-    "pago.instrucciones":
-      "Realizá el pago por Pago Móvil o transferencia y subí el comprobante en tu enlace de pedido.",
-    "nosotros.testimonio_1_quote":
-      "La Cari es otra cosa: pan suave, crunch real y el cheddar en su punto. Las #1 de la ciudad, sin discusión.",
-    "nosotros.testimonio_1_author": "@sofi.comeria",
-    "nosotros.testimonio_2_quote":
-      "Pedí por WhatsApp y llegó caliente. La Royal me salvó el viernes y el sabor se quedó hasta el lunes.",
-    "nosotros.testimonio_2_author": "@alejandro.apure",
-    "nosotros.testimonio_3_quote":
-      "Vinimos por una burger y nos quedamos por los tequeños. Todo para compartir, todo delicioso.",
-    "nosotros.testimonio_3_author": "@losmarquitosve",
-    "media.hero_bg": "/media/hero-bg.avif",
-    "media.nosotros_hero": "/media/burger-duo.jpg",
-    "media.nosotros_cocina": "/media/burger-hands.jpg",
-    "media.nosotros_mesa": "/media/food-3.jpg",
-    "media.social_1": "/media/burger-duo.jpg",
-    "media.social_2": "/media/burger-close.jpg",
-    "media.social_3": "/media/food-3.jpg",
-    "media.social_4": "/media/burger-bacon.jpg",
-    "media.cat_burgers": "/media/burger-bacon.jpg",
-    "media.cat_salchipapas": "/media/food-1.jpg",
-    "media.cat_hotdogs": "/media/food-4.jpg",
-    "media.cat_especial": "/media/food-2.jpg",
-    "media.cat_raciones": "/media/food-3.jpg",
-    "media.cat_extras": "/media/food-5.jpg",
-    "media.cat_bebidas": "/media/food-6.jpg",
-  };
+  return cachedSsr("site_content", async () => {
+    const defaults: SiteContentMap = {
+      "home.tagline": SITE.tagline,
+      "home.slogan": SITE.slogan,
+      "contacto.horarios": SITE.hoursPlaceholder,
+      "contacto.zonas_delivery": "Consultar por WhatsApp al pedir",
+      "ops.horario": SITE.openingHours,
+      "ops.cerrado": "0",
+      "pago.titular": "Cari Salty Food",
+      "pago.pago_movil": SITE.whatsappDisplay,
+      "pago.banco": "Consultar en el panel",
+      "pago.instrucciones":
+        "Realizá el pago por Pago Móvil o transferencia y subí el comprobante en tu enlace de pedido.",
+      "nosotros.testimonio_1_quote":
+        "La Cari es otra cosa: pan suave, crunch real y el cheddar en su punto. Las #1 de la ciudad, sin discusión.",
+      "nosotros.testimonio_1_author": "@sofi.comeria",
+      "nosotros.testimonio_2_quote":
+        "Pedí por WhatsApp y llegó caliente. La Royal me salvó el viernes y el sabor se quedó hasta el lunes.",
+      "nosotros.testimonio_2_author": "@alejandro.apure",
+      "nosotros.testimonio_3_quote":
+        "Vinimos por una burger y nos quedamos por los tequeños. Todo para compartir, todo delicioso.",
+      "nosotros.testimonio_3_author": "@losmarquitosve",
+      "media.hero_bg": "/media/hero-bg.avif",
+      "media.nosotros_hero": "/media/burger-duo.jpg",
+      "media.nosotros_cocina": "/media/burger-hands.jpg",
+      "media.nosotros_mesa": "/media/food-3.jpg",
+      "media.social_1": "/media/burger-duo.jpg",
+      "media.social_2": "/media/burger-close.jpg",
+      "media.social_3": "/media/food-3.jpg",
+      "media.social_4": "/media/burger-bacon.jpg",
+      "media.cat_burgers": "/media/burger-bacon.jpg",
+      "media.cat_salchipapas": "/media/food-1.jpg",
+      "media.cat_hotdogs": "/media/food-4.jpg",
+      "media.cat_especial": "/media/food-2.jpg",
+      "media.cat_raciones": "/media/food-3.jpg",
+      "media.cat_extras": "/media/food-5.jpg",
+      "media.cat_bebidas": "/media/food-6.jpg",
+    };
 
-  const { configured } = getSupabaseEnv();
-  if (!configured) return defaults;
+    const { configured } = getSupabaseEnv();
+    if (!configured) return defaults;
 
-  const client = createServiceClient() || createBrowserClient();
-  if (!client) return defaults;
+    const client = createServiceClient() || createBrowserClient();
+    if (!client) return defaults;
 
-  try {
-    const { data } = await client.from("site_content").select("section_key, field_key, value_text");
-    if (!data?.length) return defaults;
-    const map = { ...defaults };
-    for (const row of data) {
-      if (row.value_text) map[`${row.section_key}.${row.field_key}`] = row.value_text;
+    try {
+      const { data } = await client.from("site_content").select("section_key, field_key, value_text");
+      if (!data?.length) return defaults;
+      const map = { ...defaults };
+      for (const row of data) {
+        if (row.value_text) map[`${row.section_key}.${row.field_key}`] = row.value_text;
+      }
+      return map;
+    } catch {
+      return defaults;
     }
-    return map;
-  } catch {
-    return defaults;
-  }
+  });
 }
 
 export async function getActivePromotions(): Promise<Promotion[]> {

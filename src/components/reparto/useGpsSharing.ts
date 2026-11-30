@@ -35,30 +35,37 @@ export function useGpsSharing(supabase: SupabaseClient<Database>, userId: string
 
     let latest: GeolocationPosition | null = null;
     let lastSent = 0;
+    let inFlight = false;
     let stopped = false;
     let wakeLock: { release(): Promise<void> } | null = null;
 
     const send = async (pos: GeolocationPosition) => {
-      const { latitude, longitude, accuracy, heading } = pos.coords;
-      const { error } = await supabase.from("repartidor_ubicaciones").upsert(
-        {
-          user_id: userId,
-          lat: latitude,
-          lng: longitude,
-          precision_m: Math.min(Math.max(accuracy, 0), 100_000),
-          heading: heading != null && Number.isFinite(heading) ? ((heading % 360) + 360) % 360 : null,
-          en_turno: true,
-        },
-        { onConflict: "user_id" },
-      );
-      if (stopped) return;
-      lastSent = Date.now();
-      if (error) {
-        setSendError(error.message);
-        return;
+      if (inFlight || stopped) return;
+      inFlight = true;
+      try {
+        const { latitude, longitude, accuracy, heading } = pos.coords;
+        const { error } = await supabase.from("repartidor_ubicaciones").upsert(
+          {
+            user_id: userId,
+            lat: latitude,
+            lng: longitude,
+            precision_m: Math.min(Math.max(accuracy, 0), 100_000),
+            heading: heading != null && Number.isFinite(heading) ? ((heading % 360) + 360) % 360 : null,
+            en_turno: true,
+          },
+          { onConflict: "user_id" },
+        );
+        if (stopped) return;
+        lastSent = Date.now();
+        if (error) {
+          setSendError(error.message);
+          return;
+        }
+        setSendError(null);
+        setSentAt(lastSent);
+      } finally {
+        inFlight = false;
       }
-      setSendError(null);
-      setSentAt(lastSent);
     };
 
     const watchId = navigator.geolocation.watchPosition(
@@ -91,6 +98,10 @@ export function useGpsSharing(supabase: SupabaseClient<Database>, userId: string
       const nav = navigator as WakeLockNavigator;
       if (!nav.wakeLock || document.visibilityState !== "visible") return;
       try {
+        if (wakeLock) {
+          await wakeLock.release().catch(() => undefined);
+          wakeLock = null;
+        }
         wakeLock = await nav.wakeLock.request("screen");
       } catch {
         // Denied or unsupported (older iOS): the warning in the UI covers it.

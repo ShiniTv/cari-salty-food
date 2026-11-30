@@ -5,18 +5,21 @@ import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { extForMime, sniffProofMime } from "../../../../lib/fileMagic";
 import { logError } from "../../../../lib/observability";
 import { getUsdtVesRate } from "../../../../lib/rates";
+import { isValidPedidoCodigo } from "../../../../lib/portalPrivacy";
 import { z } from "zod";
 
-const CODIGO_RE = /^CARI-[A-Z0-9]{4}$/;
 const UUID_SCHEMA = z.uuid();
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export const POST: APIRoute = async ({ params, request }) => {
-  const headers = { "Content-Type": "application/json" };
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
 
   try {
     const codigo = (params.codigo || "").toUpperCase().trim();
-    if (!codigo || !CODIGO_RE.test(codigo)) {
+    if (!codigo || !isValidPedidoCodigo(codigo)) {
       return new Response(JSON.stringify({ ok: false, error: "Código inválido" }), {
         status: 400,
         headers,
@@ -150,7 +153,7 @@ export const POST: APIRoute = async ({ params, request }) => {
       }
     }
 
-    const { data: updated, error: updErr } = await supabase
+    let updateQuery = supabase
       .from("pedidos")
       .update({
         comprobante_url: path,
@@ -161,9 +164,16 @@ export const POST: APIRoute = async ({ params, request }) => {
         ...(resolvedMetodoTipo ? { metodo_pago: resolvedMetodoTipo } : {}),
         ...(snapshotUsdtRate != null ? { tasa_usdt_ves: snapshotUsdtRate } : {}),
       })
-      .eq("id", pedido.id)
-      .in("estado", ["esperando_pago", "pago_en_revision"])
-      .select("id");
+      .eq("id", pedido.id);
+
+    // Condición atómica para impedir que dos uploads concurrentes se sobrescriban (TOCTOU).
+    if (pedido.estado === "esperando_pago") {
+      updateQuery = updateQuery.eq("estado", "esperando_pago");
+    } else {
+      updateQuery = updateQuery.eq("estado", "pago_en_revision").is("comprobante_url", null);
+    }
+
+    const { data: updated, error: updErr } = await updateQuery.select("id");
 
     if (updErr || !updated?.length) {
       if (updErr) logError("api.comprobante.update", updErr, { codigo, path });

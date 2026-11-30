@@ -14,6 +14,7 @@ import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
+import { GmPedidosSkeleton } from "../ui/Skeletons";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { useBrand } from "../../lib/useBrand";
 
@@ -52,6 +53,7 @@ type PedidoLine = {
   qty?: number;
   notes?: string;
   image?: string | null;
+  modificadoresLabels?: string[];
 };
 
 const ESTADO_TONE: Record<string, "neutral" | "orange" | "green" | "red" | "blue"> = {
@@ -105,7 +107,12 @@ function parseLines(pedido: PedidoRow): PedidoLine[] {
 }
 
 function pedidoTotalUsd(pedido: PedidoRow): number {
-  return parseLines(pedido).reduce((acc, l) => acc + (l.price || 0) * (l.qty || 0), 0) || Number(pedido.total_estimado);
+  if (typeof pedido.total_estimado === "number" && Number.isFinite(pedido.total_estimado)) {
+    return pedido.total_estimado;
+  }
+  const parsed = Number(pedido.total_estimado);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return parseLines(pedido).reduce((acc, l) => acc + (l.price || 0) * (l.qty || 0), 0);
 }
 
 function waNumber(phone: string): string {
@@ -121,7 +128,7 @@ function buildWaText(p: PedidoRow): string {
     .join("\n");
   const total = `Total: ${pedidoTotalUsd(p).toFixed(2)}$`;
   const bs = p.total_bs != null ? ` (≈ ${formatVes(p.total_bs)} Bs)` : "";
-  const tipo = p.tipo === "pickup" ? "Pickup" : "Delivery";
+  const tipo = TIPO_LABELS[p.tipo ?? ""] ?? "Delivery";
   const extra = [
     p.tipo === "delivery" && p.direccion ? `Dirección: ${p.direccion}` : "",
     p.notas ? `Notas: ${p.notas}` : "",
@@ -173,6 +180,8 @@ export function PedidosDesk({
     if (typeof window === "undefined") return true;
     return localStorage.getItem("cari-gm-sound") !== "0";
   });
+  const soundOnRef = useRef(soundOn);
+  soundOnRef.current = soundOn;
   const [signed, setSigned] = useState<Record<string, string>>({});
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
   const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
@@ -183,7 +192,7 @@ export function PedidosDesk({
   const timerRef = useRef<number | null>(null);
 
   const playPing = useCallback(() => {
-    if (!soundOn) return;
+    if (!soundOnRef.current) return;
     try {
       const ctx = new AudioContext();
       const o = ctx.createOscillator();
@@ -199,7 +208,7 @@ export function PedidosDesk({
     } catch {
       /* ignore */
     }
-  }, [soundOn]);
+  }, []);
 
   const announceNew = useCallback(
     (rows: PedidoRow[]) => {
@@ -262,9 +271,16 @@ export function PedidosDesk({
 
   useEffect(() => {
     void fetchPedidos();
-    timerRef.current = window.setInterval(() => void fetchPedidos(true), 20_000);
+    timerRef.current = window.setInterval(() => {
+      if (!document.hidden) void fetchPedidos(true);
+    }, 20_000);
+    const onVis = () => {
+      if (!document.hidden) void fetchPedidos(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [fetchPedidos]);
 
@@ -523,9 +539,7 @@ export function PedidosDesk({
 
       <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
         {loading ? (
-          <div className="flex h-full min-h-[12rem] items-center justify-center gap-2 text-[13px] text-white/40">
-            <Spinner /> Cargando pedidos…
-          </div>
+          <GmPedidosSkeleton />
         ) : filtered.length === 0 ? (
           <div className="flex h-full min-h-[12rem] items-center justify-center">
             <EmptyState
@@ -618,7 +632,12 @@ export function PedidosDesk({
                             <li key={i} className="flex items-baseline justify-between gap-3">
                               <span className="min-w-0 text-white/70">
                                 <span className="text-[var(--color-orange)]">{l.qty}×</span> {l.title || l.id}
-                                {l.notes && <span className="ml-2 text-[12px] text-white/40">({l.notes})</span>}
+                                {l.modificadoresLabels && l.modificadoresLabels.length > 0 && (
+                                  <span className="block text-[11px] text-white/45">
+                                    {l.modificadoresLabels.join(" · ")}
+                                  </span>
+                                )}
+                                {l.notes && <span className="ml-2 text-[12px] text-amber-300/80">({l.notes})</span>}
                               </span>
                               <span className="shrink-0 tabular-nums text-white/50">
                                 ${((l.price || 0) * (l.qty || 0)).toFixed(2)}

@@ -47,8 +47,12 @@ describe("staff roles migration", () => {
     join(ROOT, "supabase", "migrations", "20261129000019_metodos_pago.sql"),
     "utf8",
   );
+  const sqlV7 = readFileSync(
+    join(ROOT, "supabase", "migrations", "20261130000022_security_hardening.sql"),
+    "utf8",
+  );
   // Latest definition wins for column-guard checks.
-  const sqlGuard = sqlV6;
+  const sqlGuard = sqlV7;
 
   it("only guards columns that exist on pedidos", () => {
     const columns = pedidoColumns();
@@ -71,6 +75,8 @@ describe("staff roles migration", () => {
       "subtotal",
       "descuento",
       "descuento_pct",
+      "cupon_codigo",
+      "cupon_descuento",
       "costo_envio",
       "total_bs",
       "tasa_usd_ves",
@@ -78,9 +84,28 @@ describe("staff roles migration", () => {
       "metodo_pago_id",
       "items_json",
       "codigo",
+      "pagado_at",
+      "preparacion_at",
+      "listo_at",
+      "asignado_at",
     ]) {
       expect(guarded, `falta blindar ${col}`).toContain(col);
     }
+  });
+
+  it("reads roles strictly from public.profiles without JWT app_metadata fallback", () => {
+    const isGmStart = sqlV7.indexOf("function public.is_gm()");
+    const isGmBody = sqlV7.slice(isGmStart, sqlV7.indexOf("$$;", isGmStart));
+    expect(isGmBody).not.toContain("app_metadata");
+    const isStaffStart = sqlV7.indexOf("function public.is_staff()");
+    const isStaffBody = sqlV7.slice(isStaffStart, sqlV7.indexOf("$$;", isStaffStart));
+    expect(isStaffBody).not.toContain("app_metadata");
+  });
+
+  it("provides atomic RPCs for coupon redemption and courier claiming", () => {
+    expect(sqlV7).toContain("function public.redeem_cupon");
+    expect(sqlV7).toContain("function public.release_cupon");
+    expect(sqlV7).toContain("function public.claim_reparto_pedido");
   });
 
   it("blocks cocina from registering payments and jumping estados", () => {

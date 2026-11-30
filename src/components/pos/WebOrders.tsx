@@ -3,6 +3,7 @@ import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { labelMetodoPago, TIPO_LABELS } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
+import type { BrandConfig } from "../../lib/brand";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { ProofModal, type ProofModalData } from "../staff/ProofModal";
@@ -49,6 +50,7 @@ export function WebOrders({
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
+  const brand = useBrand();
 
   if (pedidos.length === 0) {
     return (
@@ -69,6 +71,7 @@ export function WebOrders({
         {pedidos.map((pedido) => (
           <WebCard
             key={pedido.id}
+            brand={brand}
             pedido={pedido}
             now={now}
             usdVes={usdVes}
@@ -87,6 +90,7 @@ export function WebOrders({
 }
 
 function WebCard({
+  brand,
   pedido,
   now,
   usdVes,
@@ -97,6 +101,7 @@ function WebCard({
   onOpenProof,
   onDelete,
 }: {
+  brand: BrandConfig;
   pedido: PosPedidoRow;
   now: number;
   usdVes: number | null;
@@ -111,7 +116,6 @@ function WebCard({
   const [motivo, setMotivo] = useState("");
   const [proofUrl, setProofUrl] = useState<string | null>(null);
   const [loadingProof, setLoadingProof] = useState(false);
-  const brand = useBrand();
   const lines = pedidoLines(pedido);
   const minutes = minutesAgo(pedido.created_at, now);
   const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
@@ -150,6 +154,11 @@ function WebCard({
           <li key={`${pedido.id}-${i}`} className="flex justify-between gap-2">
             <span className="min-w-0 text-white/70">
               <span className="text-[var(--color-orange)]">{line.qty}×</span> {line.title}
+              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                <span className="block text-[11px] text-white/45">
+                  {line.modificadoresLabels.join(" · ")}
+                </span>
+              )}
               {line.notes && <span className="block text-[12px] text-amber-300/80">{line.notes}</span>}
             </span>
             <span className="shrink-0 tabular-nums text-white/50">{usd(line.price * line.qty)}</span>

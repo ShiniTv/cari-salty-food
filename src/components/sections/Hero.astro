@@ -35,44 +35,30 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
     <div class="cari-aura-hero absolute inset-0" aria-hidden="true"></div>
   </div>
 
-  {/* Contenido central — brand first */}
+  {/* Contenido central — brand first, visible de inmediato sin flash post-hidratación */}
   <div
     class="relative z-10 mx-auto flex w-[var(--container)] flex-1 flex-col items-center justify-center px-4 pt-4 text-center"
     data-animate="hero-exit"
   >
-    <p
-      class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)] md:text-[length:var(--text-2xl)]"
-      data-animate="fade-up"
-    >
+    <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)] md:text-[length:var(--text-2xl)]">
       cari
     </p>
-    <p
-      class="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-white/65 md:text-xs"
-      data-animate="fade-up"
-    >
+    <p class="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-white/70 md:text-xs">
       bakery &amp; salty
     </p>
 
-    <h1
-      class="font-display mt-5 max-w-[16ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6"
-      data-animate="lines"
-    >
-      <span class="lm"><span class="text-shine">Las burgers</span></span>
-      <span class="lm"
-        ><span
-          ><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span
-        ></span
+    <h1 class="font-display mt-5 max-w-[16ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6">
+      <span class="block"><span class="text-shine">Las burgers</span></span>
+      <span class="block"
+        ><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span
       >
     </h1>
 
-    <p
-      class="mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/75 md:mt-6 md:max-w-lg md:text-[length:var(--text-lg)]"
-      data-animate="fade-up"
-    >
+    <p class="mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/75 md:mt-6 md:max-w-lg md:text-[length:var(--text-lg)]">
       {tagline}. Delivery &amp; pick-up en {SITE.city}.
     </p>
 
-    <div class="mt-7 flex flex-wrap items-center justify-center gap-4 md:mt-8" data-animate="fade-up">
+    <div class="mt-7 flex flex-wrap items-center justify-center gap-4 md:mt-8">
       <div data-magnetic="0.18">
         <Button href="/menu" size="lg">Ver menú</Button>
       </div>
@@ -82,8 +68,8 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 
   {/* Pie liviano: una línea de confianza + scroll */}
   <div class="relative z-10 mx-auto w-[var(--container-wide)] px-4 pb-1">
-    <div class="flex flex-col items-center gap-6" data-animate="fade-up" data-delay="0.1">
-      <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">
+    <div class="flex flex-col items-center gap-6">
+      <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
         <span class="inline-flex items-center gap-1.5">
           <span class="h-1.5 w-1.5 rounded-[1px] bg-[var(--color-orange)]" aria-hidden="true"></span>
           Delivery en {SITE.city}
@@ -97,7 +83,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 
       <a
         href="#categorias"
-        class="hero-scroll group flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/35 transition hover:text-white/70"
+        class="hero-scroll group flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/55 transition hover:text-white/85"
         aria-label="Bajar a categorías"
       >
         Scroll

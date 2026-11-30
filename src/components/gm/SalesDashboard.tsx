@@ -15,6 +15,7 @@ import { Badge, EmptyState, Spinner } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
+import { GmSalesSkeleton } from "../ui/Skeletons";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 
 type PedidoRow = {
@@ -68,11 +69,13 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
   const [hasta, setHasta] = useState<string>(() => caracasDate(new Date()));
   const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const usdVes = useUsdVesRate();
   const brand = useBrand();
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
+    setLoadError(null);
     const [pedRes, cajaRes] = await Promise.all([
       supabase
         .from("pedidos")
@@ -85,8 +88,12 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
         .order("abierto_at", { ascending: false })
         .limit(12),
     ]);
-    setPedidos((pedRes.data as PedidoRow[]) || []);
-    setCierres((cajaRes.data as unknown as CajaTurnoRow[]) || []);
+    const firstErr = pedRes.error || cajaRes.error;
+    if (firstErr) {
+      setLoadError(firstErr.message);
+    }
+    if (!pedRes.error) setPedidos((pedRes.data as PedidoRow[]) || []);
+    if (!cajaRes.error) setCierres((cajaRes.data as unknown as CajaTurnoRow[]) || []);
     setRefreshing(false);
     setLoading(false);
   }, [supabase]);
@@ -287,7 +294,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
                 value={desde}
                 onChange={(e) => setDesde(e.target.value)}
                 aria-label="Desde"
-                className="h-7 border border-white/15 bg-black/40 px-2 text-[11px] text-white"
+                className="h-9 border border-white/15 bg-black/40 px-2 text-base text-white sm:h-7 sm:text-[11px]"
               />
               <span className="text-white/35">a</span>
               <input
@@ -295,18 +302,24 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
                 value={hasta}
                 onChange={(e) => setHasta(e.target.value)}
                 aria-label="Hasta"
-                className="h-7 border border-white/15 bg-black/40 px-2 text-[11px] text-white"
+                className="h-9 border border-white/15 bg-black/40 px-2 text-base text-white sm:h-7 sm:text-[11px]"
               />
             </>
           )}
           {exportError && <span className="text-red-300">{exportError}</span>}
         </div>
+        {loadError && (
+          <div className="mt-2 flex items-center justify-between gap-2 border border-red-400/35 bg-red-500/10 px-3 py-1.5 text-[12px] text-red-200" role="alert">
+            <span>{loadError}</span>
+            <button type="button" onClick={() => void load()} className="font-semibold underline hover:text-white">
+              Reintentar
+            </button>
+          </div>
+        )}
       </header>
 
       {loading ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[13px] text-white/40">
-          <Spinner /> Cargando ventas…
-        </div>
+        <GmSalesSkeleton />
       ) : (
         <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain pr-1 md:grid-cols-2 lg:grid-cols-3 lg:gap-3 lg:overflow-hidden lg:pr-0">
           <section className="flex min-h-[12rem] min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">

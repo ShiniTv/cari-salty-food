@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { distanceMeters, etaMinutes, type LatLng } from "../../lib/geo";
 import { firstName, formatHace, locationAgeMs, type PublicTrackingState } from "../../lib/reparto";
-import { LiveMap, type MapMarker } from "../map/LiveMap";
+import type { MapMarker } from "../map/LiveMap";
 import { CariIcon } from "../ui/CariIcon";
+import { DeliveryMapSkeleton } from "../ui/Skeletons";
+
+const LiveMap = lazy(() => import("../map/LiveMap").then((m) => ({ default: m.LiveMap })));
 
 type TrackingPayload = {
   state: PublicTrackingState;
@@ -20,16 +23,18 @@ const POLL_MS = 10_000;
  */
 export function DeliveryTracker({ codigo }: { codigo: string }) {
   const [tracking, setTracking] = useState<TrackingPayload | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/ubicacion`, { cache: "no-store" });
       const data = await res.json();
-      // On error we keep the last known state; the portal shows the order itself regardless.
       if (res.ok && data.ok) setTracking(data.tracking as TrackingPayload);
     } catch {
       /* red caída: se reintenta en el próximo ciclo */
+    } finally {
+      setLoaded(true);
     }
   }, [codigo]);
 
@@ -38,7 +43,9 @@ export function DeliveryTracker({ codigo }: { codigo: string }) {
     const poll = window.setInterval(() => {
       if (!document.hidden) void load();
     }, POLL_MS);
-    const tick = window.setInterval(() => setNow(Date.now()), 5_000);
+    const tick = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 5_000);
     return () => {
       window.clearInterval(poll);
       window.clearInterval(tick);
@@ -68,6 +75,7 @@ export function DeliveryTracker({ codigo }: { codigo: string }) {
     return list;
   }, [tracking]);
 
+  if (!loaded) return <DeliveryMapSkeleton />;
   if (!tracking || tracking.state === "no_disponible") return null;
 
   const nombre = firstName(tracking.repartidor?.nombre) ?? "Tu repartidor";
@@ -89,22 +97,26 @@ export function DeliveryTracker({ codigo }: { codigo: string }) {
             <CariIcon name="truck" size={16} />
             {enRuta ? `${nombre} va en camino` : `${nombre}: sin señal por ahora`}
           </p>
-          <p className="mt-1 text-[12px] text-white/45" aria-live="polite">
+          <p className="mt-1 text-[12px] text-white/50" aria-live="polite">
             {enRuta && eta != null
               ? `Llegada aproximada en ${eta} min`
               : "Seguimos esperando la ubicación. Si tarda, el local te avisa."}
           </p>
         </div>
         {ageMs != null && (
-          <p className="shrink-0 text-[11px] tabular-nums text-white/35">Actualizado {formatHace(ageMs)}</p>
+          <p className="shrink-0 text-[11px] tabular-nums text-white/40">Actualizado {formatHace(ageMs)}</p>
         )}
       </div>
 
       <div className="mt-4">
-        <LiveMap markers={markers} label="Mapa de tu delivery" height={260} />
+        <Suspense
+          fallback={<div className="h-[260px] w-full bg-white/[0.05] motion-safe:animate-pulse" />}
+        >
+          <LiveMap markers={markers} label="Mapa de tu delivery" height={260} />
+        </Suspense>
       </div>
 
-      <p className="mt-3 text-[11px] leading-relaxed text-white/35">
+      <p className="mt-3 text-[11px] leading-relaxed text-white/40">
         La ubicación del repartidor se muestra aproximada para proteger su privacidad.
       </p>
     </section>

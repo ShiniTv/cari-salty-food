@@ -9,7 +9,9 @@ import { formatVes, toVes } from "../../lib/money";
 import { CariIcon } from "../ui/CariIcon";
 import { DeliveryTracker } from "./DeliveryTracker";
 import { PaymentSection, type LegacyPagoInfo, type UsdtRateInfo } from "./PaymentSection";
+import { PedidoPortalSkeleton } from "../ui/Skeletons";
 import type { MetodoPagoPublic } from "../../lib/metodosPago";
+import type { SelectedModifier } from "../../lib/modificadores";
 
 type PortalPedido = {
   codigo: string;
@@ -26,7 +28,16 @@ type PortalPedido = {
   tipo: string | null;
   direccion: string | null;
   notas: string | null;
-  items_json: { id?: string; title?: string; qty: number; price?: number; notes?: string; image?: string | null }[];
+  items_json: {
+    id?: string;
+    title?: string;
+    qty: number;
+    price?: number;
+    notes?: string;
+    image?: string | null;
+    modificadores?: SelectedModifier[];
+    modificadoresLabels?: string[];
+  }[];
   comprobante_url: boolean;
   created_at: string;
   motivo: string | null;
@@ -65,6 +76,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
   const [usdt, setUsdt] = useState<UsdtRateInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorKind, setErrorKind] = useState<"not_found" | "network" | "">("");
   const [uploading, setUploading] = useState(false);
   const [referencia, setReferencia] = useState("");
   const [uploadMsg, setUploadMsg] = useState("");
@@ -75,7 +87,8 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Pedido no encontrado");
+        setErrorKind(res.status === 404 ? "not_found" : "network");
+        setError(data.error || (res.status === 404 ? "Pedido no encontrado" : "No se pudo consultar el pedido"));
         setPedido(null);
         return;
       }
@@ -84,8 +97,10 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       setMetodosPago(Array.isArray(data.metodos_pago) ? data.metodos_pago : []);
       setUsdt(data.usdt ?? null);
       setError("");
+      setErrorKind("");
     } catch {
-      setError("No se pudo cargar el pedido");
+      setErrorKind("network");
+      setError("No se pudo conectar para cargar el pedido. Revisá tu señal e intentá de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -142,26 +157,40 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
   }
 
   if (loading) {
-    return (
-      <div className="mx-auto flex w-[var(--container)] max-w-lg flex-col items-center py-20 text-center" role="status" aria-live="polite">
-        <span className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[var(--color-orange)]" aria-hidden="true" />
-        <p className="mt-4 text-[15px] text-white/55">Cargando pedido…</p>
-      </div>
-    );
+    return <PedidoPortalSkeleton />;
   }
 
   if (error || !pedido) {
+    const isNetwork = errorKind === "network";
     return (
       <div className="mx-auto w-[var(--container)] max-w-lg py-16 text-center">
         <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
-        <p className="mt-6 font-display text-2xl uppercase text-white">Pedido no encontrado</p>
-        <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-white/50">
+        <p className="mt-6 font-display text-2xl uppercase text-white">
+          {isNetwork ? "Sin conexión" : "Pedido no encontrado"}
+        </p>
+        <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-white/55">
           {error || "Revisá el código e intentá de nuevo."}
         </p>
         <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+          {isNetwork && (
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                void load();
+              }}
+              className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-6 text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Reintentar
+            </button>
+          )}
           <a
             href="/menu"
-            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-6 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)]"
+            className={`inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] px-6 text-[14px] font-medium transition ${
+              isNetwork
+                ? "border border-white/15 text-white/80 hover:border-white/30 hover:text-white"
+                : "bg-[var(--color-orange)] text-black hover:bg-[var(--color-orange-soft)]"
+            }`}
           >
             Ir al menú
           </a>
@@ -169,7 +198,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             href={SITE.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center px-4 text-[14px] font-medium text-white/55 transition hover:text-white"
+            className="inline-flex min-h-11 items-center justify-center px-4 text-[14px] font-medium text-white/60 transition hover:text-white"
           >
             Hablar con el local
           </a>
@@ -271,7 +300,15 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                     </span>
                   )}
                   <span className="flex-1 text-white/75">
-                    {line.qty}× {line.title || "ítem"}
+                    <span className="block">{line.qty}× {line.title || "ítem"}</span>
+                    {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                      <span className="mt-0.5 block text-[12px] text-white/45">
+                        {line.modificadoresLabels.join(" · ")}
+                      </span>
+                    )}
+                    {line.notes && (
+                      <span className="mt-0.5 block text-[12px] italic text-white/40">{line.notes}</span>
+                    )}
                   </span>
                   {line.price != null && (
                     <span className="text-right">
@@ -294,7 +331,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
           )}
         </section>
 
-        {canPay && (metodosPago.length > 0 || pago) && (
+        {canPay && (metodosPago.length > 0 || pago) ? (
           <PaymentSection
             estado={estado}
             totalUsd={pedido.total_estimado}
@@ -312,7 +349,32 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             uploadMsg={uploadMsg}
             onUpload={(e, metodoPagoId) => void onUpload(e, metodoPagoId)}
           />
-        )}
+        ) : canPay ? (
+          <section
+            aria-label="Coordinación de pago"
+            className="border border-amber-400/25 bg-amber-500/5 px-4 py-5 text-center sm:px-5"
+          >
+            <p className="text-[14px] font-medium text-amber-100">
+              Coordiná el pago directo con el local
+            </p>
+            <p className="mt-1.5 text-[13px] text-white/60">
+              Por ahora no hay cuentas digitales publicadas. Escribinos por WhatsApp indicando tu código{" "}
+              <strong className="font-mono text-white">{pedido.codigo}</strong>.
+            </p>
+            <a
+              href={buildWhatsAppUrl([], {
+                codigo: pedido.codigo,
+                portalUrl: shareUrl,
+                nombre: pedido.nombre_cliente || undefined,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Pedir datos por WhatsApp
+            </a>
+          </section>
+        ) : null}
 
         <div className="flex flex-col gap-2 sm:flex-row">
           {Array.isArray(pedido.items_json) && pedido.items_json.some((i) => i.id) && (
@@ -328,6 +390,8 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                     qty: Math.max(1, Number(line.qty) || 1),
                     notes: line.notes,
                     image: line.image || undefined,
+                    modificadores: line.modificadores,
+                    modificadoresLabels: line.modificadoresLabels,
                   });
                 }
                 window.location.href = "/menu";

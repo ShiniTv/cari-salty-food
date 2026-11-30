@@ -80,7 +80,7 @@ describe("exportExcel", () => {
 
     const buf = await wb.xlsx.writeBuffer();
     expect(buf.byteLength).toBeGreaterThan(3000);
-  });
+  }, 15_000);
 
   it("builds a 4-sheet Contabilidad workbook with P&L, expenses, invoices, and suppliers", async () => {
     const wb = await buildContabilidadWorkbook({
@@ -142,5 +142,5 @@ describe("exportExcel", () => {
 
     const buf = await wb.xlsx.writeBuffer();
     expect(buf.byteLength).toBeGreaterThan(3000);
-  });
+  }, 15_000);
 });

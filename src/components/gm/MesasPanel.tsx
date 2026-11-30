@@ -4,9 +4,10 @@ import type { Database } from "../../lib/supabase/client";
 import type { MesaRow } from "../../lib/mesas";
 import { Badge, Card, Icon, IconButton, Spinner, Toggle } from "./ui";
 import { CariIcon } from "../ui/CariIcon";
+import { SkeletonBlock } from "../ui/Skeletons";
 
 const compactField =
-  "h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none";
+  "h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
 
 export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
   const [mesas, setMesas] = useState<MesaRow[]>([]);
@@ -26,23 +27,31 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
   }, [supabase]);
 
   const load = useCallback(async () => {
-    const token = await getToken();
-    if (!token) return;
-    const res = await fetch("/api/gm/mesas", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const json = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      mesas?: MesaRow[];
-      error?: string;
-    } | null;
-    if (!res.ok || !json?.ok) {
-      setError(json?.error || "No pudimos cargar las mesas");
-    } else {
-      setMesas(json.mesas ?? []);
-      setError(null);
+    try {
+      const token = await getToken();
+      if (!token) {
+        setError("Sesión expirada. Recargá la página.");
+        return;
+      }
+      const res = await fetch("/api/gm/mesas", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        mesas?: MesaRow[];
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setError(json?.error || "No pudimos cargar las mesas");
+      } else {
+        setMesas(json.mesas ?? []);
+        setError(null);
+      }
+    } catch {
+      setError("Error de red al cargar las mesas");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [getToken]);
 
   useEffect(() => {
@@ -59,62 +68,71 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
     setBusy(true);
     setError(null);
     setFlash(null);
-    const token = await getToken();
-    if (!token) {
-      setError("Sesión expirada");
+    try {
+      const token = await getToken();
+      if (!token) {
+        setError("Sesión expirada");
+        return;
+      }
+      const cap = capacidad.trim() ? Number.parseInt(capacidad, 10) : null;
+      const res = await fetch("/api/gm/mesas", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          numero: num,
+          etiqueta: etiqueta.trim() || null,
+          zona: zona.trim() || "salon",
+          capacidad: cap && cap > 0 ? cap : null,
+          activa: true,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) {
+        setError(json?.error || "No pudimos crear la mesa");
+        return;
+      }
+      setNumero("");
+      setEtiqueta("");
+      setFlash(`Mesa ${num} creada`);
+      await load();
+    } catch {
+      setError("Error de red al crear la mesa");
+    } finally {
       setBusy(false);
-      return;
     }
-    const cap = capacidad.trim() ? Number.parseInt(capacidad, 10) : null;
-    const res = await fetch("/api/gm/mesas", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        numero: num,
-        etiqueta: etiqueta.trim() || null,
-        zona: zona.trim() || "salon",
-        capacidad: cap && cap > 0 ? cap : null,
-        activa: true,
-      }),
-    });
-    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-    setBusy(false);
-    if (!res.ok || !json?.ok) {
-      setError(json?.error || "No pudimos crear la mesa");
-      return;
-    }
-    setNumero("");
-    setEtiqueta("");
-    setFlash(`Mesa ${num} creada`);
-    await load();
   }
 
   async function toggleActiva(mesa: MesaRow) {
     setBusy(true);
     setError(null);
-    const token = await getToken();
-    if (!token) {
+    try {
+      const token = await getToken();
+      if (!token) {
+        setError("Sesión expirada");
+        return;
+      }
+      const res = await fetch("/api/gm/mesas", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: mesa.id, activa: !mesa.activa }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) {
+        setError(json?.error || "No pudimos actualizar la mesa");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Error de red al actualizar la mesa");
+    } finally {
       setBusy(false);
-      return;
     }
-    const res = await fetch("/api/gm/mesas", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id: mesa.id, activa: !mesa.activa }),
-    });
-    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-    setBusy(false);
-    if (!res.ok || !json?.ok) {
-      setError(json?.error || "No pudimos actualizar la mesa");
-      return;
-    }
-    await load();
   }
 
   async function removeMesa(mesa: MesaRow) {
@@ -123,27 +141,32 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
     }
     setBusy(true);
     setError(null);
-    const token = await getToken();
-    if (!token) {
+    try {
+      const token = await getToken();
+      if (!token) {
+        setError("Sesión expirada");
+        return;
+      }
+      const res = await fetch("/api/gm/mesas", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: mesa.id }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) {
+        setError(json?.error || "No pudimos eliminar la mesa");
+        return;
+      }
+      setFlash(`Mesa ${mesa.numero} eliminada`);
+      await load();
+    } catch {
+      setError("Error de red al eliminar la mesa");
+    } finally {
       setBusy(false);
-      return;
     }
-    const res = await fetch("/api/gm/mesas", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id: mesa.id }),
-    });
-    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-    setBusy(false);
-    if (!res.ok || !json?.ok) {
-      setError(json?.error || "No pudimos eliminar la mesa");
-      return;
-    }
-    setFlash(`Mesa ${mesa.numero} eliminada`);
-    await load();
   }
 
   return (
@@ -238,7 +261,13 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
           </span>
         </div>
 
-        {!loading && mesas.length === 0 ? (
+        {loading ? (
+          <div className="space-y-2" role="status" aria-label="Cargando mesas">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <SkeletonBlock key={i} className="h-14 w-full" />
+            ))}
+          </div>
+        ) : mesas.length === 0 ? (
           <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
             <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
               <CariIcon name="grid" size={18} />

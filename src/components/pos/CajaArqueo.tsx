@@ -10,9 +10,10 @@ import {
   type CajaTurnoRow,
   type ContadoMap,
 } from "../../lib/caja";
-import { Badge, EmptyState, Spinner, inputClass } from "../gm/ui";
+import { Badge, EmptyState, inputClass } from "../gm/ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
+import { CajaArqueoSkeleton } from "../ui/Skeletons";
 
 const btnPrimary =
   "inline-flex min-h-10 items-center justify-center bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45";
@@ -181,6 +182,8 @@ export function CajaArqueo({ supabase }: Props) {
       setFondoVes("0");
       setNotice("Turno de caja abierto");
       await load(true);
+    } catch {
+      setError("Error de red al abrir el turno de caja");
     } finally {
       setBusy(false);
     }
@@ -218,17 +221,15 @@ export function CajaArqueo({ supabase }: Props) {
       );
       setNotice("Turno cerrado y arqueo guardado");
       await load(true);
+    } catch {
+      setError("Error de red al cerrar el turno de caja");
     } finally {
       setBusy(false);
     }
   }
 
   if (loading) {
-    return (
-      <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[13px] text-white/45">
-        <Spinner /> Cargando caja…
-      </div>
-    );
+    return <CajaArqueoSkeleton />;
   }
 
   return (

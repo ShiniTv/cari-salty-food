@@ -32,6 +32,39 @@ export const POST: APIRoute = async ({ request }) => {
     const supabase = createServiceClient();
     if (!supabase) return json(503, { ok: false, error: "Servicio no configurado" });
 
+    const { data: rpcRows, error: rpcErr } = await supabase.rpc("claim_reparto_pedido", {
+      p_pedido_id: parsed.data.pedido_id,
+      p_repartidor_id: auth.userId,
+      p_max_activos: MAX_PEDIDOS_POR_REPARTIDOR,
+    });
+
+    if (!rpcErr && Array.isArray(rpcRows) && rpcRows.length > 0) {
+      const row = rpcRows[0];
+      if (!row.ok) {
+        if (row.reason === "off_shift") {
+          return json(409, { ok: false, error: "Activá tu turno para tomar pedidos." });
+        }
+        if (row.reason === "max_reached") {
+          return json(409, {
+            ok: false,
+            error: `Ya tenés ${MAX_PEDIDOS_POR_REPARTIDOR} entregas activas. Terminá una antes de tomar otra.`,
+          });
+        }
+        return json(409, { ok: false, error: "Ese pedido ya lo tomó otro repartidor o ya no está listo." });
+      }
+      return json(200, { ok: true, codigo: row.codigo });
+    }
+
+    // Fallback si la migración del RPC aún no se aplicó.
+    if (
+      rpcErr &&
+      rpcErr.code !== "42883" &&
+      rpcErr.code !== "PGRST202" &&
+      !rpcErr.message.toLowerCase().includes("claim_reparto_pedido")
+    ) {
+      throw rpcErr;
+    }
+
     const { data: turno } = await supabase
       .from("repartidor_ubicaciones")
       .select("en_turno")

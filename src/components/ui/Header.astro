@@ -1,6 +1,5 @@
 ---
 import Logo from "./Logo.astro";
-import NavMorphIcon from "./NavMorphIcon";
 import StaticIcon from "./StaticIcon.astro";
 import { NAV, SITE } from "../../data/site";
 import { resolveBrand, type BrandConfig } from "../../lib/brand";
@@ -14,15 +13,22 @@ const isCustomBrand = brand.nombre !== SITE.name;
 const pathname = Astro.url.pathname;
 ---
 
-{/* Apple-style global nav: frosted glass, logo left, centered links, search + bag right */}
-<header class="fixed inset-x-0 top-0 z-50">
-  <div id="globalnav" class="globalnav border-b border-[var(--color-border)]">
+{/* Apple-style global nav: z-[70] stays above #mobile-nav (z-[60]) so the close button is never covered */}
+<header class="fixed inset-x-0 top-0 z-[70]">
+  <div id="globalnav" class="globalnav border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
     <div class="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between">
       {/* Left slot: logo (desktop + mobile) */}
       <div class="flex items-center md:flex-1">
-        <a href="/" class="inline-flex items-center gap-2" aria-label={brand.nombre}>
+        <a href="/" class="inline-flex min-h-11 items-center gap-2 md:min-h-0" aria-label={brand.nombre}>
           {brand.logoUrl ? (
-            <img src={brand.logoUrl} alt={brand.nombre} class="h-7 w-auto max-w-[140px] object-contain" />
+            <img
+              src={brand.logoUrl}
+              alt={brand.nombre}
+              width="140"
+              height="28"
+              decoding="async"
+              class="h-7 w-auto max-w-[140px] object-contain"
+            />
           ) : isCustomBrand ? (
             <span class="font-display text-[1.15rem] uppercase leading-none tracking-tight text-[var(--color-orange)] transition-opacity hover:opacity-75">
               {brand.nombre}
@@ -53,7 +59,7 @@ const pathname = Astro.url.pathname;
         }
       </nav>
 
-      {/* Right slot: search (desktop) + bag + hamburger (mobile) */}
+      {/* Right slot: search (desktop) + bag + pure-CSS hamburger (mobile, 44×44 touch targets) */}
       <div class="flex items-center gap-0.5 md:flex-1 md:justify-end">
         <button
           id="cari-search-open"
@@ -67,12 +73,12 @@ const pathname = Astro.url.pathname;
           id="cari-cart-open"
           type="button"
           aria-label="Ver pedido"
-          class="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+          class="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] md:h-8 md:w-8"
         >
           <StaticIcon name="bag" size={19} />
           <span
             id="cari-cart-count"
-            class="absolute right-0 top-0 hidden min-w-4 rounded-full bg-[var(--color-orange)] px-1 text-center text-[10px] font-bold leading-4 tabular-nums text-black ring-2 ring-[var(--color-bg)]"
+            class="absolute right-1 top-1 hidden min-w-4 rounded-full bg-[var(--color-orange)] px-1 text-center text-[10px] font-bold leading-4 tabular-nums text-black ring-2 ring-[var(--color-bg)] md:right-0 md:top-0"
           >
             0
           </span>
@@ -80,45 +86,48 @@ const pathname = Astro.url.pathname;
         <button
           id="nav-toggle"
           type="button"
-          class="relative z-[70] inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:hidden"
+          class="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] md:hidden"
           aria-expanded="false"
           aria-controls="mobile-nav"
           aria-label="Abrir menú"
         >
-          <span class="sr-only">Menú</span>
-          <NavMorphIcon client:load />
+          <span class="cari-burger" aria-hidden="true">
+            <span class="cari-burger-line cari-burger-top"></span>
+            <span class="cari-burger-line cari-burger-bot"></span>
+          </span>
         </button>
       </div>
     </div>
   </div>
 </header>
 
-{/* Apple iOS-style full-screen menu */}
+{/* Apple iOS-style full-screen menu: sits cleanly below the z-[70] header */}
 <div
   id="mobile-nav"
-  class="fixed inset-0 z-[60] hidden bg-[var(--color-bg)]/95 md:hidden"
+  class="fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[60] hidden bg-[var(--color-bg)]/96 backdrop-blur-2xl md:hidden"
   role="dialog"
   aria-modal="true"
   aria-label="Navegación"
 >
-  <nav class="mx-auto flex h-full w-[var(--container)] flex-col items-center justify-center gap-0.5 overflow-y-auto py-6" aria-label="Móvil">
+  <nav class="mx-auto flex h-full w-[var(--container)] flex-col items-center justify-center gap-1 overflow-y-auto py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]" aria-label="Móvil">
     {
       NAV.map((item) => (
         <a
           href={item.href}
           aria-current={pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href)) ? "page" : undefined}
-          class="font-display py-2.5 text-[1.65rem] uppercase leading-none tracking-tight text-white/90 transition hover:text-[var(--color-orange)]"
+          class="font-display inline-flex min-h-12 items-center px-4 text-[1.65rem] uppercase leading-none tracking-tight text-white/90 transition hover:text-[var(--color-orange)]"
         >
           {item.label}
         </a>
       ))
     }
-    <div class="my-5 h-px w-14 bg-white/15" aria-hidden="true"></div>
+    <div class="my-4 h-px w-14 bg-white/15" aria-hidden="true"></div>
     <button
       type="button"
       id="cari-search-open-mobile"
-      class="text-[14px] font-medium text-white/55 transition hover:text-[var(--color-orange)]"
+      class="inline-flex min-h-11 items-center gap-2 px-4 text-[15px] font-medium text-white/70 transition hover:text-[var(--color-orange)]"
     >
+      <StaticIcon name="search" size={16} />
       Buscar en el menú
     </button>
   </nav>
@@ -131,8 +140,36 @@ const pathname = Astro.url.pathname;
     backdrop-filter: saturate(180%) blur(20px);
   }
 
-  /* "Ver pedido" (bag) in the top bar: hidden until the cart has items.
-     Apple-style icon with an orange count badge. */
+  /* Pure-CSS two-line hamburger -> X morph (zero client JS/React overhead) */
+  .cari-burger {
+    position: relative;
+    display: block;
+    width: 17px;
+    height: 12px;
+  }
+  .cari-burger-line {
+    position: absolute;
+    left: 0;
+    width: 17px;
+    height: 1.75px;
+    border-radius: 1px;
+    background: currentColor;
+    transition: transform 200ms var(--ease-out);
+  }
+  .cari-burger-top {
+    top: 2px;
+  }
+  .cari-burger-bot {
+    bottom: 2px;
+  }
+  #nav-toggle[aria-expanded="true"] .cari-burger-top {
+    transform: translateY(3.1px) rotate(45deg);
+  }
+  #nav-toggle[aria-expanded="true"] .cari-burger-bot {
+    transform: translateY(-3.1px) rotate(-45deg);
+  }
+
+  /* "Ver pedido" (bag) in the top bar: hidden until the cart has items. */
   #cari-cart-open {
     display: none;
   }
@@ -151,6 +188,7 @@ const pathname = Astro.url.pathname;
     btn.setAttribute("aria-expanded", String(open));
     btn.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
     document.body.style.overflow = open ? "hidden" : "";
+    window.dispatchEvent(new CustomEvent("cari:scroll-lock", { detail: { locked: open } }));
     if (open) {
       const first = panel.querySelector("a, button");
       if (first instanceof HTMLElement) first.focus();
@@ -161,17 +199,19 @@ const pathname = Astro.url.pathname;
 
   function trapMobileNav(e: KeyboardEvent) {
     const panel = document.getElementById("mobile-nav");
+    const toggle = document.getElementById("nav-toggle");
     if (!panel || panel.classList.contains("hidden") || e.key !== "Tab") return;
-    const focusable = panel.querySelectorAll("a, button, [tabindex]:not([tabindex='-1'])");
+    const inner = Array.from(panel.querySelectorAll<HTMLElement>("a, button, [tabindex]:not([tabindex='-1'])"));
+    const focusable = toggle instanceof HTMLElement ? [toggle, ...inner] : inner;
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (e.shiftKey && document.activeElement === first) {
       e.preventDefault();
-      if (last instanceof HTMLElement) last.focus();
+      last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
       e.preventDefault();
-      if (first instanceof HTMLElement) first.focus();
+      first.focus();
     }
   }
 
@@ -226,9 +266,6 @@ const pathname = Astro.url.pathname;
       }
     }
 
-    // Query fresh every call: with view transitions Astro swaps the header DOM,
-    // so elements captured once would point to detached nodes (bag stuck hidden
-    // until a full reload).
     function updateCartButton() {
       const cartBtn = document.getElementById("cari-cart-open");
       const cartBadge = document.getElementById("cari-cart-count");

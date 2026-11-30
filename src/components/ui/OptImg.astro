@@ -36,32 +36,39 @@ const QUALITY = 78;
 
 let imgSrc = src;
 let srcset: string | undefined;
-// For local assets with sibling `.avif`/`.webp` variants (same basename),
-// emit a <picture> so browsers pick the lightest supported format.
 let avifSrcset: string | undefined;
 let webpSrcset: string | undefined;
 
 const mediaKey = resolveMediaKey(src) ?? src;
 const local = LOCAL_MEDIA[mediaKey];
 if (local) {
-  const optimized = await getImage({ src: local, widths: LOCAL_WIDTHS, quality: QUALITY });
-  imgSrc = optimized.src;
-  srcset = optimized.srcSet.attribute;
-
   const base = mediaKey.replace(/\.[^.]+$/, "");
   const avif = LOCAL_MEDIA[`${base}.avif`];
+  const webp = LOCAL_MEDIA[`${base}.webp`];
+  const jpg = LOCAL_MEDIA[`${base}.jpg`] ?? LOCAL_MEDIA[`${base}.png`];
+
+  // Pick the most compatible raster asset for the <img> fallback (prefer jpg/png > webp > original)
+  // and avoid calling getImage() twice on the exact same ImageMetadata object.
+  const fallbackAsset = jpg ?? webp ?? local;
+  const fallbackOpt = await getImage({ src: fallbackAsset, widths: LOCAL_WIDTHS, quality: QUALITY });
+  imgSrc = fallbackOpt.src;
+  srcset = fallbackOpt.srcSet.attribute;
+
   if (avif) {
-    const img = await getImage({ src: avif, widths: LOCAL_WIDTHS, quality: QUALITY });
+    const img =
+      avif === fallbackAsset
+        ? fallbackOpt
+        : await getImage({ src: avif, widths: LOCAL_WIDTHS, quality: QUALITY });
     avifSrcset = img.srcSet.attribute;
   }
-  const webp = LOCAL_MEDIA[`${base}.webp`];
   if (webp) {
-    const img = await getImage({ src: webp, widths: LOCAL_WIDTHS, quality: QUALITY });
+    const img =
+      webp === fallbackAsset
+        ? fallbackOpt
+        : await getImage({ src: webp, widths: LOCAL_WIDTHS, quality: QUALITY });
     webpSrcset = img.srcSet.attribute;
   }
 } else if (isRemoteImage(src)) {
-  // Keep the original URL as `src` so images never break if the optimizer
-  // can't reach the remote host; the srcset candidates are CDN-optimized.
   const optimized = await getImage({ src, width: 1200, widths: REMOTE_WIDTHS, quality: 65 });
   srcset = optimized.srcSet.attribute;
 }

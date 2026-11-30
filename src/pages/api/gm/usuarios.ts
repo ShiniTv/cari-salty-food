@@ -10,6 +10,7 @@ import {
   type StaffUserRow,
 } from "../../../lib/staffUsers";
 import { logError } from "../../../lib/observability";
+import { checkRateLimitDurable } from "../../../lib/ratelimit";
 
 const headers = {
   "Content-Type": "application/json",
@@ -28,6 +29,9 @@ type Gate =
 async function gate(request: Request): Promise<Gate> {
   const auth = await authorizeStaff(request, ["gm"]);
   if (!auth.ok) return { ok: false, response: json({ ok: false, error: auth.error }, auth.status) };
+  if (!(await checkRateLimitDurable(`gm-users:${auth.userId}`, 60, 60_000))) {
+    return { ok: false, response: json({ ok: false, error: "Demasiadas solicitudes. Esperá un momento." }, 429) };
+  }
   const supabase = createServiceClient();
   if (!supabase) return { ok: false, response: json({ ok: false, error: "Backend no configurado" }, 503) };
   return { ok: true, userId: auth.userId, supabase };
@@ -105,8 +109,9 @@ export const POST: APIRoute = async ({ request }) => {
       );
 
     if (roleErr) {
+      logError("api.gm.usuarios.post.role", roleErr, { user_id: created.user.id });
       await g.supabase.auth.admin.deleteUser(created.user.id);
-      return json({ ok: false, error: `No se pudo asignar el rol: ${roleErr.message}` }, 502);
+      return json({ ok: false, error: "No se pudo asignar el rol a la cuenta" }, 502);
     }
 
     return json({ ok: true, user_id: created.user.id, email: created.user.email, role: body.role });
@@ -144,18 +149,26 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (updateErr) return json({ ok: false, error: "No pudimos actualizar el rol" }, 502);
     if (!updated?.length) return json({ ok: false, error: "Usuario no encontrado" }, 404);
 
-    // Keep any legacy app_metadata claim in sync — is_gm() reads it as a fallback, so
-    // a stale value would silently keep access the profile no longer grants.
+    // Sincronizar cualquier claim legacy en app_metadata (fail-closed) y revocar
+    // sesiones activas para que un rol degradado pierda acceso de inmediato.
     const { data: target, error: targetErr } = await g.supabase.auth.admin.getUserById(user_id);
     if (targetErr) {
       logError("api.gm.usuarios.patch.getUser", targetErr, { user_id });
-    } else if (target?.user?.app_metadata?.role) {
+      return json({ ok: false, error: "Rol actualizado, pero no pudimos verificar la sesión del usuario. Reintentá." }, 502);
+    }
+    if (target?.user?.app_metadata?.role) {
       const { error: metaErr } = await g.supabase.auth.admin.updateUserById(user_id, {
         app_metadata: { role },
       });
       if (metaErr) {
         logError("api.gm.usuarios.patch.meta", metaErr, { user_id });
+        return json({ ok: false, error: "No pudimos revocar los permisos previos del usuario. Reintentá." }, 502);
       }
+    }
+    try {
+      await g.supabase.auth.admin.signOut(user_id, "global");
+    } catch (signOutErr) {
+      logError("api.gm.usuarios.patch.signOut", signOutErr, { user_id });
     }
 
     return json({ ok: true, user_id, role });
@@ -178,13 +191,19 @@ export const DELETE: APIRoute = async ({ request }) => {
     if (selfError) return json({ ok: false, error: selfError }, 400);
 
     const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
-    if (readErr) return json({ ok: false, error: readErr.message }, 502);
+    if (readErr) {
+      logError("api.gm.usuarios.delete.read", readErr, { user_id });
+      return json({ ok: false, error: "No pudimos leer los perfiles" }, 502);
+    }
 
     const adminError = lastAdminError(profiles ?? [], user_id, null);
     if (adminError) return json({ ok: false, error: adminError }, 400);
 
     const { error: delErr } = await g.supabase.auth.admin.deleteUser(user_id);
-    if (delErr) return json({ ok: false, error: delErr.message }, 502);
+    if (delErr) {
+      logError("api.gm.usuarios.delete.user", delErr, { user_id });
+      return json({ ok: false, error: "No pudimos eliminar la cuenta" }, 502);
+    }
 
     return json({ ok: true, user_id });
   } catch (err) {

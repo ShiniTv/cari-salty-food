@@ -8,8 +8,10 @@ import Reviews from "../components/sections/Reviews.astro";
 import PromoBanner from "../components/sections/PromoBanner.astro";
 import CTA from "../components/sections/CTA.astro";
 import { getImage } from "astro:assets";
-import { SITE } from "../data/site";
-import { LOCAL_MEDIA, resolveMediaKey } from "../lib/img";
+import { resolveBrand } from "../lib/brand";
+import { LOCAL_MEDIA, isRemoteImage, resolveMediaKey } from "../lib/img";
+import { safeJsonLd } from "../lib/jsonLd";
+import { resolveSiteOrigin } from "../lib/siteUrl";
 import {
   getActivePromotions,
   getCatalog,
@@ -18,21 +20,26 @@ import {
   getSiteContent,
 } from "../lib/catalog";
 
-const [{ items }, content, promotions, resenas] = await Promise.all([
+const [{ categories, items }, content, promotions, resenas] = await Promise.all([
   getCatalog(),
   getSiteContent(),
   getActivePromotions(),
   getReseñas(),
 ]);
 
+const brand = resolveBrand(content);
+const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
 const featured = getFeaturedFromItems(items, 3);
-const tagline = content["home.tagline"] || SITE.tagline;
-const slogan = content["home.slogan"] || SITE.slogan;
+const tagline = content["home.tagline"] || brand.tagline;
+const slogan = content["home.slogan"] || brand.slogan;
 const heroImage = content["media.hero_bg"] || "/media/hero-bg.avif";
 
 const heroKey = resolveMediaKey(heroImage);
-const heroLocal = heroKey ? LOCAL_MEDIA[heroKey] : undefined;
-let lcpImage: { href: string; srcset?: string; sizes?: string } | undefined;
+const heroBase = heroKey ? heroKey.replace(/\.[^.]+$/, "") : "";
+const heroAvif = heroBase ? LOCAL_MEDIA[`${heroBase}.avif`] : undefined;
+const heroLocal = heroAvif ?? (heroKey ? LOCAL_MEDIA[heroKey] : undefined);
+
+let lcpImage: { href: string; srcset?: string; sizes?: string; type?: string } | undefined;
 if (heroLocal) {
   const optimized = await getImage({
     src: heroLocal,
@@ -43,22 +50,75 @@ if (heroLocal) {
     href: optimized.src,
     srcset: optimized.srcSet.attribute,
     sizes: "100vw",
+    ...(heroAvif ? { type: "image/avif" } : {}),
+  };
+} else if (isRemoteImage(heroImage)) {
+  lcpImage = {
+    href: heroImage,
+    sizes: "100vw",
   };
 }
+
+// WhatsApp / social crawlers prefer JPEG/WebP over AVIF for link preview thumbnails.
+const ogImage = /\.avif(\?|$)/i.test(heroImage) ? "/media/burger-bacon.jpg" : heroImage;
+
 const galleryImages = [
   content["media.social_1"] || "/media/burger-duo.jpg",
   content["media.social_2"] || "/media/burger-close.jpg",
   content["media.social_3"] || "/media/food-3.jpg",
   content["media.social_4"] || "/media/burger-bacon.jpg",
 ];
+
+const reviewsLd =
+  resenas.length > 0
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Restaurant",
+        "@id": `${siteOrigin}/#restaurant`,
+        aggregateRating: {
+          "@type": "AggregateRating",
+          ratingValue: (
+            resenas.reduce((sum, r) => sum + (Number(r.estrellas) || 5), 0) / resenas.length
+          ).toFixed(1),
+          reviewCount: resenas.length,
+          bestRating: 5,
+          worstRating: 1,
+        },
+        review: resenas.slice(0, 6).map((r) => ({
+          "@type": "Review",
+          author: { "@type": "Person", name: r.autor },
+          reviewBody: r.texto,
+          reviewRating: {
+            "@type": "Rating",
+            ratingValue: Number(r.estrellas) || 5,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        })),
+      }
+    : null;
 ---
 
-<Layout title={`${SITE.name} — Burgers #1 en ${SITE.city}`} image={heroImage} forceTheme="dark" preloadPacifico lcpImage={lcpImage}>
+<Layout
+  title={`${brand.nombre} — Burgers #1 en ${brand.ciudad}`}
+  description={`${tagline}. Pedí burgers, hot dogs y street food con delivery y pick-up en ${brand.ciudad}, ${brand.estado}. Armá tu pedido en línea sin apps.`}
+  image={ogImage}
+  siteContent={content}
+  forceTheme="dark"
+  preloadPacifico
+  lcpImage={lcpImage}
+>
+  {reviewsLd && (
+    <Fragment slot="head">
+      <script is:inline type="application/ld+json" set:html={safeJsonLd(reviewsLd)} />
+    </Fragment>
+  )}
+
   {/* Hero Section */}
   <Hero tagline={tagline} image={heroImage} />
 
   {/* Categorías en Bento Grid */}
-  <Categories />
+  <Categories categories={categories} content={content} />
 
   {/* Productos Destacados en Zig-Zag */}
   <Featured items={featured} />

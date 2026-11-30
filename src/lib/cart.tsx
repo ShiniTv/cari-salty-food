@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { CartLine } from "./whatsapp";
 import {
   modifiersKey,
@@ -21,43 +21,58 @@ type Listener = () => void;
 let lines: CartLine[] = [];
 const listeners = new Set<Listener>();
 let clientHydrated = false;
+let storageBound = false;
 
-function ensureClientHydrated() {
-  if (clientHydrated || typeof window === "undefined") return;
-  clientHydrated = true;
+function readStorage(): CartLine[] {
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) lines = JSON.parse(raw) as CartLine[];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CartLine[]) : [];
   } catch {
-    lines = [];
+    return [];
+  }
+}
+
+function notifyDom(current: CartLine[]) {
+  if (typeof window === "undefined") return;
+  const count = current.reduce((sum, l) => sum + l.qty, 0);
+  const total = current.reduce((sum, l) => sum + l.price * l.qty, 0);
+  window.dispatchEvent(new CustomEvent("cari:cart-updated", { detail: { count, total } }));
+}
+
+function ensureClientHydrated() {
+  if (typeof window === "undefined") return;
+  if (!clientHydrated) {
+    clientHydrated = true;
+    lines = readStorage();
+  }
+  if (!storageBound) {
+    storageBound = true;
+    window.addEventListener("storage", (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) cartStore.syncFromStorage();
+    });
   }
 }
 
 function emit() {
   listeners.forEach((l) => l());
   if (typeof window !== "undefined") {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
-    const count = lines.reduce((sum, l) => sum + l.qty, 0);
-    const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-    window.dispatchEvent(new CustomEvent("cari:cart-updated", { detail: { count, total } }));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
+    } catch {
+      /* ignore private-mode quota errors */
+    }
+    notifyDom(lines);
   }
-}
-
-function load() {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) lines = JSON.parse(raw) as CartLine[];
-  } catch {
-    lines = [];
-  }
-  clientHydrated = true;
 }
 
 const EMPTY: CartLine[] = [];
 
 export const cartStore = {
   subscribe(listener: Listener) {
+    ensureClientHydrated();
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
@@ -68,21 +83,26 @@ export const cartStore = {
   getServerSnapshot() {
     return EMPTY;
   },
+  /** Explicit hydrate (idempotent — reads localStorage without spamming writes/events). */
   hydrate() {
-    load();
-    emit();
+    if (typeof window === "undefined") return;
+    const prevHydrated = clientHydrated;
+    lines = readStorage();
+    clientHydrated = true;
+    ensureClientHydrated();
+    if (!prevHydrated) {
+      listeners.forEach((l) => l());
+      notifyDom(lines);
+    }
   },
   /** Reload from localStorage without writing (cross-tab sync). */
   syncFromStorage() {
-    load();
+    lines = readStorage();
+    clientHydrated = true;
     listeners.forEach((l) => l());
-    if (typeof window !== "undefined") {
-      const count = lines.reduce((sum, l) => sum + l.qty, 0);
-      const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-      window.dispatchEvent(new CustomEvent("cari:cart-updated", { detail: { count, total } }));
-    }
+    notifyDom(lines);
   },
-  /** Apply server catalog prices / availability; returns ids of lines that were unavailable. */
+  /** Apply server catalog prices / availability / required modifiers; returns removed titles. */
   revalidate(
     catalog: {
       id: string;
@@ -93,6 +113,7 @@ export const cartStore = {
       modificadores?: ModifierGroup[];
     }[],
   ): string[] {
+    ensureClientHydrated();
     const byId = new Map(catalog.map((c) => [c.id, c]));
     const removed: string[] = [];
     const next: CartLine[] = [];
@@ -104,8 +125,8 @@ export const cartStore = {
       }
       let extraUsd = 0;
       let modificadoresLabels = line.modificadoresLabels;
-      if (row.modificadores && row.modificadores.length > 0 && line.modificadores?.length) {
-        const res = validateAndPriceModifiers(row.modificadores, line.modificadores);
+      if (row.modificadores && row.modificadores.length > 0) {
+        const res = validateAndPriceModifiers(row.modificadores, line.modificadores ?? []);
         if (!res.ok) {
           removed.push(line.title || line.id);
           continue;
@@ -126,6 +147,7 @@ export const cartStore = {
     return removed;
   },
   add(item: CartLine) {
+    ensureClientHydrated();
     const modKey = modifiersKey(item.modificadores);
     const existing = lines.find((l) => sameCartLine(l, item.id, item.notes || "", modKey));
     if (existing) {
@@ -139,6 +161,7 @@ export const cartStore = {
     }
   },
   setQty(id: string, qty: number, notes = "", modKey = "") {
+    ensureClientHydrated();
     if (qty <= 0) {
       lines = lines.filter((l) => !sameCartLine(l, id, notes, modKey));
     } else {
@@ -149,14 +172,36 @@ export const cartStore = {
     emit();
   },
   remove(id: string, notes = "", modKey = "") {
+    ensureClientHydrated();
     lines = lines.filter((l) => !sameCartLine(l, id, notes, modKey));
     emit();
   },
   clear() {
+    ensureClientHydrated();
     lines = [];
     emit();
   },
 };
+
+/**
+ * Selective primitive subscription for a single product's quantity.
+ * Prevents all 40+ AddToCartButton islands from re-rendering when an unrelated item changes.
+ */
+export function useCartItemQty(itemId: string, hasModifiers: boolean): number {
+  return useSyncExternalStore(
+    cartStore.subscribe,
+    () => {
+      const current = cartStore.getSnapshot();
+      if (hasModifiers) {
+        return current.filter((l) => l.id === itemId).reduce((s, l) => s + l.qty, 0);
+      }
+      return (
+        current.find((l) => l.id === itemId && !(l.notes || "") && !l.modificadores?.length)?.qty ?? 0
+      );
+    },
+    () => 0,
+  );
+}
 
 export function useCart() {
   const snapshot = useSyncExternalStore(
@@ -164,15 +209,6 @@ export function useCart() {
     cartStore.getSnapshot,
     cartStore.getServerSnapshot,
   );
-
-  useEffect(() => {
-    cartStore.hydrate();
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) cartStore.syncFromStorage();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
 
   const total = useMemo(
     () => snapshot.reduce((sum, l) => sum + l.price * l.qty, 0),

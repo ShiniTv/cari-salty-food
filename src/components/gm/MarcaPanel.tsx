@@ -10,6 +10,7 @@ import {
   resolveBrand,
 } from "../../lib/brand";
 import { Card, Spinner, inputClass, labelClass } from "./ui";
+import { GmMarcaSkeleton } from "../ui/Skeletons";
 
 type Props = {
   supabase: SupabaseClient<Database>;
@@ -41,6 +42,7 @@ type BrandDraft = {
 
 export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props) {
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<BrandDraft>(() => {
     const b = resolveBrand();
@@ -72,8 +74,15 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
       .from("site_content")
       .select("section_key, field_key, value_text")
       .eq("section_key", "brand")
-      .then(({ data }) => {
+      .then(({ data, error: err }) => {
         if (!alive) return;
+        if (err) {
+          setLoadFailed(true);
+          error("No pudimos leer la configuración de marca. Reintentá antes de guardar.");
+          setLoading(false);
+          return;
+        }
+        setLoadFailed(false);
         const map: Record<string, string> = {};
         for (const r of data ?? []) {
           if (r.value_text != null) map[`${r.section_key}.${r.field_key}`] = r.value_text;
@@ -104,7 +113,7 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
     return () => {
       alive = false;
     };
-  }, [supabase]);
+  }, [supabase, error]);
 
   const set = <K extends keyof BrandDraft>(k: K, v: BrandDraft[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
@@ -173,9 +182,22 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
   }
 
   if (loading) {
+    return <GmMarcaSkeleton />;
+  }
+
+  if (loadFailed) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[13px] text-white/45">
-        <Spinner /> Cargando identidad de marca…
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-[14px] text-red-200" role="alert">
+          No se pudo cargar la identidad de marca actual. Reintentá para evitar sobrescribirla.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="min-h-10 bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)]"
+        >
+          Recargar
+        </button>
       </div>
     );
   }

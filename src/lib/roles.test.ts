@@ -37,12 +37,14 @@ describe("route access", () => {
     expect(canAccessRoute("cocina", "/salon")).toBe(false);
   });
 
-  it("keeps mesero locked to /salon and opens /salon to gm and recepcion", () => {
+  it("keeps mesero locked to /salon, recepcion locked to /pos, and opens operational screens to gm", () => {
     expect(canAccessRoute("mesero", "/salon")).toBe(true);
     expect(canAccessRoute("mesero", "/pos")).toBe(false);
     expect(canAccessRoute("mesero", "/cocina")).toBe(false);
     expect(canAccessRoute("gm", "/salon")).toBe(true);
-    expect(canAccessRoute("recepcion", "/salon")).toBe(true);
+    expect(canAccessRoute("recepcion", "/pos")).toBe(true);
+    expect(canAccessRoute("recepcion", "/salon")).toBe(false);
+    expect(canAccessRoute("recepcion", "/cocina")).toBe(false);
   });
 
   it("lands each role on its own screen", () => {
@@ -120,11 +122,11 @@ describe("delivery assignment and cash at the door", () => {
     expect(canAssignRepartidor("mesero")).toBe(false);
   });
 
-  it("opens the courier home on /reparto only", () => {
+  it("opens the courier home on /reparto only (GM monitors deliveries from /gm)", () => {
     expect(homeRouteForRole("repartidor")).toBe("/reparto");
     expect(canAccessRoute("repartidor", "/gm")).toBe(false);
     expect(canAccessRoute("repartidor", "/pos")).toBe(false);
-    expect(canAccessRoute("gm", "/reparto")).toBe(true);
+    expect(canAccessRoute("gm", "/reparto")).toBe(false);
     expect(canAccessRoute("recepcion", "/reparto")).toBe(false);
   });
 });

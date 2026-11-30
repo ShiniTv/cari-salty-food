@@ -24,7 +24,10 @@ function maskAddress(raw: string | null | undefined, full: boolean): string | nu
 }
 
 export const GET: APIRoute = async ({ params, request }) => {
-  const headers = { "Content-Type": "application/json" };
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
 
   try {
     const ip = getClientIp(request);

@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../../lib/supabase/client";
 import { authorizeStaff } from "../../../../lib/staffAuth";
+import { checkRateLimitDurable } from "../../../../lib/ratelimit";
+import { logError } from "../../../../lib/observability";
 
 export const prerender = false;
 
@@ -21,6 +23,13 @@ export const GET: APIRoute = async ({ request }) => {
   if (!auth.ok) {
     return new Response(JSON.stringify({ error: auth.error }), {
       status: auth.status,
+      headers: JSON_HEADERS,
+    });
+  }
+
+  if (!(await checkRateLimitDurable(`gm-reportes:${auth.userId}`, 30, 60_000))) {
+    return new Response(JSON.stringify({ error: "Demasiadas consultas de reportes. Probá en un minuto." }), {
+      status: 429,
       headers: JSON_HEADERS,
     });
   }
@@ -68,7 +77,8 @@ export const GET: APIRoute = async ({ request }) => {
   ]);
 
   if (pedidosRes.error) {
-    return new Response(JSON.stringify({ error: pedidosRes.error.message }), {
+    logError("api.gm.reportes.ventas", pedidosRes.error, { desde: desdeParam, hasta: hastaParam });
+    return new Response(JSON.stringify({ error: "No pudimos generar el reporte de ventas" }), {
       status: 500,
       headers: JSON_HEADERS,
     });

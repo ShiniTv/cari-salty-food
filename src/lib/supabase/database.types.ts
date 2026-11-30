@@ -558,7 +558,20 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      redeem_cupon: {
+        Args: { p_cupon_id: string };
+        Returns: boolean;
+      };
+      release_cupon: {
+        Args: { p_cupon_id: string };
+        Returns: undefined;
+      };
+      claim_reparto_pedido: {
+        Args: { p_pedido_id: string; p_repartidor_id: string; p_max_activos?: number };
+        Returns: Array<{ ok: boolean; reason: string; codigo: string | null }>;
+      };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

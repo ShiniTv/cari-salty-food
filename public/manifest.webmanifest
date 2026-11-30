@@ -1,0 +1,18 @@
+{
+  "name": "Cari Salty Food",
+  "short_name": "Cari",
+  "description": "Las burgers #1 de San Fernando de Apure. Delivery y pick-up.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "lang": "es-VE",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import type { PedidoEstado } from "../../lib/orders";
+import type { ModifierGroup, SelectedModifier } from "../../lib/modificadores";
 
 export type CatalogItem = {
   id: string;
@@ -7,6 +8,7 @@ export type CatalogItem = {
   disponible: boolean;
   image: string | null;
   category: string;
+  modificadores?: ModifierGroup[];
 };
 
 export type DeliveryZona = { id: string; nombre: string; costo_usd: number };
@@ -24,6 +26,8 @@ export type TicketLine = {
   price: number;
   qty: number;
   notes?: string;
+  modificadores?: SelectedModifier[];
+  modificadoresLabels?: string[];
 };
 
 export type PosPedidoRow = {

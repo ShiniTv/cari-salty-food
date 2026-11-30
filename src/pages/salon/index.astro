@@ -1,6 +1,6 @@
 ---
 import Layout from "../../layouts/Layout.astro";
-import { SalonApp } from "../../components/salon/SalonApp";
+import { SalonGate } from "../../components/salon/SalonGate";
 ---
 
 <Layout
@@ -14,6 +14,6 @@ import { SalonApp } from "../../components/salon/SalonApp";
   lockViewport
 >
   <section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-    <SalonApp client:load />
+    <SalonGate client:load />
   </section>
 </Layout>

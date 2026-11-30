@@ -4,7 +4,6 @@ import { isCuentaAbierta, deleteStaffPedido, type MetodoPago } from "../../lib/p
 import type { MesaRow } from "../../lib/mesas";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
-import { Spinner } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   CariMorphIcon,
@@ -13,6 +12,7 @@ import {
   StaffIconButton,
   type StaffNavEntry,
 } from "../staff/StaffHeader";
+import { PosCardsSkeleton, PosRegisterSkeleton } from "../ui/Skeletons";
 import { Register } from "./Register";
 import { OpenTabs } from "./OpenTabs";
 import { CajaArqueo } from "./CajaArqueo";
@@ -37,17 +37,20 @@ const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/reparto": "Entregas y GPS del repartidor",
 };
 
-export function PosApp() {
-  return <StaffAuthGate route="/pos">{(session) => <Desk session={session} />}</StaffAuthGate>;
+export function PosApp({ session }: { session?: StaffSession } = {}) {
+  if (session) return <Desk session={session} />;
+  return <StaffAuthGate route="/pos">{(s) => <Desk session={s} />}</StaffAuthGate>;
 }
 
 function Desk({ session }: { session: StaffSession }) {
   const { supabase, user, role, displayName, logout } = session;
   const [view, setView] = useState<View>("caja");
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [mesas, setMesas] = useState<MesaRow[]>([]);
   const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
+  const [loadingPedidos, setLoadingPedidos] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -82,23 +85,24 @@ function Desk({ session }: { session: StaffSession }) {
   }, []);
 
   /* ---- Catalog (public endpoint, same source the website prices from) ---- */
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/catalog")
-      .then((r) => r.json())
-      .then((data) => {
-        if (!alive) return;
-        if (data?.ok) {
-          setCatalog({ items: data.items ?? [], descuento_pct: data.descuento_pct ?? 0, zonas: data.zonas ?? [] });
-        } else {
-          setError("No pudimos cargar el catálogo");
-        }
-      })
-      .catch(() => alive && setError("No pudimos cargar el catálogo"));
-    return () => {
-      alive = false;
-    };
+  const loadCatalog = useCallback(async () => {
+    setCatalogError(null);
+    try {
+      const r = await fetch("/api/catalog");
+      const data = await r.json();
+      if (data?.ok) {
+        setCatalog({ items: data.items ?? [], descuento_pct: data.descuento_pct ?? 0, zonas: data.zonas ?? [] });
+      } else {
+        setCatalogError("No pudimos cargar el catálogo");
+      }
+    } catch {
+      setCatalogError("Sin conexión al cargar el catálogo");
+    }
   }, []);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
 
   /* ---- Payment method names (id -> nombre) for proof verification ---- */
   useEffect(() => {
@@ -133,6 +137,7 @@ function Desk({ session }: { session: StaffSession }) {
 
     if (err) {
       setError(err.message);
+      setLoadingPedidos(false);
       return;
     }
 
@@ -144,6 +149,7 @@ function Desk({ session }: { session: StaffSession }) {
 
     setError(null);
     setPedidos(rows);
+    setLoadingPedidos(false);
   }, [supabase, playPing]);
 
   useEffect(() => {
@@ -165,24 +171,44 @@ function Desk({ session }: { session: StaffSession }) {
   }, [loadMesas]);
 
   useEffect(() => {
+    let pedTimer: number | undefined;
+    let mesaTimer: number | undefined;
+    const schedulePedidos = () => {
+      window.clearTimeout(pedTimer);
+      pedTimer = window.setTimeout(() => void loadPedidos(), 350);
+    };
+    const scheduleMesas = () => {
+      window.clearTimeout(mesaTimer);
+      mesaTimer = window.setTimeout(() => void loadMesas(), 350);
+    };
     const channel = supabase
       .channel("pos-pedidos")
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => {
-        void loadPedidos();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "mesas" }, () => {
-        void loadMesas();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, schedulePedidos)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mesas" }, scheduleMesas)
       .subscribe();
-    const poll = window.setInterval(() => void loadPedidos(), POLL_MS);
+    const poll = window.setInterval(() => {
+      if (!document.hidden) void loadPedidos();
+    }, POLL_MS);
+    const onVis = () => {
+      if (!document.hidden) {
+        void loadPedidos();
+        void loadMesas();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
+      window.clearTimeout(pedTimer);
+      window.clearTimeout(mesaTimer);
+      document.removeEventListener("visibilitychange", onVis);
       void supabase.removeChannel(channel);
       window.clearInterval(poll);
     };
   }, [supabase, loadPedidos, loadMesas]);
 
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    const t = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 15_000);
     return () => window.clearInterval(t);
   }, []);
 
@@ -282,10 +308,14 @@ function Desk({ session }: { session: StaffSession }) {
   const signProof = useCallback(
     async (pedido: PosPedidoRow) => {
       if (!pedido.comprobante_url) return null;
-      const { data } = await supabase.storage
+      const { data, error: signErr } = await supabase.storage
         .from("payment-proofs")
         .createSignedUrl(pedido.comprobante_url, 300);
-      return data?.signedUrl ?? null;
+      if (signErr || !data?.signedUrl) {
+        setError("No se pudo abrir el comprobante. Reintentá en unos segundos.");
+        return null;
+      }
+      return data.signedUrl;
     },
     [supabase],
   );
@@ -356,7 +386,7 @@ function Desk({ session }: { session: StaffSession }) {
         }
       />
 
-      <main className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+      <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">{activeView.label}</h1>
 
         {(error || flash) && (
@@ -385,29 +415,48 @@ function Desk({ session }: { session: StaffSession }) {
             />
           </div>
         ) : view === "caja" ? (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <Spinner className="h-6 w-6" />
-          </div>
+          catalogError ? (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+              <p className="text-[14px] text-red-200" role="alert">{catalogError}</p>
+              <button
+                type="button"
+                onClick={() => void loadCatalog()}
+                className="min-h-11 bg-[var(--color-orange)] px-5 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)]"
+              >
+                Reintentar
+              </button>
+            </div>
+          ) : (
+            <PosRegisterSkeleton />
+          )
         ) : null}
 
         {view === "web" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
-            <WebOrders
-              pedidos={webInbox}
-              now={now}
-              usdVes={usdVes}
-              busyId={busyId}
-              metodoNames={metodoNames}
-              onEstado={setEstado}
-              onProof={signProof}
-              onDelete={borrar}
-            />
+            {loadingPedidos ? (
+              <PosCardsSkeleton />
+            ) : (
+              <WebOrders
+                pedidos={webInbox}
+                now={now}
+                usdVes={usdVes}
+                busyId={busyId}
+                metodoNames={metodoNames}
+                onEstado={setEstado}
+                onProof={signProof}
+                onDelete={borrar}
+              />
+            )}
           </div>
         )}
 
         {view === "cuentas" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
-            <OpenTabs pedidos={cuentas} now={now} usdVes={usdVes} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
+            {loadingPedidos ? (
+              <PosCardsSkeleton />
+            ) : (
+              <OpenTabs pedidos={cuentas} now={now} usdVes={usdVes} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
+            )}
           </div>
         )}
 
@@ -416,7 +465,7 @@ function Desk({ session }: { session: StaffSession }) {
             <CajaArqueo supabase={supabase} />
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

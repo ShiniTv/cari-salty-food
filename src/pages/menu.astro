@@ -1,38 +1,93 @@
 ---
+import { getImage } from "astro:assets";
 import Layout from "../layouts/Layout.astro";
 import { MenuCatalog } from "../components/sections/MenuCatalog";
-import { SITE } from "../data/site";
-import { getCatalog } from "../lib/catalog";
+import { resolveBrand } from "../lib/brand";
+import { getCatalog, getSiteContent } from "../lib/catalog";
+import { LOCAL_MEDIA, resolveMediaKey, resolveMediaSrc } from "../lib/img";
+import { safeJsonLd } from "../lib/jsonLd";
+import { resolveSiteOrigin } from "../lib/siteUrl";
 
-const { categories, items } = await getCatalog();
-const siteOrigin = Astro.site?.origin ?? "https://carisaltyfood.com";
+const [{ categories, items }, content] = await Promise.all([getCatalog(), getSiteContent()]);
+const brand = resolveBrand(content);
+const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
+
+// Generate lightweight 160px thumbnails for local catalog photos so /menu does not download
+// multi-megabyte full-size photos for 64px/80px squares.
+const uniqueKeys = new Set<string>();
+for (const item of items) {
+  const key = resolveMediaKey(item.image);
+  if (key && LOCAL_MEDIA[key]) uniqueKeys.add(key);
+}
+const thumbs: Record<string, string> = {};
+await Promise.all(
+  Array.from(uniqueKeys).map(async (key) => {
+    const asset = LOCAL_MEDIA[key];
+    if (!asset) return;
+    try {
+      const opt = await getImage({ src: asset, width: 160, quality: 72 });
+      thumbs[key] = opt.src;
+    } catch {
+      /* fallback to resolveMediaSrc in MenuCatalog */
+    }
+  }),
+);
+
 const menuLd = {
   "@context": "https://schema.org",
   "@type": "Menu",
-  name: `Menú — ${SITE.name}`,
+  name: `Menú — ${brand.nombre}`,
+  url: `${siteOrigin}/menu`,
+  inLanguage: "es-VE",
   hasMenuSection: categories.map((cat) => ({
     "@type": "MenuSection",
     name: cat.nombre,
     hasMenuItem: items
       .filter((i) => i.category === cat.id && i.disponible !== false)
-      .map((i) => ({
-        "@type": "MenuItem",
-        name: i.title,
-        description: i.description,
-        offers: {
-          "@type": "Offer",
-          price: i.price,
-          priceCurrency: "USD",
-          availability: "https://schema.org/InStock",
-        },
-      })),
+      .map((i) => {
+        const rawImg = resolveMediaSrc(i.image);
+        const absImg = rawImg
+          ? rawImg.startsWith("http")
+            ? rawImg
+            : new URL(rawImg, siteOrigin).href
+          : undefined;
+        return {
+          "@type": "MenuItem",
+          name: i.title,
+          description: i.description || undefined,
+          ...(absImg ? { image: absImg } : {}),
+          offers: {
+            "@type": "Offer",
+            price: i.price,
+            priceCurrency: "USD",
+            availability: "https://schema.org/InStock",
+          },
+        };
+      }),
   })),
-  url: `${siteOrigin}/menu`,
+};
+
+const breadcrumbLd = {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Inicio", item: `${siteOrigin}/` },
+    { "@type": "ListItem", position: 2, name: "Menú", item: `${siteOrigin}/menu` },
+  ],
 };
 ---
 
-<Layout title={`Menú — ${SITE.name}`} description={`Menú completo de ${SITE.name}: burgers, hot dogs, salchipapas y más. Pedí por WhatsApp.`} forceTheme="dark">
-  <script is:inline type="application/ld+json" set:html={JSON.stringify(menuLd)} />
+<Layout
+  title={`Menú y Precios — ${brand.nombre} (${brand.ciudad})`}
+  description={`Menú completo de ${brand.nombre} en ${brand.ciudad}: burgers, hot dogs, salchipapas, raciones y bebidas con precios en USD y Bs. Pedí con delivery o pick-up.`}
+  siteContent={content}
+  forceTheme="dark"
+>
+  <Fragment slot="head">
+    <script is:inline type="application/ld+json" set:html={safeJsonLd(menuLd)} />
+    <script is:inline type="application/ld+json" set:html={safeJsonLd(breadcrumbLd)} />
+  </Fragment>
+
   <section class="relative flex-1 overflow-hidden pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
     {/* Soft radial like the print flyer — atmosphere only */}
     <div
@@ -41,20 +96,20 @@ const menuLd = {
       style="background: radial-gradient(ellipse 70% 55% at 50% 18%, color-mix(in srgb, var(--color-orange) 14%, transparent), transparent 62%), radial-gradient(ellipse 90% 70% at 70% 80%, color-mix(in srgb, var(--color-white) 4%, transparent), transparent 55%);"
     ></div>
 
-    <header class="mx-auto w-[var(--container)] text-center" data-animate="fade-up">
+    <header class="mx-auto w-[var(--container)] text-center">
       <h1 class="font-display text-[clamp(3.25rem,9vw,6rem)] uppercase leading-[0.9] tracking-tight text-white">
-        Menú
+        Menú <span class="sr-only">de {brand.nombre} en {brand.ciudad}</span>
       </h1>
       <p class="font-display mt-2 text-[clamp(1.35rem,3.5vw,2rem)] uppercase leading-none tracking-tight">
         <span class="text-white">Cari</span><span class="text-[var(--color-orange)]">Burgers</span>
       </p>
-      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-white/55">
+      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-white/60">
         Precios en USD. Armá tu pedido acá y seguilo por código.
       </p>
     </header>
 
     <div class="mx-auto mt-10 w-[var(--container-wide)] sm:mt-12">
-      <MenuCatalog client:load categories={categories} items={items} />
+      <MenuCatalog client:load categories={categories} items={items} thumbs={thumbs} />
     </div>
   </section>
 </Layout>

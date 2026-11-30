@@ -3,22 +3,42 @@ import Layout from "../layouts/Layout.astro";
 import Button from "../components/ui/Button.astro";
 import OptImg from "../components/ui/OptImg.astro";
 import { SITE } from "../data/site";
+import { resolveBrand } from "../lib/brand";
 import { getSiteContent } from "../lib/catalog";
+import { safeJsonLd } from "../lib/jsonLd";
+import { resolveSiteOrigin } from "../lib/siteUrl";
 
 const content = await getSiteContent();
+const brand = resolveBrand(content);
+const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
 const horarios = content["contacto.horarios"] || SITE.hoursPlaceholder;
 const zonasRaw = content["contacto.zonas_delivery"] || "Consultar por WhatsApp al pedir";
 const mapImg = content["media.contacto_map"] || "/media/burger-close.jpg";
-const mapsQuery = encodeURIComponent(`${SITE.address}, ${SITE.city}, ${SITE.state}`);
+const mapsQuery = encodeURIComponent(`${brand.direccion}, ${brand.ciudad}, ${brand.estado}`);
 const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+
+const breadcrumbLd = {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Inicio", item: `${siteOrigin}/` },
+    { "@type": "ListItem", position: 2, name: "Contacto", item: `${siteOrigin}/contacto` },
+  ],
+};
 ---
 
 <Layout
-  title={`Contacto — ${SITE.name}`}
-  description={`Ubicación, delivery y WhatsApp de ${SITE.name} en ${SITE.city}.`}
+  title={`Contacto, Ubicación y Delivery — ${brand.nombre} (${brand.ciudad})`}
+  description={`Ubicación, horarios, zonas de delivery y WhatsApp de ${brand.nombre} en ${brand.ciudad}, ${brand.estado}. Pedí directo sin apps intermedias.`}
+  image={mapImg}
+  siteContent={content}
   forceTheme="dark"
   preloadPacifico
 >
+  <Fragment slot="head">
+    <script is:inline type="application/ld+json" set:html={safeJsonLd(breadcrumbLd)} />
+  </Fragment>
+
   {/* Hero band — brand first, no InfoBar stack */}
   <section class="relative isolate overflow-hidden pt-[calc(var(--header-h)+2rem)] pb-10 sm:pb-12">
     <div
@@ -27,17 +47,17 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
       style="background: radial-gradient(ellipse 65% 55% at 50% 0%, color-mix(in srgb, var(--color-orange) 16%, transparent), transparent 60%);"
     ></div>
 
-    <div class="mx-auto w-[var(--container)] text-center" data-animate="fade-up">
+    <div class="mx-auto w-[var(--container)] text-center">
       <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
       <h1 class="font-display mt-4 text-[clamp(2.75rem,7vw,5rem)] uppercase leading-[0.92] tracking-tight text-white">
         Delivery & <span class="text-[var(--color-orange)]">pick-up</span>
       </h1>
-      <p class="mx-auto mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/55">
+      <p class="mx-auto mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/60">
         Pedí desde el menú o escribinos. Sin apps intermedias.
       </p>
       <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
         <Button href="/menu" size="lg">Ver menú</Button>
-        <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+        <Button href={brand.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
       </div>
     </div>
   </section>
@@ -47,7 +67,7 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
     <div class="mx-auto w-[var(--container-wide)]" data-animate="fade-up">
       <div class="relative overflow-hidden rounded-[var(--radius-xl)] ring-1 ring-white/10">
         <iframe
-          title={`Mapa ${SITE.name}`}
+          title={`Mapa ${brand.nombre}`}
           class="aspect-[16/10] w-full min-h-[18rem] opacity-90 contrast-[1.05] saturate-[0.8] sm:min-h-[22rem] lg:aspect-[21/9]"
           loading="lazy"
           referrerpolicy="no-referrer-when-downgrade"
@@ -58,8 +78,8 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
           aria-hidden="true"
         ></div>
       </div>
-      <p class="mt-4 text-center text-[13px] text-white/40">
-        {SITE.address} · {SITE.city}
+      <p class="mt-4 text-center text-[13px] text-white/60">
+        {brand.direccion} · {brand.ciudad}
       </p>
     </div>
   </section>
@@ -71,7 +91,7 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
         <h2 class="font-display text-[clamp(1.75rem,3.5vw,2.5rem)] uppercase leading-[0.95] tracking-tight text-white">
           Cómo <span class="text-[var(--color-orange)]">encontrarnos</span>
         </h2>
-        <p class="mt-4 max-w-sm text-[15px] leading-relaxed text-white/50">
+        <p class="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
           Escribinos, pasá a buscar o pedí delivery. Respondemos por WhatsApp e Instagram.
         </p>
         <div class="mt-8 overflow-hidden rounded-[var(--radius-xl)]" data-animate="img-reveal">
@@ -90,33 +110,33 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 
       <div class="divide-y divide-white/[0.06] border-y border-white/[0.06]" data-animate="fade-up">
         <a
-          href={SITE.whatsappUrl}
+          href={brand.whatsappUrl}
           target="_blank"
           rel="noopener"
           class="group flex items-baseline justify-between gap-6 py-5 transition hover:bg-white/[0.02]"
         >
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">WhatsApp</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">WhatsApp</p>
             <p class="mt-1.5 font-display text-[1.35rem] uppercase tracking-tight text-white transition group-hover:text-[var(--color-orange)]">
-              {SITE.whatsappDisplay}
+              {brand.whatsappDisplay}
             </p>
           </div>
-          <span class="text-[13px] text-white/30 transition group-hover:text-[var(--color-orange)]" aria-hidden>→</span>
+          <span class="text-[13px] text-white/55 transition group-hover:text-[var(--color-orange)]" aria-hidden="true">→</span>
         </a>
 
         <a
-          href={SITE.instagramUrl}
+          href={brand.instagramUrl}
           target="_blank"
           rel="noopener"
           class="group flex items-baseline justify-between gap-6 py-5 transition hover:bg-white/[0.02]"
         >
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Instagram</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Instagram</p>
             <p class="mt-1.5 font-display text-[1.35rem] uppercase tracking-tight text-white transition group-hover:text-[var(--color-orange)]">
-              {SITE.instagramHandle}
+              {brand.instagramHandle}
             </p>
           </div>
-          <span class="text-[13px] text-white/30 transition group-hover:text-[var(--color-orange)]" aria-hidden>→</span>
+          <span class="text-[13px] text-white/55 transition group-hover:text-[var(--color-orange)]" aria-hidden="true">→</span>
         </a>
 
         <a
@@ -126,26 +146,26 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
           class="group flex items-baseline justify-between gap-6 py-5 transition hover:bg-white/[0.02]"
         >
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Ubicación</p>
-            <p class="mt-1.5 max-w-sm text-[15px] leading-snug text-white/80">
-              {SITE.address}<br />
-              <span class="text-white/45">{SITE.city}, {SITE.state}</span>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Ubicación</p>
+            <p class="mt-1.5 max-w-sm text-[15px] leading-snug text-white/85">
+              {brand.direccion}<br />
+              <span class="text-white/60">{brand.ciudad}, {brand.estado}</span>
             </p>
           </div>
-          <span class="text-[13px] text-white/30 transition group-hover:text-[var(--color-orange)]" aria-hidden>→</span>
+          <span class="text-[13px] text-white/55 transition group-hover:text-[var(--color-orange)]" aria-hidden="true">→</span>
         </a>
 
         <div class="flex items-baseline justify-between gap-6 py-5">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Horarios</p>
-            <p class="mt-1.5 text-[15px] leading-snug text-white/80">{horarios}</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Horarios</p>
+            <p class="mt-1.5 text-[15px] leading-snug text-white/85">{horarios}</p>
           </div>
         </div>
 
         <div class="flex items-baseline justify-between gap-6 py-5">
           <div>
-            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Delivery</p>
-            <p class="mt-1.5 text-[15px] leading-snug text-white/80">{zonasRaw}</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Delivery</p>
+            <p class="mt-1.5 text-[15px] leading-snug text-white/85">{zonasRaw}</p>
           </div>
         </div>
       </div>

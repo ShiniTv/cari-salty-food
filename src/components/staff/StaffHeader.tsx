@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
+import { useModalLock } from "../../lib/useModalLock";
 
 /**
  * Staff chrome that mirrors the public `Header.astro`: frosted hairline bar,
@@ -43,7 +44,7 @@ const triggerClass =
   "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold tracking-[0.01em] transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 
 const iconBtnClass =
-  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-[var(--color-white)] active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40 md:h-8 md:w-8";
 
 /** Compact circular control matching the public header search/bag buttons. */
 export const StaffIconButton = forwardRef<
@@ -147,6 +148,10 @@ export function StaffHeader({
   const [sheetOpen, setSheetOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  useModalLock({ open: sheetOpen, containerRef: sheetRef, onClose: closeSheet });
 
   const openGroup = useCallback((id: string) => {
     setOpenId(id);
@@ -197,13 +202,6 @@ export function StaffHeader({
     };
   }, [expanded, collapse]);
 
-  useEffect(() => {
-    document.body.style.overflow = sheetOpen ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [sheetOpen]);
-
   const pick = (item: StaffNavItem) => {
     collapse();
     setSheetOpen(false);
@@ -222,7 +220,8 @@ export function StaffHeader({
         />
       )}
 
-      <div className="staff-globalnav relative z-20 border-b border-[var(--color-border)]">
+      {/* z-[70] stays above .staff-sheet (z-[60]) so the mobile close button is always reachable */}
+      <div className="staff-globalnav relative z-[70] border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
         <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-3 overflow-hidden">
           <div className="flex min-w-0 items-center gap-2.5 md:flex-1">
             <a href="/" className="inline-flex items-center gap-2.5" aria-label="Cari Salty Food">
@@ -355,14 +354,24 @@ export function StaffHeader({
         </div>
       </div>
 
-      {/* Mobile: full-screen sheet, same idea as the public nav overlay */}
+      {/* Mobile: full-screen sheet, starts below header so top-bar close button stays visible */}
       {sheetOpen && (
         <div
-          className="staff-sheet fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[var(--color-bg)]/97 pt-[var(--header-h)] backdrop-blur-2xl md:hidden"
+          ref={sheetRef}
+          className="staff-sheet fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[60] flex flex-col overflow-y-auto overscroll-contain bg-[var(--color-bg)]/97 backdrop-blur-2xl md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Navegación"
         >
+          <div className="mx-auto flex w-[var(--container)] items-center justify-end pt-3">
+            <button
+              type="button"
+              onClick={closeSheet}
+              className="inline-flex min-h-11 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-medium text-white/80 hover:border-white/30 hover:text-white"
+            >
+              Cerrar <CariIcon name="x" size={14} />
+            </button>
+          </div>
           <nav className="mx-auto w-[var(--container)] flex-1 py-6" aria-label="Secciones (móvil)">
             {nav.map((entry) => (
               <div key={entry.kind === "link" ? entry.item.id : entry.id} className="mb-7 last:mb-0">

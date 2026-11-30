@@ -1,7 +1,7 @@
 import type { ScrollTrigger as ScrollTriggerClass } from "gsap/ScrollTrigger";
 
 type ScrollTriggerStatic = typeof ScrollTriggerClass;
-type LenisLike = { raf: (t: number) => void; destroy: () => void; on: Function };
+type LenisLike = { raf: (t: number) => void; destroy: () => void; on: Function; stop?: () => void; start?: () => void };
 
 let lenisInstance: LenisLike | null = null;
 let rafId = 0;
@@ -421,11 +421,22 @@ export async function initMotion() {
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const path = window.location.pathname;
-  const isStaff = /^\/(gm|pos|cocina|salon)(\/|$)/.test(path);
+  const isStaff = /^\/(gm|pos|cocina|salon|reparto|staff|admin)(\/|$)/.test(path);
   const pathChanged = lastPath !== "" && lastPath !== path;
 
+  // Bind global scroll-lock listener once so modals (useModalLock) pause/resume Lenis cleanly.
+  if (!(window as any).__cariScrollLockBound) {
+    (window as any).__cariScrollLockBound = true;
+    window.addEventListener("cari:scroll-lock", ((e: CustomEvent<{ locked?: boolean }>) => {
+      const lenisNow = (window as any).__cariLenis as LenisLike | undefined;
+      if (!lenisNow) return;
+      if (e.detail?.locked) lenisNow.stop?.();
+      else lenisNow.start?.();
+    }) as EventListener);
+  }
+
   // Staff pages lock the viewport. Lenis from the public site (html.lenis { height: auto })
-  // must not survive a ClientRouter swap onto /gm|/pos|/cocina|/salon.
+  // must not survive a ClientRouter swap onto staff routes.
   if (isStaff) {
     destroyMotion();
     lastPath = path;
@@ -546,6 +557,9 @@ async function ensureLenis(
 async function bindMotionFull() {
   const { gsap, ScrollTrigger } = await ensureGsap();
   await ensureLenis(gsap, ScrollTrigger);
+  if (!IS_TOUCH) {
+    document.documentElement.classList.add("cari-motion-ready");
+  }
 
   setupFadeUp(gsap, ScrollTrigger);
   setupParallax(gsap, ScrollTrigger);
@@ -554,7 +568,7 @@ async function bindMotionFull() {
   setupReveals(gsap, ScrollTrigger);
   setupStagger(gsap, ScrollTrigger);
   setupLines(gsap, ScrollTrigger);
-  setupImgReveal(gsap, ScrollTrigger);
+  if (!IS_TOUCH) setupImgReveal(gsap, ScrollTrigger);
   setupCount(gsap, ScrollTrigger);
   setupProgress(gsap, ScrollTrigger);
   setupScrollRotate(gsap, ScrollTrigger);

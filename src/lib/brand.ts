@@ -85,7 +85,7 @@ export function resolveBrand(content: SiteContentMap = {}): BrandConfig {
   const slogan = get("slogan", SITE.slogan);
   const tagline = get("tagline", SITE.tagline);
   const logoRaw = content["brand.logo_url"]?.trim() || "";
-  const logoUrl = /^https?:\/\/|^\//.test(logoRaw) ? logoRaw : null;
+  const logoUrl = /^https?:\/\/|^\/(?!\/)/.test(logoRaw) ? logoRaw : null;
   const colorPrimario = normalizeHexColor(content["brand.color_primario"], DEFAULT_ACCENT_HEX);
   const prefijoPedido = normalizeOrderPrefix(content["brand.prefijo_pedido"], "CARI");
 

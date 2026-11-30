@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MenuItem } from "../../data/menu";
 import { formatPrice } from "../../data/menu";
@@ -7,10 +7,16 @@ import {
   type ModifierGroup,
   type SelectedModifier,
 } from "../../lib/modificadores";
+import { useModalLock } from "../../lib/useModalLock";
 import { CariIcon } from "../ui/CariIcon";
 
+type ModifierModalItem = Pick<MenuItem, "id" | "title" | "price" | "modificadores"> & {
+  image?: string | null;
+  description?: string;
+};
+
 type Props = {
-  item: MenuItem;
+  item: ModifierModalItem;
   open: boolean;
   onClose: () => void;
   onConfirm: (result: {
@@ -28,6 +34,14 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
   const [notes, setNotes] = useState("");
   const [qty, setQty] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  const { keyboardInset } = useModalLock({
+    open,
+    containerRef: dialogRef,
+    onClose,
+    trackKeyboard: true,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -45,15 +59,6 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
     setError(null);
   }, [open, groups]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
   const flatSelected = useMemo<SelectedModifier[]>(() => {
     const out: SelectedModifier[] = [];
     for (const [groupId, optionIds] of Object.entries(selected)) {
@@ -69,7 +74,20 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
     [groups, flatSelected],
   );
 
-  const extraUsd = validation.ok ? validation.extraUsd : 0;
+  // Live extra calculation even while another required group hasn't been picked yet.
+  const extraUsd = useMemo(() => {
+    if (validation.ok) return validation.extraUsd;
+    let sum = 0;
+    for (const g of groups) {
+      const ids = selected[g.id] ?? [];
+      for (const id of ids) {
+        const opt = g.opciones.find((o) => o.id === id && o.disponible !== false);
+        if (opt && opt.precio > 0) sum += opt.precio;
+      }
+    }
+    return Math.round(sum * 100) / 100;
+  }, [validation, groups, selected]);
+
   const unitPrice = Math.round((item.price + extraUsd) * 100) / 100;
   const lineTotal = Math.round(unitPrice * qty * 100) / 100;
 
@@ -114,21 +132,26 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
   return createPortal(
     <div
       className="fixed inset-0 z-[95] flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Personalizar ${item.title}`}
+      style={keyboardInset > 0 ? { paddingBottom: keyboardInset } : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col border border-white/15 bg-[#121212] text-white shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Personalizar ${item.title}`}
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col border border-white/15 bg-[#121212] text-white shadow-2xl focus:outline-none"
+      >
         {/* Header */}
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-white/10 px-4 py-3.5">
           <div className="min-w-0">
             <h3 className="font-display text-[19px] uppercase leading-tight tracking-tight text-white">
               {item.title}
             </h3>
-            <p className="mt-0.5 text-[12px] text-white/55">
+            <p className="mt-0.5 text-[12px] text-white/60">
               Base {formatPrice(item.price)}
               {item.description ? ` · ${item.description}` : ""}
             </p>
@@ -137,14 +160,17 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
             type="button"
             onClick={onClose}
             aria-label="Cerrar personalización"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center border border-white/15 text-white/75 transition hover:border-white/35 hover:text-white"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center border border-white/15 text-white/75 transition hover:border-white/35 hover:text-white sm:min-h-9 sm:min-w-9"
           >
             <CariIcon name="x" size={16} />
           </button>
         </header>
 
         {/* Groups */}
-        <div className="cari-scroll-ghost min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div
+          className="cari-scroll-ghost min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4"
+          data-lenis-prevent
+        >
           {groups.map((group) => {
             const chosen = selected[group.id] ?? [];
             const isRadio = group.max === 1;
@@ -158,7 +184,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
                     className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                       group.requerido
                         ? "border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/15 text-[var(--color-orange)]"
-                        : "border border-white/15 bg-white/[0.04] text-white/55"
+                        : "border border-white/15 bg-white/[0.04] text-white/60"
                     }`}
                   >
                     {group.requerido
@@ -182,10 +208,10 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
                         type="button"
                         disabled={disabled}
                         onClick={() => toggleOption(group, opt.id)}
-                        className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[13px] transition ${
+                        className={`flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[14px] transition sm:text-[13px] ${
                           checked
                             ? "bg-[var(--color-orange)]/15 text-white"
-                            : "bg-white/[0.02] text-white/80 hover:bg-white/[0.05]"
+                            : "bg-white/[0.02] text-white/85 hover:bg-white/[0.05]"
                         } disabled:opacity-40`}
                       >
                         <span className="flex items-center gap-2.5">
@@ -203,11 +229,11 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
                           <span>
                             {opt.nombre}
                             {opt.disponible === false && (
-                              <span className="ml-1.5 text-[11px] text-white/40">(Agotado)</span>
+                              <span className="ml-1.5 text-[11px] text-white/45">(Agotado)</span>
                             )}
                           </span>
                         </span>
-                        <span className="shrink-0 tabular-nums text-[12px] text-white/60">
+                        <span className="shrink-0 tabular-nums text-[12px] text-white/65">
                           {opt.precio > 0 ? `+${formatPrice(opt.precio)}` : "Incluido"}
                         </span>
                       </button>
@@ -219,7 +245,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
           })}
 
           <label className="block pt-1">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-white/55">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-white/60">
               Nota para cocina (opcional)
             </span>
             <input
@@ -228,7 +254,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ej: Sin cebolla, salsa aparte…"
-              className="mt-1.5 w-full border border-white/15 bg-black/50 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)] focus:outline-none"
+              className="mt-1.5 w-full border border-white/15 bg-black/50 px-3 py-2.5 text-base text-white placeholder:text-white/35 focus:border-[var(--color-orange)] focus:outline-none sm:py-2 sm:text-[13px]"
             />
           </label>
 
@@ -246,7 +272,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
               type="button"
               aria-label="Restar cantidad"
               onClick={() => setQty((q) => Math.max(1, q - 1))}
-              className="flex h-full w-10 items-center justify-center text-white/75 hover:text-white"
+              className="flex h-full w-11 items-center justify-center text-white/75 hover:text-white sm:w-10"
             >
               <CariIcon name="minus" size={14} />
             </button>
@@ -257,7 +283,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
               type="button"
               aria-label="Sumar cantidad"
               onClick={() => setQty((q) => Math.min(20, q + 1))}
-              className="flex h-full w-10 items-center justify-center text-white/75 hover:text-white"
+              className="flex h-full w-11 items-center justify-center text-white/75 hover:text-white sm:w-10"
             >
               <CariIcon name="plus" size={14} />
             </button>

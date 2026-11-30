@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { CATEGORIES } from "../../data/menu";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { formatMesaLabel, type MesaRow } from "../../lib/mesas";
+import { modifiersKey, parseModifierGroups, type SelectedModifier } from "../../lib/modificadores";
+import { useModalLock } from "../../lib/useModalLock";
+import { ModifierModal } from "../cart/ModifierModal";
 import { EmptyState } from "../gm/ui";
 import { CariIcon } from "../ui/CariIcon";
 import { usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "../pos/types";
@@ -25,23 +28,26 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
   const [category, setCategory] = useState<string>("all");
   const [catOpen, setCatOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
+  const [modItem, setModItem] = useState<CatalogItem | null>(null);
+  const [noteFor, setNoteFor] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [nombre, setNombre] = useState("");
   const [notas, setNotas] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const catDialogRef = useRef<HTMLDivElement>(null);
+  const ticketRef = useRef<HTMLElement>(null);
 
-  useEffect(() => {
-    if (!catOpen && !ticketOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (catOpen) setCatOpen(false);
-        else if (ticketOpen) setTicketOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [catOpen, ticketOpen]);
+  useModalLock({
+    open: catOpen,
+    containerRef: catDialogRef,
+    onClose: () => setCatOpen(false),
+  });
+  useModalLock({
+    open: ticketOpen,
+    containerRef: ticketRef,
+    onClose: () => setTicketOpen(false),
+  });
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: 0 };
@@ -75,7 +81,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
 
   const qtyById = useMemo(() => {
     const map = new Map<string, number>();
-    for (const l of lines) map.set(l.id, l.qty);
+    for (const l of lines) map.set(l.id, (map.get(l.id) ?? 0) + l.qty);
     return map;
   }, [lines]);
 
@@ -86,22 +92,50 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
   const totalBs = resolveBsTotal(total, usdVes);
   const count = useMemo(() => lines.reduce((acc, l) => acc + l.qty, 0), [lines]);
 
-  function addItem(item: CatalogItem) {
+  function addLine(
+    item: { id: string; title: string; price: number },
+    opts?: { qty?: number; notes?: string; modificadores?: SelectedModifier[]; modificadoresLabels?: string[] },
+  ) {
+    const mKey = modifiersKey(opts?.modificadores);
+    const n = opts?.notes?.trim() || undefined;
+    const inc = Math.max(1, Math.min(MAX_LINE_QTY, opts?.qty ?? 1));
     setLines((prev) => {
-      const idx = prev.findIndex((l) => l.id === item.id);
+      const idx = prev.findIndex(
+        (l) => l.id === item.id && (l.notes || "") === (n || "") && modifiersKey(l.modificadores) === mKey,
+      );
       if (idx === -1) {
-        return [...prev, { id: item.id, title: item.title, price: item.price, qty: 1 }];
+        return [
+          ...prev,
+          {
+            id: item.id,
+            title: item.title,
+            price: item.price,
+            qty: inc,
+            notes: n,
+            modificadores: opts?.modificadores,
+            modificadoresLabels: opts?.modificadoresLabels,
+          },
+        ];
       }
       const next = [...prev];
-      next[idx] = { ...next[idx], qty: Math.min(MAX_LINE_QTY, next[idx].qty + 1) };
+      next[idx] = { ...next[idx], qty: Math.min(MAX_LINE_QTY, next[idx].qty + inc) };
       return next;
     });
   }
 
-  function stepItem(id: string, delta: number) {
+  function addItem(item: CatalogItem) {
+    const groups = parseModifierGroups(item.modificadores);
+    if (groups.length > 0) {
+      setModItem({ ...item, modificadores: groups });
+      return;
+    }
+    addLine(item);
+  }
+
+  function stepItem(index: number, delta: number) {
     setLines((prev) =>
       prev
-        .map((l) => (l.id === id ? { ...l, qty: Math.min(MAX_LINE_QTY, l.qty + delta) } : l))
+        .map((l, idx) => (idx === index ? { ...l, qty: Math.min(MAX_LINE_QTY, l.qty + delta) } : l))
         .filter((l) => l.qty > 0),
     );
   }
@@ -126,7 +160,13 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          items_json: lines.map((l) => ({ id: l.id, qty: l.qty, notes: l.notes })),
+          items_json: lines.map((l) => ({
+            id: l.id,
+            qty: l.qty,
+            notes: l.notes,
+            modificadores: l.modificadores,
+            modificadoresLabels: l.modificadoresLabels,
+          })),
           tipo: "local",
           mesa_id: mesa.id,
           mesa: formatMesaLabel(mesa),
@@ -196,7 +236,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar producto…"
-                className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
+                className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
               />
               {query && (
                 <button
@@ -277,12 +317,13 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
 
         {/* Right: Ticket (bottom sheet on mobile, fixed aside on md+) */}
         <aside
+          ref={ticketRef}
           aria-label="Ticket de ronda"
           role={ticketOpen ? "dialog" : undefined}
           aria-modal={ticketOpen ? true : undefined}
           className={`${
             ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] flex max-h-[88svh]" : "hidden"
-          } min-h-0 flex-col border border-b-0 border-white/10 bg-[var(--color-panel)] p-3.5 shadow-[var(--shadow-lift)] md:static md:flex md:h-full md:max-h-full md:border-b md:shadow-none`}
+          } min-h-0 flex-col border border-b-0 border-white/10 bg-[var(--color-panel)] p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] md:static md:flex md:h-full md:max-h-full md:border-b md:pb-3.5 md:shadow-none`}
         >
           <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-2">
@@ -330,41 +371,67 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               </div>
             ) : (
               <ul>
-                {lines.map((line) => (
+                {lines.map((line, i) => (
                   <li
-                    key={line.id}
-                    className="flex items-center justify-between gap-2 border-b border-white/[0.06] py-1.5 text-[13px] last:border-0"
+                    key={`${line.id}-${i}`}
+                    className="border-b border-white/[0.06] py-1.5 text-[13px] last:border-0"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-white">{line.title}</p>
-                      <p className="text-[11px] tabular-nums text-white/40">
-                        {line.qty} × {usd(line.price)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => stepItem(line.id, -1)}
-                        aria-label={`Quitar uno de ${line.title}`}
-                        className="flex h-7 w-7 items-center justify-center border border-white/10 bg-black/40 text-[12px] text-white/80 hover:border-white/25 hover:text-white"
-                      >
-                        −
-                      </button>
-                      <span className="w-5 text-center text-[12px] font-bold tabular-nums text-white">
-                        {line.qty}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-white">{line.title}</p>
+                        {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                          <p className="mt-0.5 text-[11px] text-white/50">
+                            {line.modificadoresLabels.join(" · ")}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setNoteFor(noteFor === i ? null : i)}
+                          className="mt-0.5 text-[11px] font-medium text-[var(--color-link)] hover:underline"
+                        >
+                          {line.notes ? "Editar nota" : "Nota"}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => stepItem(i, -1)}
+                          aria-label={`Quitar uno de ${line.title}`}
+                          className="flex h-9 w-9 items-center justify-center border border-white/10 bg-black/40 text-[13px] text-white/80 hover:border-white/25 hover:text-white sm:h-7 sm:w-7"
+                        >
+                          −
+                        </button>
+                        <span className="w-5 text-center text-[12px] font-bold tabular-nums text-white">
+                          {line.qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => stepItem(i, 1)}
+                          aria-label={`Agregar uno de ${line.title}`}
+                          className="flex h-9 w-9 items-center justify-center border border-white/10 bg-black/40 text-[13px] text-white/80 hover:border-white/25 hover:text-white sm:h-7 sm:w-7"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <span className="w-14 text-right tabular-nums text-white/80">
+                        {usd(line.price * line.qty)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => stepItem(line.id, 1)}
-                        aria-label={`Agregar uno de ${line.title}`}
-                        className="flex h-7 w-7 items-center justify-center border border-white/10 bg-black/40 text-[12px] text-white/80 hover:border-white/25 hover:text-white"
-                      >
-                        +
-                      </button>
                     </div>
-                    <span className="w-14 text-right tabular-nums text-white/80">
-                      {usd(line.price * line.qty)}
-                    </span>
+                    {(noteFor === i || line.notes) && (
+                      <input
+                        type="text"
+                        value={line.notes ?? ""}
+                        onChange={(e) =>
+                          setLines((prev) =>
+                            prev.map((l, idx) => (idx === i ? { ...l, notes: e.target.value } : l)),
+                          )
+                        }
+                        placeholder="Sin cebolla, término medio…"
+                        aria-label={`Nota para ${line.title}`}
+                        maxLength={200}
+                        className="mt-1.5 h-9 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-8 sm:text-[12px]"
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -379,7 +446,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               onChange={(e) => setNombre(e.target.value)}
               maxLength={80}
               placeholder="Nombre (opcional)"
-              className="h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+              className="h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
             />
             <input
               type="text"
@@ -388,7 +455,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               onChange={(e) => setNotas(e.target.value)}
               maxLength={500}
               placeholder="Nota del pedido (opcional)"
-              className="h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+              className="h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
             />
 
             {error && (
@@ -429,6 +496,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
       {/* Category picker modal (matches POS Register) */}
       {catOpen && (
         <div
+          ref={catDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Filtrar por categoría"
@@ -511,6 +579,25 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
           )}
         </span>
       </button>
+
+      {modItem && modItem.modificadores && (
+        <ModifierModal
+          open
+          item={modItem}
+          onClose={() => setModItem(null)}
+          onConfirm={({ qty, unitPrice, modificadores, modificadoresLabels, notes }) => {
+            addLine(
+              {
+                id: modItem.id,
+                title: modItem.title,
+                price: unitPrice,
+              },
+              { qty, notes, modificadores, modificadoresLabels },
+            );
+            setModItem(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -31,8 +31,8 @@ export const ROUTE_LABELS: Record<StaffRoute, string> = {
 
 /** Routes each role may open, in the order they should be offered. */
 const ROLE_ROUTES: Record<StaffRole, readonly StaffRoute[]> = {
-  gm: ["/gm", "/pos", "/salon", "/cocina", "/reparto"],
-  recepcion: ["/pos", "/salon", "/cocina"],
+  gm: ["/gm", "/pos", "/salon", "/cocina"],
+  recepcion: ["/pos"],
   cocina: ["/cocina"],
   mesero: ["/salon"],
   repartidor: ["/reparto"],

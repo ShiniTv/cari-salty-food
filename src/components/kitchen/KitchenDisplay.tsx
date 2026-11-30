@@ -19,6 +19,7 @@ import {
   type StaffNavEntry,
 } from "../staff/StaffHeader";
 import { Badge, Spinner } from "../gm/ui";
+import { KitchenBoardSkeleton } from "../ui/Skeletons";
 import type { CariIconName } from "../ui/CariIcon";
 
 /** Orders leave the "listos" column once they have been sitting there this long. */
@@ -47,7 +48,7 @@ type KitchenPedido = {
   created_at: string;
 };
 
-type Line = { title?: string; qty?: number; notes?: string };
+type Line = { title?: string; qty?: number; notes?: string; modificadoresLabels?: string[] };
 
 const SELECT_COLUMNS =
   "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, created_at";
@@ -85,8 +86,9 @@ function urgencyClasses(minutes: number): { border: string; text: string } {
   return { border: "border-white/12", text: "text-white/50" };
 }
 
-export function KitchenDisplay() {
-  return <StaffAuthGate route="/cocina">{(session) => <Board session={session} />}</StaffAuthGate>;
+export function KitchenDisplay({ session }: { session?: StaffSession } = {}) {
+  if (session) return <Board session={session} />;
+  return <StaffAuthGate route="/cocina">{(s) => <Board session={s} />}</StaffAuthGate>;
 }
 
 function Board({ session }: { session: StaffSession }) {
@@ -155,14 +157,25 @@ function Board({ session }: { session: StaffSession }) {
 
   // Realtime is the fast path; the interval is the safety net if the socket drops.
   useEffect(() => {
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void load(), 350);
+    };
     const channel = supabase
       .channel("cocina-pedidos")
-      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, () => {
-        void load();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "pedidos" }, schedule)
       .subscribe();
-    const poll = window.setInterval(() => void load(), POLL_MS);
+    const poll = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, POLL_MS);
+    const onVis = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
       void supabase.removeChannel(channel);
       window.clearInterval(poll);
     };
@@ -170,7 +183,9 @@ function Board({ session }: { session: StaffSession }) {
 
   // Drives the elapsed-time counters.
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    const t = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 15_000);
     return () => window.clearInterval(t);
   }, []);
 
@@ -267,19 +282,24 @@ function Board({ session }: { session: StaffSession }) {
         }
       />
 
-      <main className="mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+      <div className="mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">Cocina en vivo, {activeCount} en curso</h1>
 
         {error && (
-          <p className="shrink-0 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
-            {error}
-          </p>
+          <div className="flex shrink-0 items-center justify-between gap-3 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="shrink-0 font-semibold underline hover:text-white"
+            >
+              Reintentar
+            </button>
+          </div>
         )}
 
         {loading && pedidos.length === 0 ? (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <Spinner className="h-6 w-6" />
-          </div>
+          <KitchenBoardSkeleton />
         ) : (
           <div className="staff-kds cari-scroll-ghost">
             {columns.map((col) => (
@@ -326,7 +346,7 @@ function Board({ session }: { session: StaffSession }) {
             ))}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }
@@ -392,6 +412,11 @@ function Ticket({
             </span>
             <span className="min-w-0">
               <span className="text-white">{line.title ?? "Ítem"}</span>
+              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                <span className="mt-0.5 block text-[12px] font-medium text-sky-200/90">
+                  {line.modificadoresLabels.join(" · ")}
+                </span>
+              )}
               {line.notes && <span className="mt-0.5 block text-[12px] text-amber-300/90">{line.notes}</span>}
             </span>
           </li>

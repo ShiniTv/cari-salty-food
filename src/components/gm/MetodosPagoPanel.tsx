@@ -17,11 +17,12 @@ import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner, Toggle } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
+import { SkeletonBlock } from "../ui/Skeletons";
 
 type RateInfo = { tasa: number; fecha: string; fuente: string; stale?: boolean };
 
 const fieldCls =
-  "h-9 w-full border border-white/10 bg-black/40 px-2.5 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none";
+  "h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
 
 const labelCls = "mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/40";
 
@@ -365,7 +366,13 @@ export function MetodosPagoPanel({
             <div>
               <span className="block text-[10px] uppercase tracking-[0.14em] text-white/40">Tasa BCV (USD)</span>
               <span className="font-display text-sm tabular-nums text-white sm:text-base">
-                {bcv ? `Bs ${formatVes(bcv.tasa)}` : "Sin datos"}
+                {loading && !bcv ? (
+                  <SkeletonBlock className="mt-1 inline-block h-4 w-20" />
+                ) : bcv ? (
+                  `Bs ${formatVes(bcv.tasa)}`
+                ) : (
+                  "Sin datos"
+                )}
               </span>
               {bcv && <span className="ml-1.5 text-[11px] text-white/40">{bcv.fecha}</span>}
             </div>

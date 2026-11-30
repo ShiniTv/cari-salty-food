@@ -5,7 +5,7 @@ import { CariIcon, type CariIconName } from "../ui/CariIcon";
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
 
 export const inputClass =
-  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-4 py-3.5 text-[15px] text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none";
+  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-4 py-3 text-base text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none sm:py-3.5 sm:text-[15px]";
 export const labelClass = "text-[12px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]";
 
 export function ScriptLogo({ size = "text-3xl" }: { size?: string }) {
@@ -148,8 +148,8 @@ export function IconButton({
       "border border-white/12 bg-white/[0.03] text-red-300/70 hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300",
   };
   const sizes = {
-    sm: "h-8 w-8",
-    md: "h-10 w-10",
+    sm: "h-10 w-10 sm:h-8 sm:w-8",
+    md: "h-11 w-11 sm:h-10 sm:w-10",
   };
   return (
     <button
@@ -292,7 +292,7 @@ export function Segmented<T extends string>({
           key={o.id}
           type="button"
           onClick={() => onChange(o.id)}
-          className={`min-h-8 px-3.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+          className={`min-h-10 px-3.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:min-h-8 ${
             value === o.id ? "bg-[var(--color-orange)] text-black" : "text-white/55 hover:text-white"
           }`}
         >

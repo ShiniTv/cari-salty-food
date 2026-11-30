@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import type { CuponRow, CuponTipo } from "../../lib/cupones";
-import { Badge, Card, EmptyState, Spinner, Toggle, inputClass } from "./ui";
+import { Badge, Card, EmptyState, Toggle, inputClass } from "./ui";
+import { SkeletonBlock } from "../ui/Skeletons";
 
 type Props = {
   supabase: SupabaseClient<Database>;
@@ -32,19 +33,24 @@ export function CuponesPanel({ supabase }: Props) {
 
   const load = useCallback(async () => {
     setError(null);
-    const headers = await authHeaders();
-    if (!headers) {
+    try {
+      const headers = await authHeaders();
+      if (!headers) {
+        setError("Sesión expirada. Recargá la página.");
+        return;
+      }
+      const res = await fetch("/api/gm/cupones", { headers });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        setError(body?.error || "No se pudieron cargar los cupones");
+      } else {
+        setCupones(body.cupones ?? []);
+      }
+    } catch {
+      setError("Error de red al cargar los cupones");
+    } finally {
       setLoading(false);
-      return;
     }
-    const res = await fetch("/api/gm/cupones", { headers });
-    const body = await res.json().catch(() => null);
-    if (!res.ok || !body?.ok) {
-      setError(body?.error || "No se pudieron cargar los cupones");
-    } else {
-      setCupones(body.cupones ?? []);
-    }
-    setLoading(false);
   }, [authHeaders]);
 
   useEffect(() => {
@@ -58,7 +64,10 @@ export function CuponesPanel({ supabase }: Props) {
     setNotice(null);
     try {
       const headers = await authHeaders();
-      if (!headers) return;
+      if (!headers) {
+        setError("Sesión expirada");
+        return;
+      }
       const res = await fetch("/api/gm/cupones", {
         method: "POST",
         headers,
@@ -86,35 +95,52 @@ export function CuponesPanel({ supabase }: Props) {
       setEndsAt("");
       setNotice(`Cupón ${body.cupon.codigo} creado`);
       await load();
+    } catch {
+      setError("Error de red al crear el cupón");
     } finally {
       setBusy(false);
     }
   }
 
   async function toggleActivo(c: CuponRow) {
-    const headers = await authHeaders();
-    if (!headers) return;
-    const res = await fetch("/api/gm/cupones", {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ id: c.id, activo: !c.activo }),
-    });
-    if (res.ok) {
-      setCupones((prev) => prev.map((x) => (x.id === c.id ? { ...x, activo: !c.activo } : x)));
+    setError(null);
+    try {
+      const headers = await authHeaders();
+      if (!headers) return;
+      const res = await fetch("/api/gm/cupones", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ id: c.id, activo: !c.activo }),
+      });
+      if (res.ok) {
+        setCupones((prev) => prev.map((x) => (x.id === c.id ? { ...x, activo: !c.activo } : x)));
+      } else {
+        setError("No se pudo actualizar el cupón");
+      }
+    } catch {
+      setError("Error de red al actualizar el cupón");
     }
   }
 
   async function eliminar(c: CuponRow) {
-    const headers = await authHeaders();
-    if (!headers) return;
-    const res = await fetch("/api/gm/cupones", {
-      method: "DELETE",
-      headers,
-      body: JSON.stringify({ id: c.id }),
-    });
-    if (res.ok) {
-      setCupones((prev) => prev.filter((x) => x.id !== c.id));
-      setNotice(`Cupón ${c.codigo} eliminado`);
+    if (!window.confirm(`¿Eliminar el cupón ${c.codigo}?`)) return;
+    setError(null);
+    try {
+      const headers = await authHeaders();
+      if (!headers) return;
+      const res = await fetch("/api/gm/cupones", {
+        method: "DELETE",
+        headers,
+        body: JSON.stringify({ id: c.id }),
+      });
+      if (res.ok) {
+        setCupones((prev) => prev.filter((x) => x.id !== c.id));
+        setNotice(`Cupón ${c.codigo} eliminado`);
+      } else {
+        setError("No se pudo eliminar el cupón");
+      }
+    } catch {
+      setError("Error de red al eliminar el cupón");
     }
   }
 
@@ -236,8 +262,10 @@ export function CuponesPanel({ supabase }: Props) {
 
       <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
         {loading ? (
-          <div className="flex h-40 items-center justify-center gap-2 text-[13px] text-white/45">
-            <Spinner /> Cargando cupones…
+          <div className="space-y-2" role="status" aria-label="Cargando cupones">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonBlock key={i} className="h-16 w-full" />
+            ))}
           </div>
         ) : cupones.length === 0 ? (
           <EmptyState

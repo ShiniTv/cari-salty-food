@@ -39,7 +39,7 @@ const { href, variant = "primary", size = "md", class: className = "", type = "b
 const isLink = variant === "link";
 const classes = isLink
   ? `inline-flex items-center gap-1 font-medium tracking-tight transition-colors duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${variants.link} ${className}`
-  : `inline-flex items-center justify-center gap-2 font-medium tracking-tight transition-all duration-[var(--duration-base)] ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${variants[variant]} ${sizes[size]} ${className}`;
+  : `inline-flex items-center justify-center gap-2 font-medium tracking-tight transition-[background-color,border-color,color,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${variants[variant]} ${sizes[size]} ${className}`;
 ---
 
 {

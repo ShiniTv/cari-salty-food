@@ -1,6 +1,6 @@
 ---
 import Layout from "../../layouts/Layout.astro";
-import { PosApp } from "../../components/pos/PosApp";
+import { PosGate } from "../../components/pos/PosGate";
 ---
 
 <Layout
@@ -14,6 +14,6 @@ import { PosApp } from "../../components/pos/PosApp";
   lockViewport
 >
   <section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-    <PosApp client:load />
+    <PosGate client:load />
   </section>
 </Layout>

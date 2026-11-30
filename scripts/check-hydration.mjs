@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 
-const base = process.argv[2] || "http://127.0.0.1:4321";
-const routes = ["/gm", "/pos", "/cocina", "/salon"];
+const base = process.argv[2] || "http://localhost:4321";
+const routes = ["/gm", "/pos", "/cocina", "/salon", "/reparto", "/staff"];
 
 const browser = await chromium.launch();
 let failed = 0;

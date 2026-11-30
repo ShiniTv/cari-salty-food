@@ -1,0 +1,19 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { StaffEntry } from "../../components/staff/StaffEntry";
+---
+
+<Layout
+  title="Equipo · Cari Salty Food"
+  description="Acceso unificado de personal"
+  noCart
+  noIndex
+  noHeader
+  noFooter
+  forceTheme="dark"
+  lockViewport
+>
+  <section class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+    <StaffEntry client:load />
+  </section>
+</Layout>

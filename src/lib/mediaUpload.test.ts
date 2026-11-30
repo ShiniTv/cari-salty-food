@@ -3,7 +3,7 @@ import { validateMediaFile, MAX_MEDIA_BYTES } from "./mediaUpload";
 
 describe("validateMediaFile", () => {
   it("accepts jpeg under limit", () => {
-    expect(validateMediaFile({ type: "image/jpeg", size: 1024 })).toEqual({ ok: true });
+    expect(validateMediaFile({ type: "image/jpeg", size: 1024 })).toEqual({ ok: true, ext: "jpg" });
   });
 
   it("rejects bad mime", () => {

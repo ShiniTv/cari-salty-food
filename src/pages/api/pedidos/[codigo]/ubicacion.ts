@@ -81,8 +81,12 @@ export const GET: APIRoute = async ({ params, request }) => {
       ubicacion,
     });
 
+    // Solo devolver el pin del cliente mientras la entrega está activamente en camino.
     const destino =
-      pedido.tipo === "delivery" && pedido.lat != null && pedido.lng != null
+      pedido.tipo === "delivery" &&
+      estado === "en_camino" &&
+      pedido.lat != null &&
+      pedido.lng != null
         ? { lat: Number(pedido.lat), lng: Number(pedido.lng) }
         : null;
 
