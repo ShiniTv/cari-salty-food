@@ -129,26 +129,19 @@ function rowToItem(r: {
   };
 }
 
-const SSR_CACHE_TTL_MS = 5_000;
-const ssrCache = new Map<string, { value: unknown; expiresAt: number }>();
 const ssrInFlight = new Map<string, Promise<unknown>>();
 
+/**
+ * Deduplicates concurrent identical SSR fetches (e.g. bursts or parallel page/component reads)
+ * without caching stale results across sequential requests, so GM catalog/content edits appear
+ * immediately on `/menu`, `/`, `/nosotros`, and `/contacto`.
+ */
 function cachedSsr<T>(key: string, loader: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const hit = ssrCache.get(key);
-  if (hit && hit.expiresAt > now) {
-    return Promise.resolve(hit.value as T);
-  }
   const existing = ssrInFlight.get(key);
   if (existing) return existing as Promise<T>;
-  const promise = loader()
-    .then((val) => {
-      ssrCache.set(key, { value: val, expiresAt: Date.now() + SSR_CACHE_TTL_MS });
-      return val;
-    })
-    .finally(() => {
-      ssrInFlight.delete(key);
-    });
+  const promise = loader().finally(() => {
+    ssrInFlight.delete(key);
+  });
   ssrInFlight.set(key, promise);
   return promise;
 }

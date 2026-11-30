@@ -227,7 +227,7 @@ export function StaffAuthGate({
           </h1>
           <p className="mt-4 text-[15px] leading-relaxed text-white/55">
             Tu cuenta (<span className="text-white/85">{auth.user.email}</span>) tiene el rol{" "}
-            <span className="text-white/85">{ROLE_LABELS[auth.role]}</span>, sin permisos asignados.
+            <span className="text-white/85">{ROLE_LABELS[auth.role]}</span>, sin acceso al sistema.
             Pedile a un administrador que active tu rol en el panel de equipo.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
