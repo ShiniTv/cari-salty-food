@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import type { MesaRow } from "../../lib/mesas";
-import { Badge, Card, Icon, IconButton, Spinner, Toggle } from "./ui";
+import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner, Toggle } from "./ui";
 import { CariIcon } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
 
 const compactField =
-  "h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
+  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
 
 export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
   const [mesas, setMesas] = useState<MesaRow[]>([]);
@@ -170,113 +170,116 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
   }
 
   return (
-    <div className="staff-split">
-      {/* Left: create form (matches UsuariosPanel) */}
-      <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
-        <Card className="p-3.5">
-          <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva mesa</h2>
-          <p className="mt-1 text-[11px] leading-snug text-white/45">
-            Las mesas activas aparecen en <code className="text-white/70">/salon</code> y en el selector del POS.
-          </p>
+    <MobileSplitView
+      listLabel="Mesas"
+      formLabel="+ Nueva mesa"
+      count={mesas.length}
+      form={
+        <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+          <Card className="p-3.5">
+            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva mesa</h2>
+            <p className="mt-1 text-[11px] leading-snug text-white/60">
+              Las mesas activas aparecen en <code className="text-white/80">/salon</code> y en el selector del POS.
+            </p>
 
-          <form onSubmit={(e) => void createMesa(e)} className="mt-3 grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              min={1}
-              max={999}
-              required
-              aria-label="Número de mesa"
-              value={numero}
-              onChange={(e) => setNumero(e.target.value)}
-              placeholder="Número (ej. 6)"
-              className={compactField}
-            />
-            <input
-              type="number"
-              min={1}
-              max={50}
-              aria-label="Capacidad"
-              value={capacidad}
-              onChange={(e) => setCapacidad(e.target.value)}
-              placeholder="Capacidad"
-              className={compactField}
-            />
-            <input
-              type="text"
-              maxLength={40}
-              aria-label="Etiqueta"
-              value={etiqueta}
-              onChange={(e) => setEtiqueta(e.target.value)}
-              placeholder="Etiqueta (ej. Ventana)"
-              className={`${compactField} col-span-2`}
-            />
-            <input
-              type="text"
-              maxLength={40}
-              aria-label="Zona"
-              value={zona}
-              onChange={(e) => setZona(e.target.value)}
-              placeholder="Zona (salon, terraza)"
-              className={`${compactField} col-span-2`}
-            />
+            <form onSubmit={(e) => void createMesa(e)} className="mt-3 grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                min={1}
+                max={999}
+                required
+                aria-label="Número de mesa"
+                value={numero}
+                onChange={(e) => setNumero(e.target.value)}
+                placeholder="Número (ej. 6)"
+                className={compactField}
+              />
+              <input
+                type="number"
+                min={1}
+                max={50}
+                aria-label="Capacidad"
+                value={capacidad}
+                onChange={(e) => setCapacidad(e.target.value)}
+                placeholder="Capacidad"
+                className={compactField}
+              />
+              <input
+                type="text"
+                maxLength={40}
+                aria-label="Etiqueta"
+                value={etiqueta}
+                onChange={(e) => setEtiqueta(e.target.value)}
+                placeholder="Etiqueta (ej. Ventana)"
+                className={`${compactField} col-span-2`}
+              />
+              <input
+                type="text"
+                maxLength={40}
+                aria-label="Zona"
+                value={zona}
+                onChange={(e) => setZona(e.target.value)}
+                placeholder="Zona (salon, terraza)"
+                className={`${compactField} col-span-2`}
+              />
 
-            {error && (
-              <p
-                className="col-span-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200"
-                role="alert"
+              {error && (
+                <p
+                  className="col-span-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200"
+                  role="alert"
+                >
+                  {error}
+                </p>
+              )}
+              {flash && !error && (
+                <p
+                  className="col-span-2 border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200"
+                  role="status"
+                >
+                  {flash}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:min-h-9"
               >
-                {error}
-              </p>
-            )}
-            {flash && !error && (
-              <p
-                className="col-span-2 border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200"
-                role="status"
-              >
-                {flash}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-            >
-              {busy ? <Spinner /> : <CariIcon name="plus" size={15} />}
-              Agregar mesa
-            </button>
-          </form>
-        </Card>
-      </div>
-
-      {/* Right: list of tables */}
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-        <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
-          <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
-            Salón
-            {loading && <Spinner className="ml-2 align-middle" />}
-          </h2>
-          <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
-            {mesas.length} {mesas.length === 1 ? "mesa" : "mesas"}
-          </span>
+                {busy ? <Spinner /> : <CariIcon name="plus" size={15} />}
+                Agregar mesa
+              </button>
+            </form>
+          </Card>
         </div>
-
-        {loading ? (
-          <div className="space-y-2" role="status" aria-label="Cargando mesas">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <SkeletonBlock key={i} className="h-14 w-full" />
-            ))}
-          </div>
-        ) : mesas.length === 0 ? (
-          <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
-            <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
-              <CariIcon name="grid" size={18} />
+      }
+      list={
+        <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+          <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
+            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
+              Salón
+              {loading && <Spinner className="ml-2 align-middle" />}
+            </h2>
+            <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
+              {mesas.length} {mesas.length === 1 ? "mesa" : "mesas"}
             </span>
-            <p className="mt-3 text-[13px] font-semibold text-white">Sin mesas</p>
-            <p className="mt-1 text-[12px] text-white/40">Creá la primera a la izquierda.</p>
           </div>
-        ) : (
-          <ul className="cari-scroll-ghost min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-2">
+
+          {loading ? (
+            <div className="space-y-2" role="status" aria-label="Cargando mesas">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <SkeletonBlock key={i} className="h-14 w-full" />
+              ))}
+            </div>
+          ) : mesas.length === 0 ? (
+            <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+              <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                <CariIcon name="grid" size={18} />
+              </span>
+              <p className="mt-3 text-[13px] font-semibold text-white">Sin mesas</p>
+              <p className="mt-1 text-[12px] text-white/60">Creá la primera en "+ Nueva mesa".</p>
+            </div>
+          ) : (
+            <ul className="space-y-1.5 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-2">
             {mesas.map((m) => (
               <li
                 key={m.id}
@@ -314,7 +317,8 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
             ))}
           </ul>
         )}
-      </div>
-    </div>
+        </div>
+      }
+    />
   );
 }

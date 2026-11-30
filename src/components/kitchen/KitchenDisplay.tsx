@@ -97,6 +97,7 @@ function Board({ session }: { session: StaffSession }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [mobileCol, setMobileCol] = useState<"cola" | "preparando" | "listos">("cola");
   const [now, setNow] = useState(() => Date.now());
   const [soundOn, setSoundOn] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -301,50 +302,80 @@ function Board({ session }: { session: StaffSession }) {
         {loading && pedidos.length === 0 ? (
           <KitchenBoardSkeleton />
         ) : (
-          <div className="staff-kds cari-scroll-ghost">
-            {columns.map((col) => (
-              <section
-                key={col.id}
-                aria-label={col.title}
-                className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
-              >
-                <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
-                  <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">{col.title}</h2>
-                  <Badge tone={col.tone}>{col.rows.length}</Badge>
-                </div>
+          <>
+            <nav
+              aria-label="Columnas de cocina"
+              className="grid shrink-0 grid-cols-3 border-b border-white/10 bg-[#0d0d0d] md:hidden"
+            >
+              {columns.map((col) => {
+                const active = mobileCol === col.id;
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    onClick={() => setMobileCol(col.id as "cola" | "preparando" | "listos")}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-11 items-center justify-center gap-1.5 border-b-2 px-2 text-[12px] font-semibold transition ${
+                      active
+                        ? "border-[var(--color-orange)] text-[var(--color-orange)]"
+                        : "border-transparent text-white/65 hover:text-white"
+                    }`}
+                  >
+                    <span className="truncate">{col.title}</span>
+                    <Badge tone={col.tone}>{col.rows.length}</Badge>
+                  </button>
+                );
+              })}
+            </nav>
 
-                <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3">
-                  {col.rows.length === 0 ? (
-                    <div className="flex h-full min-h-0 items-center justify-center">
-                      <KitchenEmpty
-                        title={
-                          col.id === "cola"
-                            ? "Nada pendiente"
-                            : col.id === "preparando"
-                              ? "Nada en el fuego"
-                              : "Sin entregas recientes"
-                        }
-                      />
+            <div className="staff-kds">
+              {columns.map((col) => {
+                const isMobileActive = mobileCol === col.id;
+                return (
+                  <section
+                    key={col.id}
+                    aria-label={col.title}
+                    className={`${isMobileActive ? "flex" : "hidden md:flex"} h-full min-h-0 min-w-0 flex-col overflow-hidden`}
+                  >
+                    <div className="hidden shrink-0 items-center justify-between gap-2 pb-2 md:flex">
+                      <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">{col.title}</h2>
+                      <Badge tone={col.tone}>{col.rows.length}</Badge>
                     </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {col.rows.map((pedido) => (
-                        <Ticket
-                          key={pedido.id}
-                          pedido={pedido}
-                          now={now}
-                          action={col.action}
-                          next={col.next}
-                          busy={busyId === pedido.id}
-                          onAdvance={advance}
-                        />
-                      ))}
+
+                    <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pr-3">
+                      {col.rows.length === 0 ? (
+                        <div className="flex h-full min-h-0 items-center justify-center">
+                          <KitchenEmpty
+                            title={
+                              col.id === "cola"
+                                ? "Nada pendiente"
+                                : col.id === "preparando"
+                                  ? "Nada en el fuego"
+                                  : "Sin entregas recientes"
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {col.rows.map((pedido) => (
+                            <Ticket
+                              key={pedido.id}
+                              pedido={pedido}
+                              now={now}
+                              action={col.action}
+                              next={col.next}
+                              busy={busyId === pedido.id}
+                              onAdvance={advance}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </section>
-            ))}
-          </div>
+                  </section>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
     </div>

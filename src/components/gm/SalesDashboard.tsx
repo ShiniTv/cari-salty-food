@@ -321,8 +321,8 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
       {loading ? (
         <GmSalesSkeleton />
       ) : (
-        <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain pr-1 md:grid-cols-2 lg:grid-cols-3 lg:gap-3 lg:overflow-hidden lg:pr-0">
-          <section className="flex min-h-[12rem] min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
+        <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))] md:grid-cols-2 lg:grid-cols-3 lg:gap-3 lg:overflow-hidden lg:pb-0">
+          <section className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Por estado</h2>
               <Badge tone="neutral">{estados.length}</Badge>
@@ -332,14 +332,14 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
                 icon="bag"
                 title="Sin datos"
                 description="Cuando entren pedidos, el recuento por estado aparece acá."
-                className="min-h-0 flex-1"
+                className="lg:min-h-0 lg:flex-1"
               />
             ) : (
-              <ul className="cari-scroll-ghost min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
+              <ul className="space-y-1 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
                 {estados.map(([estado, n]) => (
                   <li key={estado}>
                     <div className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
-                      <span className="min-w-0 truncate text-white/70">
+                      <span className="min-w-0 truncate text-white/80">
                         {ESTADO_LABELS[estado as PedidoEstado] || estado}
                       </span>
                       <span className="shrink-0 tabular-nums text-white">{n}</span>
@@ -356,7 +356,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
             )}
           </section>
 
-          <section className="flex min-h-[12rem] min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
+          <section className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Top ítems</h2>
               <Badge tone="neutral">7 días</Badge>
@@ -366,17 +366,17 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
                 icon="bag"
                 title="Sin datos"
                 description="Los platos más pedidos de la semana se listan acá."
-                className="min-h-0 flex-1"
+                className="lg:min-h-0 lg:flex-1"
               />
             ) : (
-              <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+              <ul className="lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
                 {stats.top.map((t) => (
                   <li
                     key={t.title}
                     className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] py-2.5 text-[13px]"
                   >
-                    <span className="min-w-0 truncate text-white/80">{t.title}</span>
-                    <span className="shrink-0 tabular-nums text-white/55">
+                    <span className="min-w-0 truncate text-white/85">{t.title}</span>
+                    <span className="shrink-0 tabular-nums text-white/70">
                       <span className="text-[var(--color-orange)]">{t.qty}×</span>
                       <span className="ml-2">${t.usd.toFixed(2)}</span>
                     </span>
@@ -386,7 +386,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
             )}
           </section>
 
-          <section className="flex min-h-[12rem] min-w-0 flex-col md:col-span-2 lg:col-span-1 lg:min-h-0 lg:overflow-hidden">
+          <section className="flex min-w-0 flex-col md:col-span-2 lg:col-span-1 lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Cierres de caja</h2>
               <Badge tone="neutral">{cierres.length}</Badge>
@@ -396,10 +396,10 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
                 icon="bag"
                 title="Sin arqueos"
                 description="Los turnos abiertos y cerrados desde /pos aparecen acá."
-                className="min-h-0 flex-1"
+                className="lg:min-h-0 lg:flex-1"
               />
             ) : (
-              <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+              <ul className="lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
                 {cierres.map((c) => {
                   const diff = Number(c.diferencia_usd ?? 0);
                   const isOpen = c.estado === "abierto";

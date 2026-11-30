@@ -66,7 +66,7 @@ export function WebOrders({
   }
 
   return (
-    <div className="cari-scroll-ghost h-full min-h-0 overflow-y-auto overscroll-contain pr-3">
+    <div className="cari-scroll-ghost h-full min-h-0 overflow-y-auto overscroll-contain md:pr-3">
       <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {pedidos.map((pedido) => (
           <WebCard

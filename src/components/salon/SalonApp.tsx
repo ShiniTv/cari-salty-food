@@ -14,7 +14,7 @@ import {
   routesForRole,
 } from "../../lib/roles";
 import { ESTADO_LABELS } from "../../lib/orders";
-import { Badge, PillButton } from "../gm/ui";
+import { Badge } from "../gm/ui";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   CariIcon,
@@ -358,16 +358,18 @@ function SalonDesk({ session }: { session: StaffSession }) {
           <div className="flex min-h-0 flex-1 flex-col py-3">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
               <div className="flex items-center gap-3">
-                <PillButton
+                <button
+                  type="button"
                   onClick={() => {
                     setSelectedMesaId(null);
                     setComposing(false);
                   }}
+                  className="inline-flex min-h-11 items-center border border-white/15 bg-white/[0.04] px-3 text-[13px] font-semibold text-white/85 transition hover:border-white/30 hover:text-white"
                 >
                   ← Mesas
-                </PillButton>
+                </button>
                 <div>
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/65">
                     {selectedMesa.zona}
                   </p>
                   <h2 className="font-display text-[20px] uppercase leading-none tracking-tight text-white">
@@ -378,13 +380,13 @@ function SalonDesk({ session }: { session: StaffSession }) {
               <button
                 type="button"
                 onClick={() => setComposing(true)}
-                className="inline-flex min-h-9 items-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+                className="inline-flex min-h-11 items-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] sm:min-h-10"
               >
                 + Nueva ronda
               </button>
             </div>
 
-            <div className="cari-scroll-ghost min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-3 pr-2">
+            <div className="cari-scroll-ghost min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-3 md:pr-2">
               {selectedOrders.length === 0 ? (
                 <div className="border border-white/10 bg-[var(--color-panel)] p-8 text-center">
                   <p className="text-[14px] text-white/65">Esta mesa está libre.</p>

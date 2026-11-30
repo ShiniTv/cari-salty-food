@@ -188,20 +188,18 @@ select {
 }
 .staff-kds {
   display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
   flex: 1 1 0%;
   gap: 0.75rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior: contain;
-  scroll-snap-type: x mandatory;
+  overflow: hidden;
   padding-block: 0.5rem;
 }
 .staff-kds > section {
-  width: min(20rem, 85vw);
-  flex-shrink: 0;
-  scroll-snap-align: start;
+  width: 100%;
+  flex: 1 1 0%;
+  min-height: 0;
 }
 @media (min-width: 768px) {
   .staff-kds {
@@ -209,7 +207,6 @@ select {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
-    scroll-snap-type: none;
   }
   .staff-kds > section {
     width: auto;

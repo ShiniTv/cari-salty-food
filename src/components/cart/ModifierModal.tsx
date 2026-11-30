@@ -131,7 +131,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[95] flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
       style={keyboardInset > 0 ? { paddingBottom: keyboardInset } : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -144,6 +144,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
         aria-modal="true"
         aria-label={`Personalizar ${item.title}`}
         className="flex max-h-[90dvh] w-full max-w-lg flex-col border border-white/15 bg-[#121212] text-white shadow-2xl focus:outline-none"
+        style={keyboardInset > 0 ? { maxHeight: `calc(100dvh - ${keyboardInset + 16}px)` } : undefined}
       >
         {/* Header */}
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-white/10 px-4 py-3.5">

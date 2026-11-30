@@ -20,23 +20,6 @@ function cleanupMouse() {
   mouseCleanups.clear();
 }
 
-function revealBase() {
-  document.querySelectorAll<HTMLElement>("[data-animate]").forEach((el) => {
-    el.style.opacity = "1";
-    el.style.transform = "none";
-  });
-  document.querySelectorAll<HTMLElement>("[data-animate='img-reveal']").forEach((el) => {
-    el.style.clipPath = "inset(0 0 0% 0)";
-  });
-  document.querySelectorAll<HTMLElement>("[data-animate='lines'] .lm > span").forEach((el) => {
-    el.style.transform = "none";
-  });
-  document.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
-    const target = el.dataset.count ?? "";
-    el.textContent = `${el.dataset.prefix ?? ""}${target}${el.dataset.suffix ?? ""}`;
-  });
-}
-
 function setupFadeUp(
   gsap: typeof import("gsap").default,
   _ScrollTrigger: ScrollTriggerStatic,
@@ -450,9 +433,13 @@ export async function initMotion() {
     scrollTriggerRef?.getAll().forEach((t) => t.kill());
     cleanupMouse();
     resetAnimatedFlags();
-    revealBase();
+    document.documentElement.classList.remove("cari-motion-ready");
+    document.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+      const target = el.dataset.count ?? "";
+      el.textContent = `${el.dataset.prefix ?? ""}${target}${el.dataset.suffix ?? ""}`;
+    });
     lastPath = path;
-    if (reduced) return;
+    if (reduced || IS_TOUCH) return;
     // Keep Lenis; only re-bind cheap scrub/hero effects when idle.
     scheduleIdleBind(path);
     return;
@@ -460,8 +447,14 @@ export async function initMotion() {
 
   lastPath = path;
 
-  if (reduced) {
-    revealBase();
+  if (reduced || IS_TOUCH) {
+    // On touch/reduced-motion devices never add cari-motion-ready or GSAP opacity:0 traps
+    // (and avoid mutating inline styles on pre-hydrated React islands, which causes hydration mismatch).
+    document.documentElement.classList.remove("cari-motion-ready");
+    document.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+      const target = el.dataset.count ?? "";
+      el.textContent = `${el.dataset.prefix ?? ""}${target}${el.dataset.suffix ?? ""}`;
+    });
     return;
   }
 

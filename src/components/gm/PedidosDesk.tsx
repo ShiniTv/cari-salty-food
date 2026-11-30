@@ -473,8 +473,8 @@ export function PedidosDesk({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <header className="shrink-0 pb-2.5">
-        <div className="flex items-end justify-between gap-3">
-          <p className="min-w-0 text-[13px] text-white/45">
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
+          <p className="min-w-0 text-[13px] text-white/65">
             <span className="font-display text-xl tabular-nums leading-none text-white">{totals.count}</span>
             <span className="ml-1.5">visibles</span>
             {nuevos > 0 && (
@@ -482,7 +482,7 @@ export function PedidosDesk({
                 {nuevos} {nuevos === 1 ? "nuevo" : "nuevos"}
               </span>
             )}
-            {filterHint && <span className="ml-2 text-white/35">{filterHint}</span>}
+            {filterHint && <span className="ml-2 text-white/55">{filterHint}</span>}
           </p>
           <div className="flex shrink-0 items-center gap-1">
             <StaffTotal
@@ -608,7 +608,7 @@ export function PedidosDesk({
                           aria-label={`Estado de ${p.codigo}`}
                           value={p.estado}
                           onChange={(e) => void setEstado(p, e.target.value as PedidoEstado)}
-                          className="h-8 max-w-[10rem] border border-white/10 bg-black/40 px-2 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                          className="h-10 max-w-[10.5rem] border border-white/15 bg-black/40 px-2 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-8 sm:text-[12px]"
                         >
                           {PEDIDO_ESTADOS.map((s) => (
                             <option key={s} value={s}>
@@ -695,12 +695,12 @@ export function PedidosDesk({
                         </div>
                         {p.tipo === "delivery" && (
                           <label className="mt-3 block max-w-md">
-                            <span className="text-[11px] uppercase tracking-[0.12em] text-white/35">Repartidor</span>
+                            <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">Repartidor</span>
                             <select
                               value={p.repartidor_id ?? ""}
                               disabled={changingId === p.id || p.estado === "entregado" || p.estado === "cancelado"}
                               onChange={(e) => void asignarRepartidor(p, e.target.value || null)}
-                              className="mt-1.5 h-9 w-full border border-white/10 bg-black/40 px-3 text-[13px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none disabled:opacity-40"
+                              className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none disabled:opacity-40 sm:h-9 sm:text-[13px]"
                             >
                               <option value="">Sin asignar</option>
                               {repartidores.map((r) => (
@@ -710,21 +710,21 @@ export function PedidosDesk({
                               ))}
                             </select>
                             {repartidores.length === 0 && (
-                              <span className="mt-1 block text-[11px] text-white/35">
+                              <span className="mt-1 block text-[11px] text-white/55">
                                 Todavía no hay cuentas de repartidor. Creá una en Equipo.
                               </span>
                             )}
                           </label>
                         )}
                         <label className="mt-3 block max-w-md">
-                          <span className="text-[11px] uppercase tracking-[0.12em] text-white/35">
+                          <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">
                             Motivo (no disponible / cancelado)
                           </span>
                           <input
                             value={motivoDraft[p.id] ?? p.motivo ?? ""}
                             onChange={(e) => setMotivoDraft((m) => ({ ...m, [p.id]: e.target.value }))}
                             placeholder="Ej. se agotó el pan…"
-                            className="mt-1.5 w-full border border-white/10 bg-black/40 px-3 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                            className="mt-1.5 w-full border border-white/15 bg-black/40 px-3 py-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:py-2 sm:text-[13px]"
                           />
                         </label>
                         <div className="mt-3 flex flex-wrap items-center gap-3">

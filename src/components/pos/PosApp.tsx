@@ -386,6 +386,36 @@ function Desk({ session }: { session: StaffSession }) {
         }
       />
 
+      <nav
+        aria-label="Vistas de caja"
+        className="grid shrink-0 grid-cols-4 border-b border-white/10 bg-[#0d0d0d] md:hidden"
+      >
+        {VIEWS.map((v) => {
+          const active = view === v.id;
+          const badge = counts[v.id];
+          return (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setView(v.id)}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex min-h-11 items-center justify-center gap-1 border-b-2 px-1.5 text-[12px] font-semibold transition ${
+                active
+                  ? "border-[var(--color-orange)] text-[var(--color-orange)]"
+                  : "border-transparent text-white/65 hover:text-white"
+              }`}
+            >
+              <span className="truncate">{v.nav}</span>
+              {badge != null && badge > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center bg-[var(--color-orange)] px-1 text-[10px] font-bold leading-none tabular-nums text-black">
+                  {badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
       <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">{activeView.label}</h1>
 

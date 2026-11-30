@@ -14,7 +14,7 @@ import {
   type MetodoPagoTipo,
 } from "../../lib/metodosPago";
 import { formatVes } from "../../lib/money";
-import { Badge, Card, EmptyState, Spinner, Toggle } from "./ui";
+import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle, type MobileSplitPane } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
@@ -22,9 +22,9 @@ import { SkeletonBlock } from "../ui/Skeletons";
 type RateInfo = { tasa: number; fecha: string; fuente: string; stale?: boolean };
 
 const fieldCls =
-  "h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
+  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
 
-const labelCls = "mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/40";
+const labelCls = "mb-1 block text-[10.5px] font-medium uppercase tracking-[0.14em] text-white/60";
 
 const MONEDA_TONE: Record<MetodoPagoMoneda, "blue" | "green" | "orange"> = {
   VES: "blue",
@@ -54,6 +54,7 @@ export function MetodosPagoPanel({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [rateBusy, setRateBusy] = useState(false);
+  const [pane, setPane] = useState<MobileSplitPane>("list");
   const [manualUsdtInput, setManualUsdtInput] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -399,14 +400,14 @@ export function MetodosPagoPanel({
                 onChange={(e) => setManualUsdtInput(e.target.value)}
                 placeholder="Tasa USDT"
                 aria-label="Fijar tasa USDT manual en bolívares"
-                className="h-8 w-24 border border-white/10 bg-black/40 px-2 text-[12px] tabular-nums text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:w-28"
+                className="h-10 w-28 border border-white/15 bg-black/40 px-2.5 text-base tabular-nums text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-8 sm:w-28 sm:text-[12px]"
               />
               <button
                 type="submit"
                 disabled={rateBusy}
-                className="h-8 border border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-white transition hover:bg-[var(--color-orange)] hover:text-black disabled:opacity-50"
+                className="h-10 border border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 px-3 text-[11px] font-semibold uppercase tracking-wider text-white transition hover:bg-[var(--color-orange)] hover:text-black disabled:opacity-50 sm:h-8 sm:px-2.5"
               >
-                Fijar manual
+                Fijar
               </button>
             </form>
             {usdt?.fuente === "MANUAL" && (
@@ -414,9 +415,9 @@ export function MetodosPagoPanel({
                 type="button"
                 disabled={rateBusy}
                 onClick={() => void updateUsdtRate({ mode: "auto" })}
-                className="h-8 border border-white/15 px-2.5 text-[11px] text-white/70 transition hover:text-white disabled:opacity-50"
+                className="h-10 border border-white/15 px-2.5 text-[11px] text-white/75 transition hover:text-white disabled:opacity-50 sm:h-8"
               >
-                Volver a auto
+                Auto
               </button>
             )}
             <StaffIconButton
@@ -428,15 +429,23 @@ export function MetodosPagoPanel({
             </StaffIconButton>
           </div>
         </div>
-        <p className="mt-1.5 hidden text-[11px] text-white/40 sm:block">
-          Al pagar en USDT, el cliente abona <span className="text-white/70">Total Bs (BCV) ÷ Tasa USDT</span>.
+        <p className="mt-1.5 hidden text-[11px] text-white/55 sm:block">
+          Al pagar en USDT, el cliente abona <span className="text-white/80">Total Bs (BCV) ÷ Tasa USDT</span>.
         </p>
       </Card>
 
       {/* Main split: form + list */}
-      <div className="staff-split staff-split-wide mt-2 min-h-0 flex-1">
-        <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
-          <Card className="p-3">
+      <MobileSplitView
+        wide
+        pane={pane}
+        onPaneChange={setPane}
+        listLabel="Cuentas"
+        formLabel={editingId ? "Editando" : "+ Nueva cuenta"}
+        count={metodos.length}
+        className="mt-2"
+        form={
+          <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+            <Card className="p-3">
             <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
               <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
                 {editingId ? "Editar método de pago" : "Nuevo método de pago"}
@@ -714,7 +723,7 @@ export function MetodosPagoPanel({
                   value={instrucciones}
                   onChange={(e) => setInstrucciones(e.target.value)}
                   placeholder="Ej. En Zelle no colocar palabras como comida o pago en el concepto."
-                  className="w-full border border-white/10 bg-black/40 px-2.5 py-2 text-[13px] text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                  className="w-full border border-white/15 bg-black/40 px-2.5 py-2 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]"
                 />
               </div>
 
@@ -730,8 +739,8 @@ export function MetodosPagoPanel({
                     className={fieldCls}
                   />
                 </div>
-                <label className="flex h-9 items-center justify-between gap-2 border border-white/10 bg-black/30 px-2.5">
-                  <span className="text-[12px] text-white/70">{activo ? "Activo" : "Inactivo"}</span>
+                <label className="flex h-11 items-center justify-between gap-2 border border-white/15 bg-black/30 px-2.5 sm:h-9">
+                  <span className="text-[12px] text-white/80">{activo ? "Activo" : "Inactivo"}</span>
                   <Toggle checked={activo} label="Método activo" onChange={() => setActivo((v) => !v)} />
                 </label>
               </div>
@@ -739,21 +748,22 @@ export function MetodosPagoPanel({
               <button
                 type="submit"
                 disabled={busy}
-                className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50"
+                className="min-h-11 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 sm:min-h-9"
               >
                 {busy ? "Guardando…" : editingId ? "Actualizar método" : "Agregar método de pago"}
               </button>
             </form>
           </Card>
         </div>
-
-        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        }
+        list={
+        <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
           <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
             <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
               Cuentas configuradas
               {loading && <Spinner className="ml-2 align-middle" />}
             </h2>
-            <span className="text-[10px] uppercase tracking-[0.14em] text-white/35">
+            <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
               {metodos.filter((m) => m.activo).length} activas · {metodos.length} total
             </span>
           </div>
@@ -762,11 +772,11 @@ export function MetodosPagoPanel({
             <EmptyState
               icon="bag"
               title="Sin métodos de pago configurados"
-              description="Agregá tus cuentas de Pago Móvil, transferencia, Binance Pay o Zelle a la izquierda."
-              className="min-h-0 flex-1"
+              description="Agregá tus cuentas de Pago Móvil, transferencia, Binance Pay o Zelle en '+ Nueva cuenta'."
+              className="md:min-h-0 md:flex-1"
             />
           ) : (
-            <ul className="cari-scroll-ghost min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
+            <ul className="space-y-2 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-1">
               {metodos.map((m) => {
                 const fields = extractCopyFields(m);
                 const confirming = confirmDeleteId === m.id;
@@ -854,7 +864,8 @@ export function MetodosPagoPanel({
             </ul>
           )}
         </div>
-      </div>
+        }
+      />
     </div>
   );
 }

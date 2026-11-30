@@ -459,7 +459,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-display text-lg uppercase leading-none">{d.codigo}</p>
-                          <p className="mt-1 truncate text-[14px] text-white/85">{d.direccion || "Sin dirección"}</p>
+                          <p className="mt-1 line-clamp-2 text-[14px] leading-snug text-white/90">{d.direccion || "Sin dirección"}</p>
                           {d.referencia && <p className="mt-0.5 text-[12px] text-white/50">Ref: {d.referencia}</p>}
                         </div>
                         <Badge tone="neutral">{d.items} ítems</Badge>
@@ -551,7 +551,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                         )}
                       </div>
 
-                      <div className="flex gap-2">
+                      <div className={`grid gap-2 ${telDigits ? "grid-cols-3" : "grid-cols-2"}`}>
                         <a
                           href={pin ? mapsDirectionsUrl({ lat: p.lat as number, lng: p.lng as number }) : mapsSearchUrl(address)}
                           target="_blank"
@@ -631,7 +631,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                                 setCobroId(null);
                                 setCobroMetodo(null);
                               }}
-                              className={ghostBtn}
+                              className={`${ghostBtn} flex-1`}
                             >
                               Cancelar
                             </button>
@@ -639,7 +639,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                               type="button"
                               onClick={() => void entregar(p)}
                               disabled={busy || !cobroMetodo}
-                              className={primaryBtn}
+                              className={`${primaryBtn} flex-[2]`}
                             >
                               {busy ? <Spinner /> : null}
                               Confirmar entrega

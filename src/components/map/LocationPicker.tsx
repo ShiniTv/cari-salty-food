@@ -4,7 +4,7 @@ import { CITY_CENTER, isValidLatLng, type LatLng } from "../../lib/geo";
 import { loadLeaflet, pinIcon, TILE_ATTRIBUTION, TILE_URL, type LeafletLib } from "./mapCore";
 
 const ghostBtn =
-  "inline-flex min-h-9 items-center justify-center border border-white/12 px-3 text-[12px] font-semibold text-white/70 transition hover:text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+  "inline-flex min-h-11 items-center justify-center border border-white/15 px-3 text-[12px] font-semibold text-white/80 transition hover:text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 
 /**
  * Checkout pin: the customer taps or drags a marker to show where to deliver. Optional
@@ -25,6 +25,8 @@ export function LocationPicker({
   const [ready, setReady] = useState(false);
   const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState("");
+  const [touchInteractive, setTouchInteractive] = useState(false);
+  const isTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -38,10 +40,11 @@ export function LocationPicker({
       if (cancelled || !containerRef.current) return;
       libRef.current = L;
       const start = isValidLatLng(value) ? value : CITY_CENTER;
-      map = L.map(containerRef.current, { scrollWheelZoom: false }).setView(
-        [start.lat, start.lng],
-        isValidLatLng(value) ? 16 : 14,
-      );
+      map = L.map(containerRef.current, {
+        scrollWheelZoom: false,
+        dragging: !isTouch,
+        tapHold: false,
+      }).setView([start.lat, start.lng], isValidLatLng(value) ? 16 : 14);
       L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
       map.on("click", (e) => onChangeRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
       mapRef.current = map;
@@ -116,14 +119,33 @@ export function LocationPicker({
     );
   }
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isTouch) return;
+    if (touchInteractive) map.dragging.enable();
+    else map.dragging.disable();
+  }, [touchInteractive, isTouch, ready]);
+
   return (
     <div className="space-y-2">
-      <div
-        ref={containerRef}
-        className="cari-map h-[200px] w-full overflow-hidden border border-white/10"
-        role="application"
-        aria-label="Mapa para marcar el punto de entrega"
-      />
+      <div className="relative">
+        <div
+          ref={containerRef}
+          className="cari-map h-[200px] w-full overflow-hidden border border-white/10"
+          style={isTouch && !touchInteractive ? { touchAction: "pan-y" } : undefined}
+          role="application"
+          aria-label="Mapa para marcar el punto de entrega"
+        />
+        {isTouch && (
+          <button
+            type="button"
+            onClick={() => setTouchInteractive((v) => !v)}
+            className="absolute bottom-2 right-2 z-[400] min-h-9 border border-white/20 bg-black/80 px-2.5 text-[11px] font-semibold text-white backdrop-blur-sm"
+          >
+            {touchInteractive ? "Bloquear mapa" : "Mover mapa"}
+          </button>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={locate} disabled={locating} className={ghostBtn}>
           {locating ? "Ubicando…" : "Usar mi ubicación"}
@@ -133,8 +155,8 @@ export function LocationPicker({
             Quitar pin
           </button>
         )}
-        <p className="text-[11px] text-white/40">
-          {isValidLatLng(value) ? "Arrastrá el pin si no está exacto." : "Tocá el mapa para marcar la entrega."}
+        <p className="text-[12px] text-white/60">
+          {isValidLatLng(value) ? "Tocá o mové el mapa para ajustar el pin." : "Tocá el mapa para marcar la entrega."}
         </p>
       </div>
       {message && (

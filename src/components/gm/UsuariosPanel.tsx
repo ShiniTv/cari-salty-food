@@ -3,12 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ROLE_LABELS, ROUTE_LABELS, STAFF_ROLES, homeRouteForRole, type StaffRole } from "../../lib/roles";
 import { suggestPassword, type StaffUserRow } from "../../lib/staffUsers";
-import { Badge, Card, Icon, IconButton, Spinner } from "./ui";
+import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner } from "./ui";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
 
 const compactField =
-  "w-full min-w-0 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/30 transition focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]";
+  "w-full min-w-0 border border-white/15 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/45 transition focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]";
 
 const ROLE_TONES: Record<StaffRole, "orange" | "blue" | "green" | "neutral"> = {
   gm: "orange",
@@ -150,221 +150,232 @@ export function UsuariosPanel({
   }
 
   return (
-    <div className="staff-split staff-split-wide">
-      <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
-        <Card className="p-3">
-          <div className="mb-3 border-b border-white/10 pb-2">
-            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva cuenta</h2>
-            <p className="mt-0.5 text-[11px] text-white/40">
-              El acceso se crea acá. La contraseña se la pasás vos.
-            </p>
-          </div>
-
-          <form className="grid grid-cols-2 gap-2" onSubmit={create}>
-            <div className="col-span-2">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="caja@carisaltyfood.com"
-                aria-label="Email"
-                className={compactField}
-              />
-            </div>
-            <div className="col-span-2">
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nombre (opcional)"
-                aria-label="Nombre opcional"
-                className={compactField}
-              />
-            </div>
-            <div className="col-span-2 flex gap-1.5">
-              <input
-                type="text"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-label="Contraseña"
-                className={`${compactField} font-mono text-[12px]`}
-              />
-              <IconButton
-                size="sm"
-                label="Generar otra contraseña"
-                onClick={() => setPassword(suggestPassword())}
-              >
-                <Icon name="refresh" className="h-3.5 w-3.5" />
-              </IconButton>
-            </div>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as StaffRole)}
-              aria-label="Rol"
-              className={`${compactField} col-span-2`}
-            >
-              {STAFF_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-            <p className="col-span-2 text-[11px] leading-snug text-white/40">{ROLE_HINTS[role]}</p>
-
-            {formError && (
-              <p
-                className="col-span-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200"
-                role="alert"
-              >
-                {formError}
+    <MobileSplitView
+      wide
+      listLabel="Equipo"
+      formLabel="+ Nueva cuenta"
+      count={users.length}
+      form={
+        <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+          <Card className="p-3">
+            <div className="mb-3 border-b border-white/10 pb-2">
+              <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva cuenta</h2>
+              <p className="mt-0.5 text-[11px] text-white/60">
+                El acceso se crea acá. La contraseña se la pasás vos.
               </p>
-            )}
+            </div>
 
-            <button
-              type="submit"
-              disabled={creating}
-              className="col-span-2 inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-            >
-              {creating ? <Spinner /> : <CariIcon name="plus" size={15} />}
-              Crear cuenta
-            </button>
-          </form>
-
-          {createdNotice && (
-            <div className="mt-3 border border-emerald-400/30 bg-emerald-500/10 p-2.5">
-              <p className="text-[11px] leading-snug text-emerald-100/90">
-                Pasale estos datos. La clave no se vuelve a mostrar.
-              </p>
-              <div className="mt-2 space-y-1">
-                <CredentialRow
-                  label="Email"
-                  value={createdNotice.email}
-                  copied={copied === "email"}
-                  onCopy={() => void copyValue("email", createdNotice.email)}
-                />
-                <CredentialRow
-                  label="Clave"
-                  value={createdNotice.password}
-                  copied={copied === "clave"}
-                  onCopy={() => void copyValue("clave", createdNotice.password)}
+            <form className="grid grid-cols-2 gap-2" onSubmit={create}>
+              <div className="col-span-2">
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="caja@carisaltyfood.com"
+                  aria-label="Email"
+                  className={compactField}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => setCreatedNotice(null)}
-                className="mt-2 text-[11px] text-white/45 transition hover:text-white"
-              >
-                Ya lo copié
-              </button>
-            </div>
-          )}
-        </Card>
-      </div>
-
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-        <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
-          <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
-            Equipo
-            {loading && <Spinner className="ml-2 align-middle" />}
-          </h2>
-          <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
-            {users.length} {users.length === 1 ? "cuenta" : "cuentas"}
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="space-y-2" role="status" aria-label="Cargando equipo">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <SkeletonBlock key={i} className="h-16 w-full" />
-            ))}
-          </div>
-        ) : users.length === 0 ? (
-          <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
-            <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
-              <CariIcon name="sparkle" size={18} />
-            </span>
-            <p className="mt-3 text-[13px] font-semibold text-white">Sin cuentas</p>
-            <p className="mt-1 text-[12px] text-white/40">Creá la primera a la izquierda.</p>
-          </div>
-        ) : (
-          <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain border border-white/10 pr-3">
-            {users.map((user) => {
-              const userRole = (STAFF_ROLES as readonly string[]).includes(user.role)
-                ? (user.role as StaffRole)
-                : "viewer";
-              const isSelf = user.user_id === currentUserId;
-              const home = homeRouteForRole(userRole);
-              const initial = (user.display_name || user.email || "?").slice(0, 1).toUpperCase();
-              return (
-                <li
-                  key={user.user_id}
-                  className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-1.5 last:border-b-0 sm:flex-nowrap sm:gap-2.5"
+              <div className="col-span-2">
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Nombre (opcional)"
+                  aria-label="Nombre opcional"
+                  className={compactField}
+                />
+              </div>
+              <div className="col-span-2 flex gap-1.5">
+                <input
+                  type="text"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-label="Contraseña"
+                  className={`${compactField} font-mono sm:text-[12px]`}
+                />
+                <IconButton
+                  size="sm"
+                  label="Generar otra contraseña"
+                  onClick={() => setPassword(suggestPassword())}
                 >
-                  <span
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center text-[var(--color-orange)] ${
-                      userRole === "gm" ? "bg-[var(--color-orange)] text-black" : "bg-white/[0.06]"
-                    }`}
-                    aria-hidden="true"
+                  <Icon name="refresh" className="h-3.5 w-3.5" />
+                </IconButton>
+              </div>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as StaffRole)}
+                aria-label="Rol"
+                className={`${compactField} col-span-2`}
+              >
+                {STAFF_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+              <p className="col-span-2 text-[11px] leading-snug text-white/60">{ROLE_HINTS[role]}</p>
+
+              {formError && (
+                <p
+                  className="col-span-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200"
+                  role="alert"
+                >
+                  {formError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={creating}
+                className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:min-h-9"
+              >
+                {creating ? <Spinner /> : <CariIcon name="plus" size={15} />}
+                Crear cuenta
+              </button>
+            </form>
+
+            {createdNotice && (
+              <div className="mt-3 border border-emerald-400/30 bg-emerald-500/10 p-2.5">
+                <p className="text-[11px] leading-snug text-emerald-100/90">
+                  Pasale estos datos. La clave no se vuelve a mostrar.
+                </p>
+                <div className="mt-2 space-y-1">
+                  <CredentialRow
+                    label="Email"
+                    value={createdNotice.email}
+                    copied={copied === "email"}
+                    onCopy={() => void copyValue("email", createdNotice.email)}
+                  />
+                  <CredentialRow
+                    label="Clave"
+                    value={createdNotice.password}
+                    copied={copied === "clave"}
+                    onCopy={() => void copyValue("clave", createdNotice.password)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCreatedNotice(null)}
+                  className="mt-2 min-h-9 text-[12px] text-white/65 transition hover:text-white"
+                >
+                  Ya lo copié
+                </button>
+              </div>
+            )}
+          </Card>
+        </div>
+      }
+      list={
+        <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+          <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
+            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
+              Equipo
+              {loading && <Spinner className="ml-2 align-middle" />}
+            </h2>
+            <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
+              {users.length} {users.length === 1 ? "cuenta" : "cuentas"}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="space-y-2" role="status" aria-label="Cargando equipo">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <SkeletonBlock key={i} className="h-16 w-full" />
+              ))}
+            </div>
+          ) : users.length === 0 ? (
+            <div className="border border-dashed border-white/12 bg-[var(--color-panel)] px-4 py-8 text-center">
+              <span className="inline-flex h-10 w-10 items-center justify-center bg-white/[0.06] text-[var(--color-orange)]">
+                <CariIcon name="sparkle" size={18} />
+              </span>
+              <p className="mt-3 text-[13px] font-semibold text-white">Sin cuentas</p>
+              <p className="mt-1 text-[12px] text-white/60">Creá la primera en "+ Nueva cuenta".</p>
+            </div>
+          ) : (
+            <ul className="border border-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+              {users.map((user) => {
+                const userRole = (STAFF_ROLES as readonly string[]).includes(user.role)
+                  ? (user.role as StaffRole)
+                  : "viewer";
+                const isSelf = user.user_id === currentUserId;
+                const home = homeRouteForRole(userRole);
+                const initial = (user.display_name || user.email || "?").slice(0, 1).toUpperCase();
+                return (
+                  <li
+                    key={user.user_id}
+                    className="flex flex-col gap-2 border-b border-white/[0.06] px-2.5 py-2.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-2.5 sm:py-1.5"
                   >
-                    {userRole === "gm" ? (
-                      <span className="font-display text-[13px] leading-none">{initial}</span>
-                    ) : (
-                      <CariIcon name={ROLE_ICONS[userRole]} size={16} />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-[13px] font-semibold leading-tight text-white">
-                        {user.email ?? "sin email"}
-                      </p>
-                      <Badge tone={ROLE_TONES[userRole]}>{ROLE_LABELS[userRole]}</Badge>
-                      {isSelf && <Badge tone="neutral">Vos</Badge>}
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center text-[var(--color-orange)] sm:h-11 sm:w-11 ${
+                          userRole === "gm" ? "bg-[var(--color-orange)] text-black" : "bg-white/[0.06]"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {userRole === "gm" ? (
+                          <span className="font-display text-[13px] leading-none">{initial}</span>
+                        ) : (
+                          <CariIcon name={ROLE_ICONS[userRole]} size={16} />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-[13px] font-semibold leading-tight text-white">
+                            {user.email ?? "sin email"}
+                          </p>
+                          <Badge tone={ROLE_TONES[userRole]}>{ROLE_LABELS[userRole]}</Badge>
+                          {isSelf && <Badge tone="neutral">Vos</Badge>}
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-white/60">
+                          {user.display_name ? `${user.display_name} · ` : ""}
+                          {home ? ROUTE_LABELS[home] : "Sin acceso"}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 text-[10.5px] tabular-nums text-white/50">
+                          <CariIcon name="calendar" size={11} />
+                          {user.last_sign_in_at
+                            ? new Date(user.last_sign_in_at).toLocaleDateString("es")
+                            : "Nunca entró"}
+                        </p>
+                      </div>
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-white/40">
-                      {user.display_name ? `${user.display_name} · ` : ""}
-                      {home ? ROUTE_LABELS[home] : "Sin acceso"}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[10px] tabular-nums text-white/25">
-                      <CariIcon name="calendar" size={11} />
-                      {user.last_sign_in_at
-                        ? new Date(user.last_sign_in_at).toLocaleDateString("es")
-                        : "Nunca entró"}
-                    </p>
-                  </div>
-                  <select
-                    id={`role-${user.user_id}`}
-                    value={userRole}
-                    disabled={isSelf || busyId === user.user_id}
-                    onChange={(e) => void changeRole(user, e.target.value as StaffRole)}
-                    title={isSelf ? "No podés cambiar tu propio rol" : `Rol de ${user.email}`}
-                    aria-label={`Rol de ${user.email}`}
-                    className="h-8 max-w-[9.5rem] shrink-0 border border-white/10 bg-black/40 px-2 text-[12px] text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {STAFF_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
-                  <IconButton
-                    size="sm"
-                    label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}
-                    variant="danger"
-                    disabled={isSelf || busyId === user.user_id}
-                    onClick={() => void remove(user)}
-                  >
-                    {busyId === user.user_id ? <Spinner /> : <Icon name="trash" className="h-3.5 w-3.5" />}
-                  </IconButton>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </div>
+                    <div className="flex shrink-0 items-center justify-end gap-1.5">
+                      <select
+                        id={`role-${user.user_id}`}
+                        value={userRole}
+                        disabled={isSelf || busyId === user.user_id}
+                        onChange={(e) => void changeRole(user, e.target.value as StaffRole)}
+                        title={isSelf ? "No podés cambiar tu propio rol" : `Rol de ${user.email}`}
+                        aria-label={`Rol de ${user.email}`}
+                        className="h-10 min-w-[9.5rem] flex-1 border border-white/15 bg-black/40 px-2.5 text-base text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:flex-none sm:text-[12px]"
+                      >
+                        {STAFF_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                      <IconButton
+                        size="sm"
+                        label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}
+                        variant="danger"
+                        disabled={isSelf || busyId === user.user_id}
+                        onClick={() => void remove(user)}
+                      >
+                        {busyId === user.user_id ? <Spinner /> : <Icon name="trash" className="h-3.5 w-3.5" />}
+                      </IconButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      }
+    />
   );
 }
 

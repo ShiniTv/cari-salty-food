@@ -11,6 +11,7 @@ import { Spinner } from "../gm/ui";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { ModifierModal } from "./ModifierModal";
 import type { LatLng } from "../../lib/geo";
+import { acquireScrollLock, releaseScrollLock } from "../../lib/useModalLock";
 export { AddToCartButton } from "./AddToCartButton";
 
 const LocationPicker = lazy(() =>
@@ -38,14 +39,12 @@ function setLenisLocked(locked: boolean) {
 }
 
 const fieldBase =
-  "mt-1 w-full bg-[var(--color-bg-elevated)] px-3 py-2.5 text-base text-[var(--color-white)] placeholder:text-white/35 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:py-2 sm:text-[13px]";
+  "mt-1 w-full bg-[var(--color-bg-elevated)] px-3 py-2.5 text-base text-[var(--color-white)] placeholder:text-white/45 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:py-2 sm:text-[13px]";
 const fieldOk = `${fieldBase} border border-white/10`;
 const fieldError = `${fieldBase} border border-red-400/70`;
-const qtyBtn =
-  "inline-flex h-9 w-9 items-center justify-center border border-white/10 text-white/75 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7 sm:w-7";
 const iconBtn =
-  "inline-flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-white active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8";
-const kicker = "text-[10px] font-medium uppercase tracking-[0.16em] text-white/35";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center text-white/65 transition hover:text-white active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8";
+const kicker = "text-[10.5px] font-medium uppercase tracking-[0.16em] text-white/60";
 const ctaClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
 
@@ -296,11 +295,17 @@ export function CartTicket() {
     };
   }, [open]);
 
+  const suggestionModOpenRef = useRef(false);
+  suggestionModOpenRef.current = Boolean(suggestionModItem);
+
   useEffect(() => {
     if (!open) return;
     closeBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeSheet();
+      if (e.key === "Escape") {
+        if (suggestionModOpenRef.current) return;
+        closeSheet();
+      }
       if (e.key === "Tab" && dialogRef.current) {
         const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
@@ -318,13 +323,10 @@ export function CartTicket() {
       }
     };
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    setLenisLocked(true);
+    acquireScrollLock();
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-      setLenisLocked(false);
+      releaseScrollLock();
     };
   }, [open]);
 
@@ -522,7 +524,7 @@ export function CartTicket() {
             type="button"
             onClick={() => setOpen(true)}
             aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
-            className="group cari-frost fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3.5 rounded-[var(--radius-lg)] py-2.5 pl-3 pr-4 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/18 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
+            className="group cari-frost fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[45] flex -translate-x-1/2 items-center gap-3.5 rounded-[var(--radius-lg)] py-2.5 pl-3 pr-4 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/18 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
           >
             <span className="relative flex items-center justify-center">
               <span className="flex h-9 w-9 items-center justify-center text-white/90">
@@ -538,7 +540,7 @@ export function CartTicket() {
 
             <span className="flex min-w-0 flex-col items-start leading-none">
               <span className="text-[13px] font-medium tracking-tight text-white">Ver pedido</span>
-              <span className="mt-1 text-[11px] text-white/40">
+              <span className="mt-1 text-[11px] text-white/65">
                 {count} {count === 1 ? "ítem" : "ítems"}
               </span>
             </span>
@@ -555,7 +557,7 @@ export function CartTicket() {
 
       {open && (
         <div
-          className="cari-overlay fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-md sm:items-stretch sm:justify-end"
+          className="cari-overlay fixed inset-0 z-[80] flex items-end justify-center bg-black/60 backdrop-blur-md sm:items-stretch sm:justify-end"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeSheet();
           }}
@@ -566,7 +568,7 @@ export function CartTicket() {
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={serverError ? errorId : undefined}
-            className="cari-sheet flex h-[min(92svh,100%)] w-full max-w-md flex-col overflow-hidden bg-[var(--color-bg)] ring-1 ring-white/10 sm:h-full sm:max-h-none"
+            className="cari-sheet flex h-[min(92dvh,100%)] w-full max-w-md flex-col overflow-hidden bg-[var(--color-bg)] ring-1 ring-white/10 sm:h-full sm:max-h-none"
           >
             <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-5">
               <div className="min-w-0">
@@ -577,7 +579,7 @@ export function CartTicket() {
                   {success ? "Pedido listo" : "Tu pedido"}
                 </h2>
                 {!success && count > 0 && (
-                  <p className="mt-1 text-[12px] text-white/40">
+                  <p className="mt-1 text-[12px] text-white/65">
                     Paso {sheetView} de 3 · {count} {count === 1 ? "ítem" : "ítems"}
                   </p>
                 )}
@@ -709,74 +711,78 @@ export function CartTicket() {
                       return (
                         <li
                           key={key}
-                          className={`cari-row ${leaving === key ? "cari-row-leave" : ""} border-b border-white/[0.06] py-1.5 last:border-0`}
+                          className={`cari-row ${leaving === key ? "cari-row-leave" : ""} border-b border-white/[0.06] py-2.5 last:border-0 sm:py-2`}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-start gap-2.5">
                             {img ? (
                               <img
                                 src={img}
                                 alt=""
                                 loading="lazy"
-                                className="h-10 w-10 shrink-0 object-cover bg-[var(--color-bg-elevated)]"
+                                className="h-11 w-11 shrink-0 object-cover bg-[var(--color-bg-elevated)] sm:h-10 sm:w-10"
                               />
                             ) : (
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-white/[0.04] text-white/35">
+                              <span className="flex h-11 w-11 shrink-0 items-center justify-center bg-white/[0.05] text-white/50 sm:h-10 sm:w-10">
                                 <CariIcon name="bag" size={16} />
                               </span>
                             )}
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-[14px] font-medium leading-snug text-white">
-                                {line.title}
-                                {line.notes ? <span className="text-white/40"> · {line.notes}</span> : null}
-                              </p>
+                              <div className="flex items-baseline justify-between gap-2">
+                                <p className="text-[14px] font-medium leading-snug text-white">
+                                  {line.title}
+                                  {line.notes ? <span className="text-white/60"> · {line.notes}</span> : null}
+                                </p>
+                                <span className="shrink-0 font-display text-[15px] leading-none tabular-nums text-white">
+                                  {formatPrice(line.price * line.qty)}
+                                </span>
+                              </div>
                               {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
-                                <p className="mt-0.5 truncate text-[11px] text-[var(--color-orange)]/85">
+                                <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--color-orange-soft)]">
                                   {line.modificadoresLabels.join(" · ")}
                                 </p>
                               )}
-                              <p className="mt-0.5 text-[11px] tabular-nums text-white/40">
-                                {formatPrice(line.price)} c/u
-                              </p>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <div className="flex items-center gap-0.5" role="group" aria-label={`Cantidad ${line.title}`}>
-                                <button
-                                  type="button"
-                                  className={qtyBtn}
-                                  onClick={() => {
-                                    if (line.qty === 1) removeLine(line);
-                                    else setQty(line.id, line.qty - 1, line.notes || "", modKey);
-                                  }}
-                                  aria-label={`Menos ${line.title}`}
-                                >
-                                  <CariIcon name="minus" size={12} />
-                                </button>
-                                <span
-                                  key={line.qty}
-                                  className="cari-pop w-4 text-center text-[12px] font-semibold tabular-nums text-white"
-                                >
-                                  {line.qty}
-                                </span>
-                                <button
-                                  type="button"
-                                  className={qtyBtn}
-                                  onClick={() => setQty(line.id, line.qty + 1, line.notes || "", modKey)}
-                                  aria-label={`Más ${line.title}`}
-                                >
-                                  <CariIcon name="plus" size={12} />
-                                </button>
+                              <div className="mt-2 flex items-center justify-between gap-2">
+                                <p className="text-[11.5px] tabular-nums text-white/60">
+                                  {formatPrice(line.price)} c/u
+                                </p>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <div className="flex items-center gap-0.5" role="group" aria-label={`Cantidad ${line.title}`}>
+                                    <button
+                                      type="button"
+                                      className="inline-flex h-10 w-10 items-center justify-center border border-white/15 bg-white/[0.04] text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8"
+                                      onClick={() => {
+                                        if (line.qty === 1) removeLine(line);
+                                        else setQty(line.id, line.qty - 1, line.notes || "", modKey);
+                                      }}
+                                      aria-label={`Menos ${line.title}`}
+                                    >
+                                      <CariIcon name="minus" size={12} />
+                                    </button>
+                                    <span
+                                      key={line.qty}
+                                      className="cari-pop w-6 text-center text-[13px] font-semibold tabular-nums text-white"
+                                    >
+                                      {line.qty}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="inline-flex h-10 w-10 items-center justify-center border border-white/15 bg-white/[0.04] text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8"
+                                      onClick={() => setQty(line.id, line.qty + 1, line.notes || "", modKey)}
+                                      aria-label={`Más ${line.title}`}
+                                    >
+                                      <CariIcon name="plus" size={12} />
+                                    </button>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="ml-1 inline-flex h-10 w-10 items-center justify-center text-white/60 transition hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8"
+                                    onClick={() => removeLine(line)}
+                                    aria-label={`Quitar ${line.title}`}
+                                  >
+                                    <CariIcon name="trash" size={15} />
+                                  </button>
+                                </div>
                               </div>
-                              <span className="w-[3.4rem] text-right font-display text-[14px] leading-none tabular-nums text-white">
-                                {formatPrice(line.price * line.qty)}
-                              </span>
-                              <button
-                                type="button"
-                                className="ml-1 inline-flex h-9 w-9 items-center justify-center text-white/45 transition hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7 sm:w-7"
-                                onClick={() => removeLine(line)}
-                                aria-label={`Quitar ${line.title}`}
-                              >
-                                <CariIcon name="trash" size={14} />
-                              </button>
                             </div>
                           </div>
                         </li>
@@ -823,6 +829,69 @@ export function CartTicket() {
                           );
                         })}
                       </ul>
+                    </section>
+                  )}
+
+                  {count > 0 && (
+                    <section className="border-t border-white/10 py-3">
+                      <h3 className={kicker}>Cupón de descuento</h3>
+                      <div className="mt-1.5">
+                        {cuponApplied ? (
+                          <div className="flex items-center justify-between gap-2 border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px]">
+                            <span className="min-w-0 truncate text-emerald-200">
+                              Cupón <strong className="font-mono">{cuponApplied.codigo}</strong> ({cuponApplied.label})
+                              {cuponDescuento <= 0 && cuponApplied.minimo_usd > 0
+                                ? ` · mín. ${formatPrice(cuponApplied.minimo_usd)}`
+                                : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCuponApplied(null);
+                                setCuponInput("");
+                                setCuponError("");
+                              }}
+                              className="inline-flex min-h-9 shrink-0 items-center px-2 text-[12px] font-medium text-white/80 underline hover:text-white"
+                            >
+                              Quitar
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              maxLength={32}
+                              value={cuponInput}
+                              onChange={(e) => {
+                                setCuponInput(e.target.value.toUpperCase());
+                                if (cuponError) setCuponError("");
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void applyCupon();
+                                }
+                              }}
+                              placeholder="Código de cupón"
+                              aria-label="Código de cupón"
+                              className="min-h-11 min-w-0 flex-1 border border-white/15 bg-black/40 px-3 py-2 font-mono text-base uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/45 focus:border-[var(--color-orange)] focus:outline-none sm:min-h-9 sm:py-1.5 sm:text-[13px]"
+                            />
+                            <button
+                              type="button"
+                              disabled={cuponBusy || !cuponInput.trim()}
+                              onClick={() => void applyCupon()}
+                              className="min-h-11 shrink-0 border border-white/25 bg-white/[0.06] px-4 text-[13px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40 sm:min-h-9 sm:text-[12px]"
+                            >
+                              {cuponBusy ? "…" : "Aplicar"}
+                            </button>
+                          </div>
+                        )}
+                        {cuponError && (
+                          <p className="mt-1.5 text-[12px] text-red-300" role="alert">
+                            {cuponError}
+                          </p>
+                        )}
+                      </div>
                     </section>
                   )}
                     </>
@@ -1064,68 +1133,9 @@ export function CartTicket() {
                   )}
                 </div>
 
-                <div className="shrink-0 border-t border-white/10 bg-[var(--color-bg)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
-                  {sheetView === 1 && count > 0 && (
-                    <div className="mb-2.5">
-                      {cuponApplied ? (
-                        <div className="flex items-center justify-between gap-2 border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1.5 text-[12px]">
-                          <span className="truncate text-emerald-200">
-                            Cupón <strong className="font-mono">{cuponApplied.codigo}</strong> ({cuponApplied.label})
-                            {cuponDescuento <= 0 && cuponApplied.minimo_usd > 0
-                              ? ` · mín. ${formatPrice(cuponApplied.minimo_usd)}`
-                              : ""}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCuponApplied(null);
-                              setCuponInput("");
-                              setCuponError("");
-                            }}
-                            className="shrink-0 text-[11px] font-medium text-white/70 underline hover:text-white"
-                          >
-                            Quitar
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            maxLength={32}
-                            value={cuponInput}
-                            onChange={(e) => {
-                              setCuponInput(e.target.value.toUpperCase());
-                              if (cuponError) setCuponError("");
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                void applyCupon();
-                              }
-                            }}
-                            placeholder="Código de cupón"
-                            aria-label="Código de cupón"
-                            className="min-w-0 flex-1 border border-white/15 bg-black/40 px-2.5 py-2 font-mono text-base uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/35 focus:border-[var(--color-orange)] focus:outline-none sm:py-1.5 sm:text-[12px]"
-                          />
-                          <button
-                            type="button"
-                            disabled={cuponBusy || !cuponInput.trim()}
-                            onClick={() => void applyCupon()}
-                            className="min-h-11 shrink-0 border border-white/20 bg-white/[0.05] px-3.5 text-[12px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40 sm:min-h-0 sm:py-1.5"
-                          >
-                            {cuponBusy ? "…" : "Aplicar"}
-                          </button>
-                        </div>
-                      )}
-                      {cuponError && (
-                        <p className="mt-1 text-[11px] text-red-300" role="alert">
-                          {cuponError}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                <div className="shrink-0 border-t border-white/10 bg-[var(--color-bg)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-5">
                   {(descuento > 0 || cuponDescuento > 0 || costoEnvio > 0) && (
-                    <div className="mb-2 space-y-0.5 text-[11px] text-white/40">
+                    <div className="mb-2 space-y-0.5 text-[12px] text-white/65">
                       {descuento > 0 && (
                         <div className="flex justify-between gap-3 text-emerald-300/90">
                           <span>Promo −{descuentoPct}%</span>

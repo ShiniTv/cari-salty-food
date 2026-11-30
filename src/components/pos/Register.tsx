@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { CATEGORIES } from "../../data/menu";
 import { POS_TIPOS, TIPO_LABELS, type MetodoPago, type PosTipo } from "../../lib/pos";
 import { modifiersKey, parseModifierGroups, type SelectedModifier } from "../../lib/modificadores";
@@ -61,46 +61,12 @@ export function Register({
     onClose: () => setCatOpen(false),
   });
 
-  useEffect(() => {
-    if (!ticketOpen) return;
-    const previous = document.body.style.overflow;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const staffHeader = document.querySelector<HTMLElement>("header");
-    document.body.style.overflow = "hidden";
-    staffHeader?.setAttribute("inert", "");
-    staffHeader?.setAttribute("aria-hidden", "true");
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setTicketOpen(false);
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = ticketDialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      );
-      if (!focusable?.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    requestAnimationFrame(() => {
-      ticketDialogRef.current?.querySelector<HTMLElement>('[data-ticket-close="true"]')?.focus();
-    });
-    return () => {
-      document.body.style.overflow = previous;
-      document.removeEventListener("keydown", onKeyDown);
-      staffHeader?.removeAttribute("inert");
-      staffHeader?.removeAttribute("aria-hidden");
-      (previousFocus ?? ticketTriggerRef.current)?.focus();
-    };
-  }, [ticketOpen]);
+  const { keyboardInset: ticketKbInset } = useModalLock({
+    open: ticketOpen,
+    containerRef: ticketDialogRef,
+    onClose: () => setTicketOpen(false),
+    trackKeyboard: true,
+  });
 
   const addLine = useCallback(
     (
@@ -281,9 +247,10 @@ export function Register({
             aria-label={`Categoría: ${activeCategory.nombre}`}
             title={activeCategory.nombre}
             onClick={() => setCatOpen(true)}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center border border-white/10 bg-[var(--color-panel)] text-white/70 transition hover:border-white/25 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 border border-white/15 bg-[var(--color-panel)] px-3 text-[12px] font-semibold text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10"
           >
-            <CariIcon name="grid" size={17} />
+            <CariIcon name="grid" size={16} />
+            <span className="max-w-[7rem] truncate">{activeCategory.nombre}</span>
           </button>
         </div>
 
@@ -292,7 +259,7 @@ export function Register({
             <EmptyState icon="search" title="Sin productos" description="Probá otra categoría o limpiá la búsqueda." />
           </div>
         ) : (
-          <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[5.5rem] sm:grid-cols-3 md:pb-1 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:grid-cols-3 md:pb-1 lg:grid-cols-4 xl:grid-cols-5">
             {visible.map((item) => {
               const qty = qtyById.get(item.id) ?? 0;
               return (
@@ -332,24 +299,29 @@ export function Register({
           type="button"
           aria-label="Cerrar ticket"
           onClick={() => setTicketOpen(false)}
-          className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-sm md:hidden"
         />
       )}
       <aside
         ref={ticketDialogRef}
+        tabIndex={-1}
         aria-label="Ticket"
         role={ticketOpen ? "dialog" : undefined}
         aria-modal={ticketOpen ? true : undefined}
-        className={`${ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] block max-h-[88svh]" : "hidden"} min-h-0 md:static md:flex md:h-full md:max-h-full md:overflow-hidden`}
+        style={ticketOpen && ticketKbInset > 0 ? { bottom: ticketKbInset } : undefined}
+        className={`${ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] block max-h-[88dvh]" : "hidden"} min-h-0 focus:outline-none md:static md:flex md:h-full md:max-h-full md:overflow-hidden`}
       >
-        <Card className="flex max-h-[88svh] min-h-0 flex-col overflow-hidden border-b-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] md:h-full md:max-h-full md:border-b md:py-3 md:shadow-none">
+        <Card
+          className="flex max-h-[88dvh] min-h-0 flex-col overflow-hidden border-b-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] md:h-full md:max-h-full md:border-b md:py-3 md:shadow-none"
+          style={ticketOpen && ticketKbInset > 0 ? { maxHeight: `calc(100dvh - ${ticketKbInset + 16}px)` } : undefined}
+        >
           <header className="flex shrink-0 items-center justify-between border-b border-white/10 pb-1.5">
             <div className="flex items-center gap-2">
               <span className="text-[var(--color-orange)]">
                 <CariIcon name="bag" size={16} />
               </span>
               <h2 className="text-[14px] font-bold">Pedido</h2>
-              <span className="text-[12px] tabular-nums text-white/35">{itemCount} ítems</span>
+              <span className="text-[12px] tabular-nums text-white/60">{itemCount} ítems</span>
             </div>
             <div className="flex items-center gap-0.5">
               {lines.length > 0 && (
@@ -358,7 +330,7 @@ export function Register({
                   onClick={reset}
                   aria-label="Vaciar pedido"
                   title="Vaciar pedido"
-                  className="inline-flex h-9 w-9 items-center justify-center text-white/45 transition hover:text-red-300"
+                  className="inline-flex h-11 w-11 items-center justify-center text-white/60 transition hover:text-red-300 md:h-9 md:w-9"
                 >
                   <CariIcon name="trash" size={15} />
                 </button>
@@ -368,14 +340,16 @@ export function Register({
                 onClick={() => setTicketOpen(false)}
                 aria-label="Cerrar ticket"
                 data-ticket-close="true"
-                className="inline-flex h-9 w-9 items-center justify-center text-white/55 md:hidden"
+                className="inline-flex h-11 w-11 items-center justify-center text-white/75 md:hidden"
               >
                 <CariIcon name="x" size={16} />
               </button>
             </div>
           </header>
 
-          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5 pr-4">
+          {/* On mobile, items + order details + payment scroll together as one fluid area so the list never collapses to 0px */}
+          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain md:flex md:flex-col md:overflow-hidden">
+          <div className="py-1.5 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
             {lines.length === 0 ? (
               <div className="flex min-h-24 flex-col items-center justify-center text-center">
                 <span className="text-white/15"><CariIcon name="bag" size={24} /></span>
@@ -564,33 +538,11 @@ export function Register({
             </div>
           </div>
 
-          {/* -------- Totals + payment -------- */}
-          <div className="mt-1.5 shrink-0 space-y-0.5 border-t border-white/10 pt-1.5 text-[12px]">
-            <Row label="Subtotal" value={usd(totals.subtotal)} />
-            {totals.descuento > 0 && (
-              <Row label={`Descuento ${totals.pct}%`} value={`− ${usd(totals.descuento)}`} tone="green" />
-            )}
-            {totals.envio > 0 && <Row label="Envío" value={usd(totals.envio)} />}
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/45">Total</span>
-              <span className="text-right">
-                <span className="block font-display text-[1.35rem] leading-none text-[var(--color-orange)] tabular-nums">
-                  {usd(totals.total)}
-                </span>
-                {totalBs != null && (
-                  <span className="mt-1 block text-[13px] font-semibold tabular-nums text-white/85">
-                    Bs {formatVes(totalBs)}
-                  </span>
-                )}
-              </span>
-            </div>
-          </div>
-
           <div className="mt-1.5 shrink-0 border-t border-white/10 pt-1.5">
-            <label className="flex items-center justify-between gap-3 text-[13px] text-white/70">
+            <label className="flex items-center justify-between gap-3 text-[13px] text-white/80">
               <span>
                 Cobrar ahora
-                {tipo === "local" && <span className="text-white/35"> · al final</span>}
+                {tipo === "local" && <span className="text-white/55"> · al final</span>}
               </span>
               <Toggle checked={cobrado} onChange={() => setCobrado((c) => !c)} label="Cobrar ahora" />
             </label>
@@ -600,28 +552,53 @@ export function Register({
               </div>
             )}
           </div>
+          </div>
 
-          {error && (
-            <p className="mt-3 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
-              {error}
-            </p>
-          )}
+          {/* -------- Totals + CTA (always sticky at bottom of ticket) -------- */}
+          <div className="mt-1.5 shrink-0 border-t border-white/10 pt-1.5">
+            <div className="space-y-0.5 text-[12px]">
+              <Row label="Subtotal" value={usd(totals.subtotal)} />
+              {totals.descuento > 0 && (
+                <Row label={`Descuento ${totals.pct}%`} value={`− ${usd(totals.descuento)}`} tone="green" />
+              )}
+              {totals.envio > 0 && <Row label="Envío" value={usd(totals.envio)} />}
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/65">Total</span>
+                <span className="text-right">
+                  <span className="block font-display text-[1.35rem] leading-none text-[var(--color-orange)] tabular-nums">
+                    {usd(totals.total)}
+                  </span>
+                  {totalBs != null && (
+                    <span className="mt-1 block text-[13px] font-semibold tabular-nums text-white/85">
+                      Bs {formatVes(totalBs)}
+                    </span>
+                  )}
+                </span>
+              </div>
+            </div>
 
-          <button
-            type="button"
-            disabled={lines.length === 0 || sending}
-            onClick={() => void confirm()}
-            className="mt-2 flex min-h-11 w-full shrink-0 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-          >
-            {sending ? <Spinner /> : <CariIcon name="check" size={16} />}
-            {cobrado ? "Cobrar y enviar" : tipo === "local" ? "Enviar a cocina" : "Registrar pedido"}
-          </button>
-          {!cobrado && tipo !== "local" && (
-            <p className="mt-2 flex items-center gap-1.5 text-[12px] text-white/40">
-              <Badge tone="orange">Sin cobrar</Badge>
-              Queda esperando pago, no pasa a cocina.
-            </p>
-          )}
+            {error && (
+              <p className="mt-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={lines.length === 0 || sending}
+              onClick={() => void confirm()}
+              className="mt-2 flex min-h-11 w-full shrink-0 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+            >
+              {sending ? <Spinner /> : <CariIcon name="check" size={16} />}
+              {cobrado ? "Cobrar y enviar" : tipo === "local" ? "Enviar a cocina" : "Registrar pedido"}
+            </button>
+            {!cobrado && tipo !== "local" && (
+              <p className="mt-2 flex items-center gap-1.5 text-[12px] text-white/60">
+                <Badge tone="orange">Sin cobrar</Badge>
+                Queda esperando pago, no pasa a cocina.
+              </p>
+            )}
+          </div>
         </Card>
       </aside>
 
@@ -687,7 +664,7 @@ export function Register({
         type="button"
         onClick={() => setTicketOpen(true)}
         aria-label={`Abrir pedido, ${itemCount} ítems, total ${usd(totals.total)}${totalBs != null ? `, Bs ${formatVes(totalBs)}` : ""}`}
-        className={`${ticketOpen ? "hidden" : "flex"} fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] md:hidden`}
+        className={`${ticketOpen ? "hidden" : "flex"} fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[45] min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] md:hidden`}
       >
         <span className="relative flex h-9 w-9 items-center justify-center bg-black/10">
           <CariIcon name="bag" size={18} />

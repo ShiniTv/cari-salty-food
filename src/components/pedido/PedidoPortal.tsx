@@ -302,21 +302,21 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                   <span className="flex-1 text-white/75">
                     <span className="block">{line.qty}× {line.title || "ítem"}</span>
                     {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
-                      <span className="mt-0.5 block text-[12px] text-white/45">
+                      <span className="mt-0.5 block text-[12px] text-white/65">
                         {line.modificadoresLabels.join(" · ")}
                       </span>
                     )}
                     {line.notes && (
-                      <span className="mt-0.5 block text-[12px] italic text-white/40">{line.notes}</span>
+                      <span className="mt-0.5 block text-[12px] italic text-white/60">{line.notes}</span>
                     )}
                   </span>
                   {line.price != null && (
-                    <span className="text-right">
-                      <span className="block tabular-nums text-white/50">
+                    <span className="shrink-0 text-right">
+                      <span className="block tabular-nums text-white/80">
                         {formatPrice(line.price * line.qty)}
                       </span>
                       {pedido.tasa_usd_ves != null && line.price != null && (
-                        <span className="block text-[11px] tabular-nums text-white/30">
+                        <span className="block text-[11px] tabular-nums text-white/55">
                           ≈ {formatVes(toVes(line.price * line.qty, pedido.tasa_usd_ves))} Bs
                         </span>
                       )}
@@ -327,7 +327,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             })}
           </ul>
           {pedido.direccion && (
-            <p className="mt-3 text-[13px] text-white/45">Dir: {pedido.direccion}</p>
+            <p className="mt-3 text-[13px] text-white/65">Dir: {pedido.direccion}</p>
           )}
         </section>
 

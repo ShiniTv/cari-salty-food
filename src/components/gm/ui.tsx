@@ -1,11 +1,11 @@
-import { useRef } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { resolveMediaSrc } from "../../lib/img";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
 
 export const inputClass =
-  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-4 py-3 text-base text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none sm:py-3.5 sm:text-[15px]";
+  "w-full rounded-none border border-white/15 bg-[var(--color-bg)]/40 px-4 py-3 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none sm:py-3.5 sm:text-[15px]";
 export const labelClass = "text-[12px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]";
 
 export function ScriptLogo({ size = "text-3xl" }: { size?: string }) {
@@ -23,12 +23,18 @@ export function Card({
   className = "",
   children,
   id,
+  style,
 }: {
   className?: string;
   children: React.ReactNode;
   id?: string;
+  style?: CSSProperties;
 }) {
-  return <div id={id} className={`border border-white/10 bg-[var(--color-panel)] ${className}`}>{children}</div>;
+  return (
+    <div id={id} style={style} className={`border border-white/10 bg-[var(--color-panel)] ${className}`}>
+      {children}
+    </div>
+  );
 }
 
 export function PillButton({
@@ -222,7 +228,7 @@ export function Badge({
   tone?: "neutral" | "orange" | "green" | "red" | "blue";
 }) {
   const tones: Record<string, string> = {
-    neutral: "bg-white/8 text-white/55",
+    neutral: "bg-white/10 text-white/75",
     orange: "bg-[var(--color-orange)]/15 text-[var(--color-orange)]",
     green: "bg-emerald-500/15 text-emerald-300",
     red: "bg-red-500/15 text-red-300",
@@ -267,7 +273,7 @@ export function EmptyState({
         <Icon name={icon} className="h-5 w-5" />
       </span>
       <p className="mt-4 font-semibold text-white">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-sm leading-relaxed text-white/50">{description}</p>}
+      {description && <p className="mt-1 max-w-sm text-sm leading-relaxed text-white/65">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
@@ -293,12 +299,92 @@ export function Segmented<T extends string>({
           type="button"
           onClick={() => onChange(o.id)}
           className={`min-h-10 px-3.5 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:min-h-8 ${
-            value === o.id ? "bg-[var(--color-orange)] text-black" : "text-white/55 hover:text-white"
+            value === o.id ? "bg-[var(--color-orange)] text-black" : "text-white/65 hover:text-white"
           }`}
         >
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/* ---- Mobile-first split view: List first + compact switcher on <768px, 2-col .staff-split on md+ ---- */
+export type MobileSplitPane = "list" | "form";
+
+export function MobileSplitView({
+  form,
+  list,
+  listLabel = "Lista",
+  formLabel = "+ Nuevo",
+  count,
+  wide = false,
+  className = "",
+  pane: controlledPane,
+  onPaneChange,
+}: {
+  form: ReactNode;
+  list: ReactNode;
+  listLabel?: string;
+  formLabel?: string;
+  count?: number;
+  wide?: boolean;
+  className?: string;
+  pane?: MobileSplitPane;
+  onPaneChange?: (next: MobileSplitPane) => void;
+}) {
+  const [internalPane, setInternalPane] = useState<MobileSplitPane>("list");
+  const active = controlledPane ?? internalPane;
+  const setActive = onPaneChange ?? setInternalPane;
+
+  return (
+    <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${className}`}>
+      <div
+        role="tablist"
+        aria-label="Cambiar entre lista y formulario"
+        className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-white/10 py-2 md:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={active === "list"}
+          onClick={() => setActive("list")}
+          className={`flex min-h-11 items-center justify-center gap-1.5 border px-3 text-[13px] font-semibold transition ${
+            active === "list"
+              ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
+              : "border-white/15 bg-white/[0.03] text-white/75 hover:text-white"
+          }`}
+        >
+          <span>{listLabel}</span>
+          {count != null && (
+            <span
+              className={`px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none ${
+                active === "list" ? "bg-black/15 text-black" : "bg-white/10 text-white/80"
+              }`}
+            >
+              {count}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={active === "form"}
+          onClick={() => setActive("form")}
+          className={`flex min-h-11 items-center justify-center gap-1.5 border px-3 text-[13px] font-semibold transition ${
+            active === "form"
+              ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
+              : "border-white/15 bg-white/[0.03] text-white/75 hover:text-white"
+          }`}
+        >
+          <span>{formLabel}</span>
+        </button>
+      </div>
+
+      <div className={`staff-split ${wide ? "staff-split-wide" : ""}`}>
+        <div className={active === "form" ? "contents md:contents" : "hidden md:contents"}>{form}</div>
+        <div className={active === "list" ? "contents md:contents" : "hidden md:contents"}>{list}</div>
+      </div>
     </div>
   );
 }

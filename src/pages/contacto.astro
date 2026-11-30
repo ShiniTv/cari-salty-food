@@ -62,27 +62,47 @@ const breadcrumbLd = {
     </div>
   </section>
 
-  {/* Map as the visual plane */}
+  {/* Map as the visual plane — touch scroll guard prevents map from hijacking vertical swipe */}
   <section class="pb-[var(--space-unit)]">
     <div class="mx-auto w-[var(--container-wide)]" data-animate="fade-up">
       <div class="relative overflow-hidden rounded-[var(--radius-xl)] ring-1 ring-white/10">
         <iframe
+          id="contacto-map-iframe"
           title={`Mapa ${brand.nombre}`}
-          class="aspect-[16/10] w-full min-h-[18rem] opacity-90 contrast-[1.05] saturate-[0.8] sm:min-h-[22rem] lg:aspect-[21/9]"
+          class="aspect-[16/10] w-full min-h-[14rem] opacity-90 contrast-[1.05] saturate-[0.8] sm:min-h-[22rem] lg:aspect-[21/9]"
           loading="lazy"
           referrerpolicy="no-referrer-when-downgrade"
           src={`https://maps.google.com/maps?q=${mapsQuery}&z=16&output=embed`}
         ></iframe>
+        <button
+          id="contacto-map-guard"
+          type="button"
+          class="absolute inset-0 z-10 flex items-end justify-end bg-transparent p-3 sm:hidden"
+          aria-label="Activar mapa interactivo"
+        >
+          <span class="inline-flex min-h-9 items-center border border-white/20 bg-black/80 px-3 text-[12px] font-semibold text-white backdrop-blur-sm">
+            Tocar para mover mapa
+          </span>
+        </button>
         <div
-          class="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[var(--color-bg)] to-transparent"
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[var(--color-bg)] to-transparent"
           aria-hidden="true"
         ></div>
       </div>
-      <p class="mt-4 text-center text-[13px] text-white/60">
+      <p class="mt-4 text-center text-[13px] text-white/65">
         {brand.direccion} · {brand.ciudad}
       </p>
     </div>
   </section>
+  <script>
+    document.addEventListener("astro:page-load", () => {
+      const guard = document.getElementById("contacto-map-guard");
+      if (!guard) return;
+      guard.addEventListener("click", () => {
+        guard.classList.add("hidden");
+      });
+    });
+  </script>
 
   {/* Details — editorial rows, not cards */}
   <section class="pb-[var(--space-unit)]">

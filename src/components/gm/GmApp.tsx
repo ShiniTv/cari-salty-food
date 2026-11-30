@@ -9,6 +9,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  MobileSplitView,
   PhotoPicker,
   Segmented,
   Spinner,
@@ -1415,9 +1416,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
           {/* MENU */}
           {tab === "menu" && (
-            <div className="staff-split">
-              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
-              <Card className="p-3">
+            <MobileSplitView
+              listLabel="Catálogo"
+              formLabel="+ Nuevo ítem"
+              count={items.length}
+              form={
+                <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+                <Card className="p-3">
                 <div className="mb-3 border-b border-white/10 pb-2">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nuevo ítem</h2>
                   <p className="mt-0.5 text-[11px] text-white/40">Creá un producto y mirá el resultado en vivo</p>
@@ -1526,12 +1531,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
               </Card>
               </div>
-
-              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              }
+              list={
+              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
               <div className="flex shrink-0 items-center gap-2">
                 <label className="relative min-w-0 flex-1">
                   <span className="sr-only">Buscar ítem</span>
-                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/35">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/50">
                     <CariIcon name="search" size={16} />
                   </span>
                   <input
@@ -1539,7 +1545,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     value={catalogSearch}
                     onChange={(e) => setCatalogSearch(e.target.value)}
                     placeholder="Buscar ítem…"
-                    className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
+                    className="h-11 w-full rounded-none border border-white/15 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
                   />
                   {catalogSearch && (
                     <button
@@ -1575,7 +1581,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   />
                 </div>
               ) : (
-              <div className="cari-scroll-ghost mt-2 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-3">
+              <div className="mt-2 space-y-5 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
 
               {catalogSections.map(({ cat, list, total }) => {
                 return (
@@ -1740,7 +1746,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 </div>
               )}
               </div>
-            </div>
+              }
+            />
           )}
 
           {/* PROMOS */}
@@ -1762,9 +1769,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <CuponesPanel supabase={supabase} />
                 </Suspense>
               ) : (
-            <div className="staff-split">
-              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
-                <Card className="p-3">
+            <MobileSplitView
+              listLabel="Promos"
+              formLabel="+ Nueva promo"
+              count={promos.length}
+              form={
+                <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+                  <Card className="p-3">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva promo</h2>
                     <p className="mt-0.5 text-[11px] text-white/40">Banner en vivo para la portada</p>
@@ -1859,11 +1870,12 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 </Card>
               </div>
-
-              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              }
+              list={
+              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
                 <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Promos</h2>
-                  <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                  <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
                     {promos.length} {promos.length === 1 ? "ítem" : "ítems"}
                   </span>
                 </div>
@@ -1878,7 +1890,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                   </div>
                 ) : (
-                  <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain border border-white/10 pr-3">
+                  <ul className="border border-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
                     {promos.map((p) => {
                       const st = promoStatus(p);
                       return (
@@ -1932,7 +1944,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </ul>
                 )}
               </div>
-            </div>
+              }
+            />
               )}
             </div>
           )}
@@ -1956,7 +1969,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           )}
 
           {tab === "contabilidad" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmContabilidadSkeleton />}>
                 <ContabilidadPanel supabase={supabase} />
               </Suspense>
@@ -1964,7 +1977,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           )}
 
           {tab === "pagos" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmSplitPanelSkeleton />}>
                 <MetodosPagoPanel supabase={supabase} success={success} error={error} />
               </Suspense>
@@ -1972,7 +1985,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           )}
 
           {tab === "marca" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmMarcaSkeleton />}>
                 <MarcaPanel
                   supabase={supabase}
@@ -1988,9 +2001,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
           {/* MEDIA */}
           {tab === "media" && (
-            <div className="staff-split">
-              <div className="min-h-0">
-                <Card className="flex h-full min-h-0 flex-col p-3">
+            <MobileSplitView
+              listLabel="Galería"
+              formLabel="+ Subir"
+              count={media.length}
+              form={
+              <div className="md:min-h-0">
+                <Card className="flex flex-col p-3 md:h-full md:min-h-0">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Subir archivo</h2>
                     <p className="mt-0.5 text-[11px] text-white/40">JPG, PNG, WebP, AVIF o MP4 · máx 50MB</p>
@@ -2040,12 +2057,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   />
                 </Card>
               </div>
-
-              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              }
+              list={
+              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
                 <div className="flex shrink-0 items-center gap-2">
                   <label className="relative min-w-0 flex-1">
                     <span className="sr-only">Buscar archivo</span>
-                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/35">
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-white/50">
                       <CariIcon name="search" size={16} />
                     </span>
                     <input
@@ -2053,7 +2071,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       value={mediaSearch}
                       onChange={(e) => setMediaSearch(e.target.value)}
                       placeholder="Buscar archivo…"
-                      className="h-10 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-[14px] text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none"
+                      className="h-11 w-full rounded-none border border-white/15 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
                     />
                     {mediaSearch && (
                       <button
@@ -2088,7 +2106,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                   </div>
                 ) : (
-                  <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pr-3 sm:grid-cols-3 lg:grid-cols-4">
+                  <div className="mt-2 grid auto-rows-min grid-cols-2 content-start gap-1.5 sm:grid-cols-3 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3 lg:grid-cols-4">
                     {mediaVisible.map((m) => {
                       const label = (m.alt || m.path).split("/").pop() || m.path;
                       return (
@@ -2123,13 +2141,18 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 )}
               </div>
-            </div>
+              }
+            />
           )}
 
           {/* RESEÑAS */}
           {tab === "reseñas" && (
-            <div className="staff-split">
-              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+            <MobileSplitView
+              listLabel="Reseñas"
+              formLabel="+ Nueva reseña"
+              count={resenas.length}
+              form={
+              <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
                 <Card className="p-3">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva reseña</h2>
@@ -2213,11 +2236,12 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 </Card>
               </div>
-
-              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              }
+              list={
+              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
                 <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Reseñas</h2>
-                  <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                  <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
                     {resenas.length} {resenas.length === 1 ? "ítem" : "ítems"}
                   </span>
                 </div>
@@ -2232,7 +2256,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                   </div>
                 ) : (
-                  <ul className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain border border-white/10 pr-3">
+                  <ul className="border border-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
                     {resenas.map((r) => (
                       <li
                         key={r.id}
@@ -2275,7 +2299,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </ul>
                 )}
               </div>
-            </div>
+              }
+            />
           )}
 
           {/* CONTENIDO */}
@@ -2298,8 +2323,12 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               (row) => row.section_key !== "media" && row.section_key !== "ops",
             );
             return (
-            <div className="staff-split staff-split-wide">
-              <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain">
+            <MobileSplitView
+              wide
+              listLabel="Fotos"
+              formLabel="Horario y textos"
+              form={
+              <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
                 <Card className="p-3">
                   <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                     <div>
@@ -2434,12 +2463,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 </Card>
               </div>
-
-              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              }
+              list={
+              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
                 <div className="mb-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Categorías · Inicio</h2>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                    <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
                       {pendingCatCount === 0
                         ? "Sin cambios"
                         : `${pendingCatCount} pendiente${pendingCatCount === 1 ? "" : "s"}`}
@@ -2464,7 +2494,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 </div>
 
-                <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3">
+                <div className="md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
                   <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
                     {[...categories]
                       .sort((a, b) => a.orden - b.orden)
@@ -2550,26 +2580,27 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 </div>
               </div>
-            </div>
+              }
+            />
             );
           })()}
 
           {tab === "pedidos" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmPedidosSkeleton />}>
                 <PedidosDesk supabase={supabase} success={success} error={error} />
               </Suspense>
             </div>
           )}
           {tab === "reparto" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmRepartoSkeleton />}>
                 <RepartoPanel supabase={supabase} />
               </Suspense>
             </div>
           )}
           {tab === "ventas" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmSalesSkeleton />}>
                 <SalesDashboard supabase={supabase} />
               </Suspense>
@@ -2674,7 +2705,7 @@ function PromoEditModal({
         </header>
 
         <form
-          className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-3"
+          className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
@@ -2774,7 +2805,7 @@ function ReviewEditModal({
         </header>
 
         <form
-          className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-3"
+          className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);

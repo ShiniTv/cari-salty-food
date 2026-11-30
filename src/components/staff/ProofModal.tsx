@@ -185,97 +185,114 @@ export function ProofModal({
       }}
     >
       {/* Top context & controls bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d0d0d]/95 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-display text-[15px] uppercase tracking-wide text-white">
-            {proof.codigo}
-          </span>
-          {proof.cliente && (
-            <span className="truncate text-[13px] text-white/60">{proof.cliente}</span>
-          )}
-          {proof.totalUsd != null && (
-            <span className="border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/12 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-[var(--color-orange)]">
-              {formatPrice(proof.totalUsd)}
-              {proof.totalBs != null ? ` · Bs ${formatVes(proof.totalBs)}` : ""}
+      <header className="shrink-0 border-b border-white/10 bg-[#0d0d0d]/95 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="font-display text-[15px] uppercase tracking-wide text-white">
+              {proof.codigo}
             </span>
-          )}
-          {proof.usdtAmount != null && proof.usdtAmount > 0 && (
-            <span className="border border-emerald-400/40 bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-emerald-300">
-              {proof.usdtAmount.toFixed(2)} USDT
-            </span>
-          )}
-          {(proof.cuentaNombre || metodoLabel) && (
-            <span className="border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[11px] text-white/75">
-              {proof.cuentaNombre || metodoLabel}
-            </span>
-          )}
-          {proof.referencia && (
-            <span className="font-mono text-[12px] text-emerald-300">Ref: {proof.referencia}</span>
-          )}
-        </div>
+            {proof.totalUsd != null && (
+              <span className="border border-[var(--color-orange)]/45 bg-[var(--color-orange)]/15 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-[var(--color-orange-soft)]">
+                {formatPrice(proof.totalUsd)}
+                {proof.totalBs != null ? ` · Bs ${formatVes(proof.totalBs)}` : ""}
+              </span>
+            )}
+            {proof.usdtAmount != null && proof.usdtAmount > 0 && (
+              <span className="border border-emerald-400/40 bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-emerald-300">
+                {proof.usdtAmount.toFixed(2)} USDT
+              </span>
+            )}
+            {proof.cliente && (
+              <span className="hidden truncate text-[13px] text-white/70 sm:inline">{proof.cliente}</span>
+            )}
+            {(proof.cuentaNombre || metodoLabel) && (
+              <span className="hidden border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[11px] text-white/80 sm:inline">
+                {proof.cuentaNombre || metodoLabel}
+              </span>
+            )}
+            {proof.referencia && (
+              <span className="hidden font-mono text-[12px] text-emerald-300 sm:inline">Ref: {proof.referencia}</span>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {!pdf && (
-            <>
-              <button
-                type="button"
-                onClick={() => applyZoom(zoom - ZOOM_STEP)}
-                disabled={zoom <= MIN_ZOOM}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="hidden items-center gap-1.5 sm:flex">
+              {!pdf && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => applyZoom(zoom - ZOOM_STEP)}
+                    disabled={zoom <= MIN_ZOOM}
+                    className={toolBtn}
+                    aria-label="Alejar comprobante"
+                    title="Alejar (-)"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetView}
+                    className={`${toolBtn} min-w-[3.5rem] tabular-nums`}
+                    aria-label="Restablecer zoom"
+                    title="Restablecer (0)"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyZoom(zoom + ZOOM_STEP)}
+                    disabled={zoom >= MAX_ZOOM}
+                    className={toolBtn}
+                    aria-label="Acercar comprobante"
+                    title="Acercar (+)"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRotation((r) => (r + 90) % 360)}
+                    className={toolBtn}
+                    aria-label="Rotar 90 grados"
+                    title="Rotar 90°"
+                  >
+                    <CariIcon name="refresh" size={14} />
+                  </button>
+                </>
+              )}
+              <a
+                href={proof.url}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={toolBtn}
-                aria-label="Alejar comprobante"
-                title="Alejar (-)"
+                title="Abrir en nueva pestaña"
               >
-                −
-              </button>
-              <button
-                type="button"
-                onClick={resetView}
-                className={`${toolBtn} min-w-[3.5rem] tabular-nums`}
-                aria-label="Restablecer zoom"
-                title="Restablecer (0)"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={() => applyZoom(zoom + ZOOM_STEP)}
-                disabled={zoom >= MAX_ZOOM}
-                className={toolBtn}
-                aria-label="Acercar comprobante"
-                title="Acercar (+)"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => setRotation((r) => (r + 90) % 360)}
-                className={toolBtn}
-                aria-label="Rotar 90 grados"
-                title="Rotar 90°"
-              >
-                <CariIcon name="refresh" size={14} />
-              </button>
-            </>
-          )}
-          <a
-            href={proof.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={toolBtn}
-            title="Abrir en nueva pestaña"
-          >
-            Abrir aparte
-          </a>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center border border-white/15 bg-white/[0.06] text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] sm:min-h-9 sm:min-w-9"
-            aria-label="Cerrar comprobante"
-            title="Cerrar (Esc)"
-          >
-            <CariIcon name="x" size={16} />
-          </button>
+                Abrir aparte
+              </a>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center border border-white/20 bg-white/[0.08] text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] sm:min-h-9 sm:min-w-9"
+              aria-label="Cerrar comprobante"
+              title="Cerrar (Esc)"
+            >
+              <CariIcon name="x" size={16} />
+            </button>
+          </div>
         </div>
+        {(proof.cliente || proof.cuentaNombre || metodoLabel || proof.referencia) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] sm:hidden">
+            {proof.cliente && <span className="truncate text-white/75">{proof.cliente}</span>}
+            {(proof.cuentaNombre || metodoLabel) && (
+              <span className="border border-white/15 bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-white/80">
+                {proof.cuentaNombre || metodoLabel}
+              </span>
+            )}
+            {proof.referencia && (
+              <span className="font-mono text-emerald-300">Ref: {proof.referencia}</span>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Canvas */}
@@ -351,15 +368,64 @@ export function ProofModal({
         )}
       </div>
 
-      {/* Subtle footer hint */}
-      {!pdf && (
-        <footer className="shrink-0 border-t border-white/[0.06] bg-[#0d0d0d]/90 px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-center text-[11px] text-white/55">
-          <span className="sm:hidden">Pellizcá o doble toque para zoom · Arrastrá para mover</span>
-          <span className="hidden sm:inline">
+      {/* Mobile bottom control bar + desktop hint */}
+      <footer className="shrink-0 border-t border-white/10 bg-[#0d0d0d]/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-1.5 sm:hidden">
+          {!pdf ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => applyZoom(zoom - ZOOM_STEP)}
+                disabled={zoom <= MIN_ZOOM}
+                className={toolBtn}
+                aria-label="Alejar comprobante"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={resetView}
+                className={`${toolBtn} min-w-[3.25rem] tabular-nums`}
+                aria-label="Restablecer zoom"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => applyZoom(zoom + ZOOM_STEP)}
+                disabled={zoom >= MAX_ZOOM}
+                className={toolBtn}
+                aria-label="Acercar comprobante"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => setRotation((r) => (r + 90) % 360)}
+                className={toolBtn}
+                aria-label="Rotar 90 grados"
+              >
+                <CariIcon name="refresh" size={14} />
+              </button>
+            </div>
+          ) : (
+            <span />
+          )}
+          <a
+            href={proof.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={toolBtn}
+          >
+            Abrir
+          </a>
+        </div>
+        {!pdf && (
+          <p className="hidden text-center text-[11px] text-white/60 sm:block">
             Doble clic o rueda del mouse para zoom · Arrastrá para mover cuando está ampliado · Esc para cerrar
-          </span>
-        </footer>
-      )}
+          </p>
+        )}
+      </footer>
     </div>
   );
 }

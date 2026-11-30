@@ -185,7 +185,7 @@ const restaurantLd = {
     )}
     <slot name="head" />
   </head>
-  <body class:list={["flex flex-col pb-[env(safe-area-inset-bottom)]", lockViewport ? "cari-viewport-lock h-dvh overflow-hidden" : "min-h-svh"]}>
+  <body class:list={["flex flex-col", lockViewport ? "cari-viewport-lock h-dvh overflow-hidden" : "min-h-svh pb-[env(safe-area-inset-bottom)]"]}>
     <a
       href="#main"
       class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-[var(--color-orange)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"
@@ -228,7 +228,7 @@ const restaurantLd = {
         position: fixed;
         bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + var(--cart-bar-h, 0px));
         left: 50%;
-        z-index: 55;
+        z-index: 95;
         display: flex;
         align-items: center;
         gap: 0.65rem;
@@ -261,10 +261,11 @@ const restaurantLd = {
       }
       .cari-toast-action {
         flex-shrink: 0;
+        min-height: 2.25rem;
         border-radius: var(--radius-cta);
         background: var(--color-orange);
         color: #000;
-        padding: 0.4rem 0.85rem;
+        padding: 0.45rem 0.9rem;
         font-weight: 600;
         font-size: 12px;
         transition: background var(--duration-fast), transform 100ms var(--ease-out);
@@ -277,8 +278,8 @@ const restaurantLd = {
       }
       .cari-toast-close {
         flex-shrink: 0;
-        width: 1.75rem;
-        height: 1.75rem;
+        width: 2.25rem;
+        height: 2.25rem;
         border-radius: var(--radius-chip);
         color: var(--color-muted);
         transition: background var(--duration-fast), color var(--duration-fast), transform 100ms var(--ease-out);

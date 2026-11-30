@@ -64,22 +64,22 @@ function MenuRow({
   const thumbSrc = thumbUrl || resolveMediaSrc(item.image || CAT_IMG[catId]);
   const titleCls =
     skin === "orange"
-      ? "text-white"
+      ? "text-black"
       : skin === "paper"
-        ? "text-[var(--color-orange)]"
+        ? "text-[#b83f0b]"
         : "text-[var(--color-orange)]";
-  const descCls = skin === "orange" ? "text-white/80" : skin === "paper" ? "text-black/55" : "text-white/55";
+  const descCls = skin === "orange" ? "text-black/80" : skin === "paper" ? "text-black/70" : "text-white/70";
   const priceCls =
     skin === "orange"
-      ? "bg-black/85 text-white"
+      ? "bg-black text-white"
       : skin === "paper"
-        ? "bg-[var(--color-orange)]/15 text-black"
+        ? "bg-[#b83f0b]/12 text-black"
         : "bg-white text-black";
 
   return (
     <article
       id={item.id}
-      className={`grid scroll-mt-[calc(var(--header-h)+1rem)] grid-cols-[auto_1fr_auto] items-center gap-3 py-3 sm:gap-3.5 ${soldOut ? "opacity-55" : ""}`}
+      className={`flex scroll-mt-[calc(var(--sticky-stack)+1rem)] items-start gap-3 py-3 sm:items-center sm:gap-3.5 ${soldOut ? "opacity-60" : ""}`}
     >
       {thumbSrc ? (
         <img
@@ -89,85 +89,95 @@ function MenuRow({
           height={56}
           loading="lazy"
           decoding="async"
-          className={`h-12 w-12 shrink-0 rounded-[var(--radius-sm)] object-cover sm:h-14 sm:w-14 ${
-            skin === "paper" ? "ring-1 ring-black/10" : "ring-1 ring-white/10"
+          className={`h-14 w-14 shrink-0 rounded-[var(--radius-sm)] object-cover ${
+            skin === "paper" ? "ring-1 ring-black/10" : skin === "orange" ? "ring-1 ring-black/15" : "ring-1 ring-white/10"
           }`}
         />
       ) : (
         <span
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-sm)] sm:h-14 sm:w-14 ${
+          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
             skin === "orange"
-              ? "bg-black/20 text-white/40"
+              ? "bg-black/15 text-black/60"
               : skin === "paper"
-                ? "bg-black/[0.04] text-black/30"
-                : "bg-white/5 text-white/25"
+                ? "bg-black/[0.06] text-black/45"
+                : "bg-white/5 text-white/40"
           }`}
         >
           <CariIcon name="bag" size={16} />
         </span>
       )}
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h3
-            className={`font-display text-[15px] uppercase leading-[1.05] sm:text-[16px] ${titleCls} ${
-              soldOut ? "line-through opacity-60" : ""
-            }`}
-          >
-            {item.title}
-          </h3>
-          <span
-            className={`inline-flex shrink-0 items-center rounded-[var(--radius-md)] px-2 py-0.5 text-[11px] font-semibold tabular-nums sm:text-xs ${priceCls} ${
-              soldOut ? "opacity-70" : ""
-            }`}
-          >
-            {formatPrice(item.price)}
-          </span>
-          {item.nuevo && !soldOut && (
-            <span
-              className={`inline-flex items-center rounded-[var(--radius-chip)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                skin === "orange"
-                  ? "bg-black/25 text-white"
-                  : "bg-[var(--color-orange)]/15 text-[var(--color-orange)]"
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3
+              className={`font-display text-[15px] uppercase leading-[1.1] sm:text-[16px] ${titleCls} ${
+                soldOut ? "line-through opacity-70" : ""
               }`}
             >
-              Nuevo
-            </span>
-          )}
-          {soldOut && (
+              {item.title}
+            </h3>
             <span
-              className={`inline-flex items-center rounded-[var(--radius-chip)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                skin === "paper" ? "bg-black/10 text-black/45" : "bg-white/10 text-white/50"
+              className={`inline-flex shrink-0 items-center rounded-[var(--radius-md)] px-2 py-0.5 text-[11px] font-semibold tabular-nums sm:text-xs ${priceCls} ${
+                soldOut ? "opacity-70" : ""
               }`}
             >
-              Agotado
+              {formatPrice(item.price)}
             </span>
+            {item.nuevo && !soldOut && (
+              <span
+                className={`inline-flex items-center rounded-[var(--radius-chip)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  skin === "orange"
+                    ? "bg-black text-white"
+                    : skin === "paper"
+                      ? "bg-[#b83f0b] text-white"
+                      : "bg-[var(--color-orange)]/20 text-[var(--color-orange-soft)]"
+                }`}
+              >
+                Nuevo
+              </span>
+            )}
+            {soldOut && (
+              <span
+                className={`inline-flex items-center rounded-[var(--radius-chip)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  skin === "paper"
+                    ? "bg-black/10 text-black/65"
+                    : skin === "orange"
+                      ? "bg-black/20 text-black/80"
+                      : "bg-white/10 text-white/70"
+                }`}
+              >
+                Agotado
+              </span>
+            )}
+          </div>
+          {item.description && (
+            <p className={`mt-0.5 text-[12px] leading-snug sm:text-[12.5px] ${descCls}`}>
+              {item.description}
+            </p>
           )}
         </div>
-        <p className={`mt-0.5 line-clamp-2 text-[11px] leading-snug sm:line-clamp-none sm:text-[12.5px] ${descCls}`}>
-          {item.description}
-        </p>
-      </div>
-      <div className="self-center">
-        {soldOut ? (
-          <span
-            className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-[var(--radius-cta)] border text-sm ${
-              skin === "paper"
-                ? "border-black/15 text-black/35"
-                : skin === "orange"
-                  ? "border-white/25 text-white/45"
-                  : "border-white/15 text-white/40"
-            }`}
-            aria-label={`${item.title} agotado`}
-          >
-            −
-          </span>
-        ) : (
-          <AddToCartButton
-            item={item}
-            compact
-            tone={skin === "orange" ? "onOrange" : "orange"}
-          />
-        )}
+        <div className="flex shrink-0 items-center justify-end sm:self-center">
+          {soldOut ? (
+            <span
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-cta)] border text-sm sm:min-h-10 sm:min-w-10 ${
+                skin === "paper"
+                  ? "border-black/20 text-black/50"
+                  : skin === "orange"
+                    ? "border-black/30 text-black/65"
+                    : "border-white/20 text-white/55"
+              }`}
+              aria-label={`${item.title} agotado`}
+            >
+              −
+            </span>
+          ) : (
+            <AddToCartButton
+              item={item}
+              compact
+              tone={skin === "orange" ? "onOrange" : "orange"}
+            />
+          )}
+        </div>
       </div>
     </article>
   );
@@ -196,23 +206,23 @@ function CategoryBlock({
         ? "rounded-[var(--radius-xl)] bg-white px-4 py-5 text-black sm:px-5 sm:py-6"
         : "";
 
-  const titleLead = skin === "orange" ? "text-white" : skin === "paper" ? "text-black" : "text-white";
+  const titleLead = skin === "orange" ? "text-black" : skin === "paper" ? "text-black" : "text-white";
   const titleAccent =
-    skin === "orange" ? "text-black" : skin === "paper" ? "text-[var(--color-orange)]" : "text-[var(--color-orange)]";
+    skin === "orange" ? "text-black/80" : skin === "paper" ? "text-[#b83f0b]" : "text-[var(--color-orange)]";
   const rule = skin === "orange" ? "border-black/15" : skin === "paper" ? "border-black/10" : "border-white/[0.06]";
   const kickerCls =
     skin === "orange"
-      ? "bg-black/20 text-white"
+      ? "bg-black/15 text-black"
       : skin === "paper"
-        ? "bg-black/[0.06] text-black/55"
-        : "bg-white/[0.06] text-white/50";
-  const rowRule = skin === "orange" ? "divide-black/10" : skin === "paper" ? "divide-black/[0.08]" : "divide-white/[0.06]";
+        ? "bg-black/[0.07] text-black/70"
+        : "bg-white/[0.08] text-white/75";
+  const rowRule = skin === "orange" ? "divide-black/15" : skin === "paper" ? "divide-black/[0.08]" : "divide-white/[0.06]";
 
   return (
     <section
       id={cat.id}
       data-cat-block={cat.id}
-      className={`cari-cv scroll-mt-[calc(var(--header-h)+0.75rem)] ${colClass(cat.id)} ${shell}`}
+      className={`cari-cv scroll-mt-[calc(var(--sticky-stack)+0.75rem)] ${colClass(cat.id)} ${shell}`}
     >
       <div className={`mb-3 flex flex-wrap items-end gap-2 pb-2 ${skin === "ink" ? `border-b ${rule}` : ""}`}>
         <h2 className="font-display text-[1.75rem] uppercase leading-none sm:text-[2.15rem]">
@@ -262,11 +272,34 @@ export function MenuCatalog({
     );
   }
 
+  const nonEmptyCats = useMemo(
+    () => sorted.filter((cat) => items.some((i) => i.category === cat.id)),
+    [sorted, items],
+  );
+
   return (
-    <div className="flex flex-col gap-8 pb-[calc(var(--cart-bar-h)+1rem)] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-10">
-      {sorted.map((cat) => (
-        <CategoryBlock key={cat.id} cat={cat} items={items} thumbs={thumbs} />
-      ))}
+    <div className="space-y-5 pb-[calc(var(--cart-bar-h)+1rem)] sm:space-y-7">
+      {nonEmptyCats.length > 1 && (
+        <nav
+          aria-label="Saltar a categoría"
+          className="scrollbar-none sticky top-[calc(var(--header-h)+env(safe-area-inset-top))] z-30 -mx-4 flex items-center gap-1.5 overflow-x-auto border-y border-white/10 bg-[var(--color-header-solid)] px-4 py-2 backdrop-blur-xl sm:mx-0 sm:rounded-[var(--radius-md)] sm:border"
+        >
+          {nonEmptyCats.map((cat) => (
+            <a
+              key={cat.id}
+              href={`#${cat.id}`}
+              className="inline-flex min-h-9 shrink-0 items-center rounded-[var(--radius-chip)] border border-white/12 bg-white/[0.05] px-3 text-[12px] font-semibold whitespace-nowrap text-white/85 transition hover:border-[var(--color-orange)] hover:text-white active:scale-[0.97]"
+            >
+              {cat.nombre}
+            </a>
+          ))}
+        </nav>
+      )}
+      <div className="flex flex-col gap-6 sm:gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-10">
+        {sorted.map((cat) => (
+          <CategoryBlock key={cat.id} cat={cat} items={items} thumbs={thumbs} />
+        ))}
+      </div>
     </div>
   );
 }

@@ -33,6 +33,8 @@ export function LiveMap({
   const registryRef = useRef(new Map<string, Marker>());
   const fitSignatureRef = useRef("");
   const [ready, setReady] = useState(false);
+  const [touchInteractive, setTouchInteractive] = useState(false);
+  const isTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +44,11 @@ export function LiveMap({
     void loadLeaflet().then((L) => {
       if (cancelled || !containerRef.current) return;
       libRef.current = L;
-      map = L.map(containerRef.current).setView([CITY_CENTER.lat, CITY_CENTER.lng], 14);
+      map = L.map(containerRef.current, {
+        scrollWheelZoom: false,
+        dragging: !isTouch,
+        tapHold: false,
+      }).setView([CITY_CENTER.lat, CITY_CENTER.lng], 14);
       L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
       mapRef.current = map;
       window.setTimeout(() => map?.invalidateSize(), 150);
@@ -107,13 +113,34 @@ export function LiveMap({
     }
   }, [markers, ready]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isTouch) return;
+    if (touchInteractive) map.dragging.enable();
+    else map.dragging.disable();
+  }, [touchInteractive, isTouch, ready]);
+
   return (
-    <div
-      ref={containerRef}
-      className={`cari-map w-full overflow-hidden border border-white/10 ${className ?? ""}`}
-      style={className ? undefined : { height }}
-      role="region"
-      aria-label={label}
-    />
+    <div className="relative">
+      <div
+        ref={containerRef}
+        className={`cari-map w-full overflow-hidden border border-white/10 ${className ?? ""}`}
+        style={{
+          ...(className ? undefined : { height }),
+          ...(isTouch && !touchInteractive ? { touchAction: "pan-y" } : undefined),
+        }}
+        role="region"
+        aria-label={label}
+      />
+      {isTouch && (
+        <button
+          type="button"
+          onClick={() => setTouchInteractive((v) => !v)}
+          className="absolute bottom-2 right-2 z-[400] min-h-9 border border-white/20 bg-black/80 px-2.5 text-[11px] font-semibold text-white backdrop-blur-sm"
+        >
+          {touchInteractive ? "Bloquear mapa" : "Mover mapa"}
+        </button>
+      )}
+    </div>
   );
 }

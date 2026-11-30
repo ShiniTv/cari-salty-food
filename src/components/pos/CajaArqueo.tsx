@@ -552,8 +552,8 @@ export function CajaArqueo({ supabase }: Props) {
                         Abrió: {h.abierto_por_nombre || "—"} · Cerró: {h.cerrado_por_nombre || "—"}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3 text-[12px] tabular-nums">
-                      <span className="text-white/55">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] tabular-nums">
+                      <span className="text-white/70">
                         Esp. ${Number(h.total_esperado_usd ?? 0).toFixed(2)}
                       </span>
                       <span className="font-medium text-white">

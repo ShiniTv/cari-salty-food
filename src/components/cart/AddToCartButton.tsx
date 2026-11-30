@@ -23,16 +23,16 @@ export function AddToCartButton({
     tone === "ink"
       ? "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] border border-black/20 bg-transparent px-4 text-[13px] font-medium text-black transition hover:bg-black hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black sm:min-h-10"
       : tone === "onOrange"
-        ? "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] border border-white/40 bg-transparent px-4 text-[13px] font-medium text-white transition hover:bg-black hover:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-10"
+        ? "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] border border-black/35 bg-black/10 px-4 text-[13px] font-semibold text-black transition hover:bg-black hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black sm:min-h-10"
         : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 py-2 text-[14px] font-medium text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 
   // Ink stepper sits on black — icons/qty must be white. Orange & onOrange stay black-on-light.
   const stepperOnDark = tone === "ink";
   const stepperBtn = stepperOnDark
-    ? "flex h-9 w-9 items-center justify-center rounded-full text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-8 sm:w-8"
+    ? "flex h-10 w-10 items-center justify-center rounded-full text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-8 sm:w-8"
     : tone === "onOrange"
-      ? "flex h-9 w-9 items-center justify-center rounded-full text-black transition hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black sm:h-8 sm:w-8"
-      : "flex h-9 w-9 items-center justify-center rounded-full text-black transition hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8";
+      ? "flex h-10 w-10 items-center justify-center rounded-full text-black transition hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black sm:h-8 sm:w-8"
+      : "flex h-10 w-10 items-center justify-center rounded-full text-black transition hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8";
   const qtyCls = stepperOnDark
     ? "cari-pop min-w-6 text-center text-[13px] font-bold tabular-nums text-white"
     : "cari-pop min-w-6 text-center text-[13px] font-bold tabular-nums text-black";

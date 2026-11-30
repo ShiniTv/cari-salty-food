@@ -13,8 +13,8 @@ const isCustomBrand = brand.nombre !== SITE.name;
 const pathname = Astro.url.pathname;
 ---
 
-{/* Apple-style global nav: z-[70] stays above #mobile-nav (z-[60]) so the close button is never covered */}
-<header class="fixed inset-x-0 top-0 z-[70]">
+{/* Apple-style global nav: z-[60] stays above #mobile-nav (z-[55]) and below Cart/Modals (z-[80]+) */}
+<header class="fixed inset-x-0 top-0 z-[60]">
   <div id="globalnav" class="globalnav border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
     <div class="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between">
       {/* Left slot: logo (desktop + mobile) */}
@@ -101,10 +101,10 @@ const pathname = Astro.url.pathname;
   </div>
 </header>
 
-{/* Apple iOS-style full-screen menu: sits cleanly below the z-[70] header */}
+{/* Apple iOS-style full-screen menu: sits cleanly below the z-[60] header */}
 <div
   id="mobile-nav"
-  class="fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[60] hidden bg-[var(--color-bg)]/96 backdrop-blur-2xl md:hidden"
+  class="fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[55] hidden bg-[var(--color-bg)]/96 backdrop-blur-2xl md:hidden"
   role="dialog"
   aria-modal="true"
   aria-label="Navegación"
@@ -179,21 +179,62 @@ const pathname = Astro.url.pathname;
 </style>
 
 <script>
-  function setNavOpen(open: boolean) {
+  type CariLockWin = Window & {
+    __cariNavBound?: boolean;
+    __cariNavScrollLocked?: boolean;
+    __cariScrollLockState?: { count: number; savedOverflow: string };
+    __cariScrollLockAcquire?: () => void;
+    __cariScrollLockRelease?: () => void;
+  };
+
+  function acquireNavLock() {
+    const w = window as CariLockWin;
+    if (w.__cariNavScrollLocked) return;
+    w.__cariNavScrollLocked = true;
+    if (w.__cariScrollLockAcquire) {
+      w.__cariScrollLockAcquire();
+    } else {
+      if (!w.__cariScrollLockState) w.__cariScrollLockState = { count: 0, savedOverflow: "" };
+      if (w.__cariScrollLockState.count === 0) {
+        w.__cariScrollLockState.savedOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        window.dispatchEvent(new CustomEvent("cari:scroll-lock", { detail: { locked: true } }));
+      }
+      w.__cariScrollLockState.count += 1;
+    }
+  }
+
+  function releaseNavLock() {
+    const w = window as CariLockWin;
+    if (!w.__cariNavScrollLocked) return;
+    w.__cariNavScrollLocked = false;
+    if (w.__cariScrollLockRelease) {
+      w.__cariScrollLockRelease();
+    } else if (w.__cariScrollLockState && w.__cariScrollLockState.count > 0) {
+      w.__cariScrollLockState.count -= 1;
+      if (w.__cariScrollLockState.count === 0) {
+        document.body.style.overflow = w.__cariScrollLockState.savedOverflow;
+        window.dispatchEvent(new CustomEvent("cari:scroll-lock", { detail: { locked: false } }));
+      }
+    }
+  }
+
+  function setNavOpen(open: boolean, restoreFocus = true) {
     const btn = document.getElementById("nav-toggle");
     const panel = document.getElementById("mobile-nav");
     if (!btn || !panel) return;
+    const wasOpen = !panel.classList.contains("hidden");
 
     panel.classList.toggle("hidden", !open);
     btn.setAttribute("aria-expanded", String(open));
     btn.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
-    document.body.style.overflow = open ? "hidden" : "";
-    window.dispatchEvent(new CustomEvent("cari:scroll-lock", { detail: { locked: open } }));
     if (open) {
+      acquireNavLock();
       const first = panel.querySelector("a, button");
       if (first instanceof HTMLElement) first.focus();
     } else {
-      btn.focus();
+      releaseNavLock();
+      if (wasOpen && restoreFocus) btn.focus();
     }
   }
 
@@ -225,12 +266,13 @@ const pathname = Astro.url.pathname;
       const target = e.target;
       if (!(target instanceof Element)) return;
       if (target.closest("#cari-cart-open")) {
+        setNavOpen(false, false);
         window.dispatchEvent(new CustomEvent("cari:cart-open"));
         return;
       }
       if (target.closest("#cari-search-open") || target.closest("#cari-search-open-mobile")) {
         e.preventDefault();
-        setNavOpen(false);
+        setNavOpen(false, false);
         window.dispatchEvent(new CustomEvent("cari:search-open"));
         return;
       }
@@ -251,7 +293,7 @@ const pathname = Astro.url.pathname;
 
     document.addEventListener("astro:page-load", () => {
       updateCartButton();
-      setNavOpen(false);
+      setNavOpen(false, false);
     });
 
     function cartCount() {

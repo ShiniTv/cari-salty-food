@@ -11,7 +11,7 @@ interface Props {
 const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 ---
 
-<section class="relative isolate flex min-h-[100svh] flex-col justify-between overflow-hidden bg-[var(--color-bg)] pt-[var(--header-h)] pb-8 sm:pb-10">
+<section class="relative isolate flex min-h-[82svh] flex-col justify-between overflow-hidden bg-[var(--color-bg)] pt-[var(--header-h)] pb-6 sm:min-h-[100svh] sm:pb-10">
   <div class="cari-progress" data-progress-bar aria-hidden="true"></div>
 
   {/* Foto full-bleed: mask + velo hacia --color-bg (mismo tono del resto del sitio) */}
@@ -83,7 +83,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
 
       <a
         href="#categorias"
-        class="hero-scroll group flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/55 transition hover:text-white/85"
+        class="hero-scroll group hidden items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white/60 transition hover:text-white/90 sm:flex"
         aria-label="Bajar a categorías"
       >
         Scroll

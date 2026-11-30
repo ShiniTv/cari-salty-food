@@ -209,9 +209,13 @@ export function StaffHeader({
   };
 
   const groupIsActive = (items: StaffNavItem[]) => items.some((i) => !i.href && i.id === activeId);
+  const totalBadges = nav.reduce((sum, entry) => {
+    if (entry.kind === "link") return sum + (entry.item.badge ?? 0);
+    return sum + entry.items.reduce((n, i) => n + (i.badge ?? 0), 0);
+  }, 0);
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-50 isolate">
+    <header ref={headerRef} className="sticky top-0 z-[60] shrink-0 isolate">
       {expanded && (
         <div
           className="staff-scrim fixed inset-0 z-0 hidden bg-black/55 md:block"
@@ -220,14 +224,14 @@ export function StaffHeader({
         />
       )}
 
-      {/* z-[70] stays above .staff-sheet (z-[60]) so the mobile close button is always reachable */}
-      <div className="staff-globalnav relative z-[70] border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
-        <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-3 overflow-hidden">
+      {/* z-[60] stays above .staff-sheet (z-[55]) and below drawers (z-[80]) */}
+      <div className="staff-globalnav relative z-[60] border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
+        <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container-wide)] items-center justify-between gap-3 overflow-hidden">
           <div className="flex min-w-0 items-center gap-2.5 md:flex-1">
             <a href="/" className="inline-flex items-center gap-2.5" aria-label="Cari Salty Food">
               <ScriptMark />
               {eyebrow ? (
-                <span className="font-display text-[11px] uppercase tracking-[0.2em] text-white/45">
+                <span className="font-display text-[11px] uppercase tracking-[0.2em] text-white/65">
                   {eyebrow}
                 </span>
               ) : null}
@@ -308,10 +312,21 @@ export function StaffHeader({
                 type="button"
                 onClick={() => setSheetOpen((o) => !o)}
                 aria-expanded={sheetOpen}
-                aria-label={sheetOpen ? "Cerrar menú" : "Abrir menú"}
-                className={`relative z-[70] md:hidden ${iconBtnClass}`}
+                aria-label={
+                  sheetOpen
+                    ? "Cerrar menú"
+                    : totalBadges > 0
+                      ? `Abrir menú (${totalBadges} pendientes)`
+                      : "Abrir menú"
+                }
+                className={`relative z-[60] md:hidden ${iconBtnClass}`}
               >
                 <CariMorphIcon from="menu" to="x" active={sheetOpen} size={17} />
+                {!sheetOpen && totalBadges > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[9px] font-bold leading-none tabular-nums text-black">
+                    {totalBadges > 99 ? "99+" : totalBadges}
+                  </span>
+                )}
               </button>
             )}
           </div>
@@ -331,9 +346,9 @@ export function StaffHeader({
           className="border-b border-[var(--color-border)] bg-[var(--color-header-solid)] backdrop-blur-2xl backdrop-saturate-150"
         >
           {openGroupData && (
-            <div key={openGroupData.id} className="mx-auto w-[var(--container)] py-8">
+            <div key={openGroupData.id} className="mx-auto w-[var(--container-wide)] py-8">
               <p
-                className="staff-flyout-item text-[11px] font-semibold uppercase tracking-[0.2em] text-white/30"
+                className="staff-flyout-item text-[11px] font-semibold uppercase tracking-[0.2em] text-white/55"
                 style={{ "--i": 0 } as CSSProperties}
               >
                 {openGroupData.label}
@@ -358,25 +373,16 @@ export function StaffHeader({
       {sheetOpen && (
         <div
           ref={sheetRef}
-          className="staff-sheet fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[60] flex flex-col overflow-y-auto overscroll-contain bg-[var(--color-bg)]/97 backdrop-blur-2xl md:hidden"
+          className="staff-sheet fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[55] flex flex-col overflow-y-auto overscroll-contain bg-[var(--color-bg)]/97 backdrop-blur-2xl md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Navegación"
         >
-          <div className="mx-auto flex w-[var(--container)] items-center justify-end pt-3">
-            <button
-              type="button"
-              onClick={closeSheet}
-              className="inline-flex min-h-11 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-medium text-white/80 hover:border-white/30 hover:text-white"
-            >
-              Cerrar <CariIcon name="x" size={14} />
-            </button>
-          </div>
-          <nav className="mx-auto w-[var(--container)] flex-1 py-6" aria-label="Secciones (móvil)">
+          <nav className="mx-auto w-[var(--container-wide)] flex-1 py-6" aria-label="Secciones (móvil)">
             {nav.map((entry) => (
               <div key={entry.kind === "link" ? entry.item.id : entry.id} className="mb-7 last:mb-0">
                 {entry.kind === "group" && (
-                  <p className="pb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/30">
+                  <p className="pb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/55">
                     {entry.label}
                   </p>
                 )}
@@ -390,13 +396,13 @@ export function StaffHeader({
                       onClick={() => pick(item)}
                       aria-current={active ? "page" : undefined}
                       className={`font-display flex min-h-12 w-full items-center gap-2.5 text-left text-[1.4rem] uppercase leading-none tracking-tight transition ${
-                        active ? "text-[var(--color-orange)]" : "text-white/85 hover:text-white"
+                        active ? "text-[var(--color-orange)]" : "text-white/90 hover:text-white"
                       }`}
                     >
                       <span className="min-w-0 flex-1 truncate">{item.description || item.label}</span>
                       {item.badge ? <CountBadge value={item.badge} /> : null}
                       {item.href && (
-                        <span aria-hidden="true" className="text-[1rem] text-white/25">
+                        <span aria-hidden="true" className="text-[1rem] text-white/45">
                           ›
                         </span>
                       )}
@@ -407,7 +413,7 @@ export function StaffHeader({
             ))}
           </nav>
           {user && (
-            <p className="mx-auto w-[var(--container)] border-t border-white/10 py-5 text-[12px] text-white/35">
+            <p className="mx-auto w-[var(--container-wide)] border-t border-white/10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[12px] text-white/60">
               {user.roleLabel} · {user.email}
             </p>
           )}

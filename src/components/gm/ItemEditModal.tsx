@@ -168,7 +168,7 @@ export function ItemEditModal({
             onChange={(next) => set("modificadores", next)}
           />
 
-          <div className="sticky bottom-0 -mt-2 flex justify-end gap-2 border-t border-white/10 bg-[var(--color-panel)] px-6 py-4">
+          <div className="sticky bottom-0 -mx-6 -mb-6 flex justify-end gap-2 border-t border-white/10 bg-[var(--color-panel)] px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={onClose}

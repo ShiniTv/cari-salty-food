@@ -36,7 +36,7 @@ const breadcrumbLd = {
   </Fragment>
 
   {/* 1 — Hero: brand + photo, visible immediately without hydration flash */}
-  <section class="relative isolate flex min-h-[92svh] flex-col justify-end overflow-hidden pt-[var(--header-h)]">
+  <section class="relative isolate flex min-h-[68svh] flex-col justify-end overflow-hidden pt-[var(--header-h)] sm:min-h-[88svh]">
     <div class="absolute inset-0 -z-10 overflow-hidden cari-grain">
       <OptImg
         src={heroImg}
@@ -97,7 +97,7 @@ const breadcrumbLd = {
         <OptImg
           src={cocinaImg}
           alt={`Burger de ${brand.nombre} lista para servir`}
-          class="aspect-[4/5] w-full object-cover md:aspect-[5/6]"
+          class="aspect-[4/3] w-full object-cover sm:aspect-[4/5] md:aspect-[5/6]"
           width={900}
           height={1080}
           loading="lazy"

@@ -291,7 +291,7 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
                   maxLength={7}
                   value={draft.color_primario}
                   onChange={(e) => set("color_primario", e.target.value)}
-                  className={`${inputClass} w-28 font-mono text-[13px]`}
+                  className={`${inputClass} w-28 font-mono sm:text-[13px]`}
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {BRAND_COLOR_PRESETS.map((p) => (

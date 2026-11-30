@@ -93,7 +93,7 @@ export function ModificadoresEditor({ value, onChange }: Props) {
                   placeholder="Nombre del grupo (ej. Extras, Salsas)"
                   value={group.nombre}
                   onChange={(e) => updateGroup(gIdx, { nombre: e.target.value })}
-                  className={`${inputClass} flex-1 py-1.5 text-[13px]`}
+                  className={`${inputClass} flex-1 py-1.5 sm:text-[13px]`}
                 />
                 <button
                   type="button"
@@ -126,7 +126,7 @@ export function ModificadoresEditor({ value, onChange }: Props) {
                         max: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
                       })
                     }
-                    className="w-14 border border-white/15 bg-black/50 px-2 py-1 text-center text-[12px] text-white"
+                    className="w-16 border border-white/15 bg-black/50 px-2 py-1 text-center text-base text-white sm:w-14 sm:text-[12px]"
                   />
                 </label>
               </div>
@@ -140,7 +140,7 @@ export function ModificadoresEditor({ value, onChange }: Props) {
                       placeholder="Opción (ej. Extra queso)"
                       value={opt.nombre}
                       onChange={(e) => updateOption(gIdx, oIdx, { nombre: e.target.value })}
-                      className={`${inputClass} min-w-[8.5rem] flex-1 py-1.5 text-[12px]`}
+                      className={`${inputClass} min-w-[8.5rem] flex-1 py-1.5 sm:text-[12px]`}
                     />
                     <div className="relative w-20 shrink-0">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-white/40">
@@ -157,7 +157,7 @@ export function ModificadoresEditor({ value, onChange }: Props) {
                             precio: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
-                        className={`${inputClass} py-1.5 pl-5 text-right text-[12px] tabular-nums`}
+                        className={`${inputClass} py-1.5 pl-5 text-right tabular-nums sm:text-[12px]`}
                       />
                     </div>
                     <button

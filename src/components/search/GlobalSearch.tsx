@@ -76,11 +76,12 @@ export function GlobalSearch() {
     setQ("");
   }, []);
 
-  useModalLock({
+  const { keyboardInset } = useModalLock({
     open,
     containerRef: panelRef,
     onClose: closeSearch,
     autoFocus: false,
+    trackKeyboard: true,
   });
 
   useEffect(() => {
@@ -143,7 +144,8 @@ export function GlobalSearch() {
 
   return (
     <div
-      className="cari-search-overlay fixed inset-0 z-[75] flex items-start justify-center bg-black/55 px-4 pt-[calc(var(--header-h)+1rem+env(safe-area-inset-top))] backdrop-blur-md sm:pt-[calc(var(--header-h)+2rem)]"
+      className="cari-search-overlay fixed inset-0 z-[80] flex items-start justify-center bg-black/55 px-4 pt-[calc(var(--header-h)+0.75rem+env(safe-area-inset-top))] backdrop-blur-md sm:pt-[calc(var(--header-h)+2rem)]"
+      style={keyboardInset > 0 ? { paddingBottom: keyboardInset + 12 } : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeSearch();
       }}
@@ -153,7 +155,7 @@ export function GlobalSearch() {
         role="dialog"
         aria-modal="true"
         aria-label="Buscar en el menú"
-        className="cari-frost w-full max-w-lg overflow-hidden rounded-[var(--radius-lg)] ring-1 ring-white/10"
+        className="cari-frost flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-lg)] ring-1 ring-white/10"
       >
         <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--color-orange)]">
           <CariIcon name="search" size={18} className="shrink-0 text-white/45" />

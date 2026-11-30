@@ -58,7 +58,7 @@ export function OpenTabs({
   }
 
   return (
-    <div className="cari-scroll-ghost h-full min-h-0 space-y-5 overflow-y-auto overscroll-contain pr-3">
+    <div className="cari-scroll-ghost h-full min-h-0 space-y-5 overflow-y-auto overscroll-contain md:pr-3">
       {groups.map(([key, group]) => (
         <section key={key} className="space-y-2.5">
           <header className="flex items-center justify-between border-b border-white/10 pb-1.5">

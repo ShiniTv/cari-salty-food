@@ -239,7 +239,7 @@ export function PaymentSection({
           {/* Field-by-field copy rows */}
           {copyFields.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] uppercase tracking-[0.14em] text-white/40">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-white/65">
                 Copiá cada dato para tu banco o wallet
               </p>
               <ul className="divide-y divide-white/[0.08] border border-white/10 bg-black/25">
@@ -249,7 +249,7 @@ export function PaymentSection({
                     className="flex items-center justify-between gap-3 px-3 py-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="block text-[11px] text-white/45">{field.label}</span>
+                      <span className="block text-[11px] text-white/65">{field.label}</span>
                       <span className="mt-0.5 block break-all font-mono text-[14px] font-medium text-white">
                         {field.display}
                       </span>
@@ -267,7 +267,7 @@ export function PaymentSection({
               <button
                 type="button"
                 onClick={() => void handleCopy("all", formatCopyAll(selected, computed.display))}
-                className="flex min-h-10 w-full items-center justify-center gap-2 border border-white/12 bg-white/[0.03] px-3 text-[12px] font-medium text-white/75 transition hover:border-white/30 hover:text-white"
+                className="flex min-h-11 w-full items-center justify-center gap-2 border border-white/15 bg-white/[0.04] px-3 text-[12px] font-medium text-white/85 transition hover:border-white/35 hover:text-white"
               >
                 <CariIcon name={copiedKey === "all" ? "check" : "copy"} size={14} />
                 {copiedKey === "all" ? "Todos los datos copiados" : "Copiar todos los datos"}

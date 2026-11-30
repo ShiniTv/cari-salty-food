@@ -24,7 +24,7 @@ import {
 } from "../../lib/contabilidad";
 import { labelMetodoPago } from "../../lib/pos";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
-import { Badge, Card, EmptyState, Spinner, Toggle } from "./ui";
+import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
@@ -38,9 +38,9 @@ type FacturaWithSaldo = FacturaRow & {
 };
 
 const fieldCls =
-  "h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
+  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
 
-const labelCls = "mb-1 block text-[11px] uppercase tracking-wider text-white/45";
+const labelCls = "mb-1 block text-[11px] uppercase tracking-wider text-white/65";
 
 function fmtUsd(n: number): string {
   const sign = n < 0 ? "-" : "";
@@ -754,9 +754,14 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
         </div>
         )
       ) : segment === "gastos" ? (
-        <div className="staff-split mt-3 min-h-0 flex-1">
-          <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
-            <Card className="p-3">
+        <MobileSplitView
+          listLabel="Gastos"
+          formLabel="+ Nuevo gasto"
+          count={gastos.length}
+          className="mt-2"
+          form={
+            <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+              <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Registrar gasto
               </h3>
@@ -903,15 +908,16 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="min-h-11 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-9"
                 >
                   {busy ? "Guardando…" : "Guardar gasto"}
                 </button>
               </form>
             </Card>
-          </div>
-
-          <div className="flex min-h-0 flex-col overflow-hidden">
+            </div>
+          }
+          list={
+          <div className="flex flex-col md:min-h-0 md:overflow-hidden">
             {gastos.length === 0 ? (
               <EmptyState
                 icon="bag"
@@ -920,7 +926,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                 className="min-h-0 flex-1"
               />
             ) : (
-              <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
+              <ul className="divide-y divide-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
                 {gastos.map((g) => (
                   <li
                     key={g.id}
@@ -959,11 +965,17 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
               </ul>
             )}
           </div>
-        </div>
+          }
+        />
       ) : segment === "facturas" ? (
-        <div className="staff-split mt-3 min-h-0 flex-1">
-          <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
-            <Card className="p-3">
+        <MobileSplitView
+          listLabel="Facturas"
+          formLabel="+ Nueva factura"
+          count={facturas.length}
+          className="mt-2"
+          form={
+            <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+              <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Nueva factura de compra
               </h3>
@@ -1089,15 +1101,16 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="min-h-11 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-9"
                 >
                   {busy ? "Guardando…" : "Guardar factura"}
                 </button>
               </form>
             </Card>
-          </div>
-
-          <div className="flex min-h-0 flex-col overflow-hidden">
+            </div>
+          }
+          list={
+          <div className="flex flex-col md:min-h-0 md:overflow-hidden">
             {facturas.length === 0 ? (
               <EmptyState
                 icon="bag"
@@ -1106,7 +1119,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                 className="min-h-0 flex-1"
               />
             ) : (
-              <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
+              <ul className="divide-y divide-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
                 {facturas.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className="min-w-0">
@@ -1147,11 +1160,17 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
               </ul>
             )}
           </div>
-        </div>
+          }
+        />
       ) : (
-        <div className="staff-split mt-3 min-h-0 flex-1">
-          <div className="cari-scroll-ghost min-h-0 overflow-y-auto overscroll-contain pr-1">
-            <Card className="p-3">
+        <MobileSplitView
+          listLabel="Proveedores"
+          formLabel="+ Nuevo proveedor"
+          count={proveedores.length}
+          className="mt-2"
+          form={
+            <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+              <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Nuevo proveedor
               </h3>
@@ -1190,29 +1209,30 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="min-h-11 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-9"
                 >
                   {busy ? "Guardando…" : "Guardar proveedor"}
                 </button>
               </form>
             </Card>
-          </div>
-
-          <div className="flex min-h-0 flex-col overflow-hidden">
+            </div>
+          }
+          list={
+          <div className="flex flex-col md:min-h-0 md:overflow-hidden">
             {proveedores.length === 0 ? (
               <EmptyState
                 icon="bag"
                 title="Sin proveedores"
                 description="Agregá tus proveedores para asociar facturas y pagos."
-                className="min-h-0 flex-1"
+                className="md:min-h-0 md:flex-1"
               />
             ) : (
-              <ul className="cari-scroll-ghost min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto pr-1">
+              <ul className="divide-y divide-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
                 {proveedores.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className={`min-w-0 ${p.activo ? "" : "opacity-50"}`}>
                       <p className="truncate text-white">{p.nombre}</p>
-                      <p className="text-[11px] text-white/40">
+                      <p className="text-[11px] text-white/60">
                         {[p.telefono, p.nota].filter(Boolean).join(" · ") || "Sin datos adicionales"}
                       </p>
                     </div>
@@ -1226,7 +1246,8 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
               </ul>
             )}
           </div>
-        </div>
+          }
+        />
       )}
     </div>
   );

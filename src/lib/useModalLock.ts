@@ -1,25 +1,58 @@
 import { useEffect, useState, type RefObject } from "react";
 
-let lockCount = 0;
-let savedOverflow = "";
+type GlobalScrollLockState = {
+  count: number;
+  savedOverflow: string;
+};
 
-function lockBodyScroll() {
-  if (typeof document === "undefined") return;
-  if (lockCount === 0) {
-    savedOverflow = document.body.style.overflow;
+type CariLockWindow = Window & {
+  __cariScrollLockState?: GlobalScrollLockState;
+  __cariScrollLockAcquire?: () => void;
+  __cariScrollLockRelease?: () => void;
+  __cariEscapeStack?: Array<() => void>;
+};
+
+function getGlobalState(): GlobalScrollLockState {
+  const w = window as CariLockWindow;
+  if (!w.__cariScrollLockState) {
+    w.__cariScrollLockState = { count: 0, savedOverflow: "" };
+  }
+  return w.__cariScrollLockState;
+}
+
+export function acquireScrollLock(): void {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  const st = getGlobalState();
+  if (st.count === 0) {
+    st.savedOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.dispatchEvent(new CustomEvent("cari:scroll-lock", { detail: { locked: true } }));
   }
-  lockCount += 1;
+  st.count += 1;
 }
 
-function unlockBodyScroll() {
-  if (typeof document === "undefined" || lockCount === 0) return;
-  lockCount -= 1;
-  if (lockCount === 0) {
-    document.body.style.overflow = savedOverflow;
+export function releaseScrollLock(): void {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  const st = getGlobalState();
+  if (st.count <= 0) return;
+  st.count -= 1;
+  if (st.count === 0) {
+    document.body.style.overflow = st.savedOverflow;
     window.dispatchEvent(new CustomEvent("cari:scroll-lock", { detail: { locked: false } }));
   }
+}
+
+// Expose helpers on window so Astro inline scripts (Header.astro) share the exact same counter.
+if (typeof window !== "undefined") {
+  const w = window as CariLockWindow;
+  w.__cariScrollLockAcquire = acquireScrollLock;
+  w.__cariScrollLockRelease = releaseScrollLock;
+}
+
+function getEscapeStack(): Array<() => void> {
+  const w = window as CariLockWindow;
+  if (!w.__cariEscapeStack) w.__cariEscapeStack = [];
+  return w.__cariEscapeStack;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -38,9 +71,10 @@ export type UseModalLockOptions = {
 };
 
 /**
- * Shared accessible modal behavior: reference-counted body scroll lock (with Lenis pause),
- * `Tab`/`Shift+Tab` focus trap, `Escape` dismissal, focus restoration on close, and optional
- * `visualViewport` keyboard inset tracking for iOS/Android bottom sheets.
+ * Shared accessible modal behavior: reference-counted global body scroll lock (shared with
+ * Header.astro and pausing Lenis), LIFO `Escape` stack (closes only the topmost modal),
+ * `Tab`/`Shift+Tab` focus trap, focus restoration on close, and optional `visualViewport`
+ * keyboard inset tracking for iOS/Android bottom sheets.
  */
 export function useModalLock({
   open,
@@ -54,8 +88,8 @@ export function useModalLock({
 
   useEffect(() => {
     if (!open || !lockScroll) return;
-    lockBodyScroll();
-    return () => unlockBodyScroll();
+    acquireScrollLock();
+    return () => releaseScrollLock();
   }, [open, lockScroll]);
 
   useEffect(() => {
@@ -72,10 +106,16 @@ export function useModalLock({
       });
     }
 
+    const stack = getEscapeStack();
+    const escHandler = onClose ? () => onClose() : null;
+    if (escHandler) stack.push(escHandler);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && onClose) {
+      if (e.key === "Escape" && escHandler) {
+        if (stack[stack.length - 1] !== escHandler) return;
         e.preventDefault();
-        onClose();
+        e.stopPropagation();
+        escHandler();
         return;
       }
       if (e.key !== "Tab") return;
@@ -101,6 +141,10 @@ export function useModalLock({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      if (escHandler) {
+        const idx = stack.lastIndexOf(escHandler);
+        if (idx !== -1) stack.splice(idx, 1);
+      }
       if (prevFocused && document.contains(prevFocused)) {
         prevFocused.focus({ preventScroll: true });
       }

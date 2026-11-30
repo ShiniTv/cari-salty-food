@@ -88,7 +88,7 @@ const breadcrumbLd = {
     <script is:inline type="application/ld+json" set:html={safeJsonLd(breadcrumbLd)} />
   </Fragment>
 
-  <section class="relative flex-1 overflow-hidden pt-[calc(var(--header-h)+1.25rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
+  <section class="relative flex-1 overflow-x-clip pt-[calc(var(--header-h)+1rem)] pb-[var(--space-unit)] sm:pt-[calc(var(--header-h)+2rem)]">
     {/* Soft radial like the print flyer — atmosphere only */}
     <div
       class="pointer-events-none absolute inset-0 -z-10"
@@ -97,18 +97,18 @@ const breadcrumbLd = {
     ></div>
 
     <header class="mx-auto w-[var(--container)] text-center">
-      <h1 class="font-display text-[clamp(3.25rem,9vw,6rem)] uppercase leading-[0.9] tracking-tight text-white">
+      <h1 class="font-display text-[clamp(2.5rem,9vw,6rem)] uppercase leading-[0.9] tracking-tight text-white">
         Menú <span class="sr-only">de {brand.nombre} en {brand.ciudad}</span>
       </h1>
-      <p class="font-display mt-2 text-[clamp(1.35rem,3.5vw,2rem)] uppercase leading-none tracking-tight">
+      <p class="font-display mt-1.5 text-[clamp(1.2rem,3.5vw,2rem)] uppercase leading-none tracking-tight">
         <span class="text-white">Cari</span><span class="text-[var(--color-orange)]">Burgers</span>
       </p>
-      <p class="mx-auto mt-4 max-w-md text-[length:var(--text-base)] text-white/60">
+      <p class="mx-auto mt-3 max-w-md text-[14px] text-white/70 sm:mt-4 sm:text-[length:var(--text-base)]">
         Precios en USD. Armá tu pedido acá y seguilo por código.
       </p>
     </header>
 
-    <div class="mx-auto mt-10 w-[var(--container-wide)] sm:mt-12">
+    <div class="mx-auto mt-6 w-[var(--container-wide)] sm:mt-10">
       <MenuCatalog client:load categories={categories} items={items} thumbs={thumbs} />
     </div>
   </section>

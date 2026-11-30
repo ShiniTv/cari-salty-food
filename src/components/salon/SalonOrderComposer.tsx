@@ -43,10 +43,11 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
     containerRef: catDialogRef,
     onClose: () => setCatOpen(false),
   });
-  useModalLock({
+  const { keyboardInset: ticketKbInset } = useModalLock({
     open: ticketOpen,
     containerRef: ticketRef,
     onClose: () => setTicketOpen(false),
+    trackKeyboard: true,
   });
 
   const categoryCounts = useMemo(() => {
@@ -256,13 +257,14 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               aria-label={`Categoría: ${activeCategoryLabel}`}
               title={activeCategoryLabel}
               onClick={() => setCatOpen(true)}
-              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+              className={`inline-flex h-11 shrink-0 items-center gap-1.5 border px-3 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 ${
                 category !== "all"
                   ? "border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 text-[var(--color-orange)]"
-                  : "border-white/10 bg-[var(--color-panel)] text-white/70 hover:border-white/25 hover:text-white"
+                  : "border-white/15 bg-[var(--color-panel)] text-white/85 hover:border-white/30 hover:text-white"
               }`}
             >
-              <CariIcon name="grid" size={17} />
+              <CariIcon name="grid" size={16} />
+              <span className="max-w-[7rem] truncate">{activeCategoryLabel}</span>
             </button>
           </div>
 
@@ -271,7 +273,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               <EmptyState icon="search" title="Sin productos" description="Probá otra categoría o limpiá la búsqueda." />
             </div>
           ) : (
-            <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[5.5rem] pr-1 sm:grid-cols-3 md:pb-1 md:pr-2 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:grid-cols-3 md:pb-1 md:pr-2 lg:grid-cols-4 xl:grid-cols-5">
               {filtered.map((item) => {
                 const qty = qtyById.get(item.id) ?? 0;
                 return (
@@ -311,19 +313,25 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
             type="button"
             aria-label="Cerrar ticket"
             onClick={() => setTicketOpen(false)}
-            className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-sm md:hidden"
           />
         )}
 
         {/* Right: Ticket (bottom sheet on mobile, fixed aside on md+) */}
         <aside
           ref={ticketRef}
+          tabIndex={-1}
           aria-label="Ticket de ronda"
           role={ticketOpen ? "dialog" : undefined}
           aria-modal={ticketOpen ? true : undefined}
+          style={
+            ticketOpen && ticketKbInset > 0
+              ? { bottom: ticketKbInset, maxHeight: `calc(100dvh - ${ticketKbInset + 16}px)` }
+              : undefined
+          }
           className={`${
-            ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] flex max-h-[88svh]" : "hidden"
-          } min-h-0 flex-col border border-b-0 border-white/10 bg-[var(--color-panel)] p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] md:static md:flex md:h-full md:max-h-full md:border-b md:pb-3.5 md:shadow-none`}
+            ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] flex max-h-[88dvh]" : "hidden"
+          } min-h-0 flex-col border border-b-0 border-white/10 bg-[var(--color-panel)] p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] focus:outline-none md:static md:flex md:h-full md:max-h-full md:border-b md:pb-3.5 md:shadow-none`}
         >
           <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-2">
@@ -333,7 +341,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               <h3 className="text-[14px] font-bold text-white">
                 Mesa {mesa.numero}
               </h3>
-              <span className="text-[12px] tabular-nums text-white/35">{count} ítems</span>
+              <span className="text-[12px] tabular-nums text-white/60">{count} ítems</span>
             </div>
             <div className="flex items-center gap-0.5">
               {lines.length > 0 && (
@@ -345,7 +353,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
                   }}
                   aria-label="Vaciar ronda"
                   title="Vaciar ronda"
-                  className="inline-flex h-8 w-8 items-center justify-center text-white/45 transition hover:text-red-300"
+                  className="inline-flex h-11 w-11 items-center justify-center text-white/60 transition hover:text-red-300 md:h-8 md:w-8"
                 >
                   <CariIcon name="trash" size={15} />
                 </button>
@@ -354,14 +362,14 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
                 type="button"
                 onClick={() => setTicketOpen(false)}
                 aria-label="Cerrar ticket"
-                className="inline-flex h-8 w-8 items-center justify-center text-white/55 hover:text-white md:hidden"
+                className="inline-flex h-11 w-11 items-center justify-center text-white/75 hover:text-white md:hidden"
               >
                 <CariIcon name="x" size={16} />
               </button>
             </div>
           </div>
 
-          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5 pr-2">
+          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5 md:pr-2">
             {lines.length === 0 ? (
               <div className="flex min-h-24 flex-col items-center justify-center text-center">
                 <span className="text-white/15">
@@ -554,7 +562,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
         aria-label={`Abrir ronda, ${count} ítems, total ${usd(total)}`}
         className={`${
           ticketOpen ? "hidden" : "flex"
-        } fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] md:hidden`}
+        } fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[45] min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] md:hidden`}
       >
         <span className="relative flex h-9 w-9 items-center justify-center bg-black/10">
           <CariIcon name="bag" size={18} />

@@ -1,23 +1,25 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Card, Spinner } from "../gm/ui";
 import { CariIcon } from "../ui/CariIcon";
 import { StaffHeader } from "./StaffHeader";
 import { STAFF_AUTH_LOCKED, nextStaffFailState, normalizeStaffEmail } from "../../lib/staffSignIn";
 
 const fieldClass =
-  "w-full border bg-black/50 px-4 py-3.5 text-[16px] text-white placeholder:text-white/28 transition [appearance:none] focus:outline-none disabled:opacity-50";
+  "w-full border bg-black/50 px-4 py-3.5 text-[16px] text-white placeholder:text-white/45 transition [appearance:none] focus:outline-none disabled:opacity-50";
 
 function fieldBorder(invalid: boolean) {
   return invalid
     ? "border-red-400/55 focus:border-red-300"
-    : "border-white/12 focus:border-[var(--color-orange)]/70";
+    : "border-white/15 focus:border-[var(--color-orange)]/70";
 }
 
 export function StaffChrome({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-1 flex-col bg-[var(--color-bg)] text-white">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader gateLabel="Acceso interno" />
-      <div className="flex flex-1 flex-col items-center justify-center px-5 py-10">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <div className="m-auto w-full flex justify-center">{children}</div>
+      </div>
     </div>
   );
 }
@@ -42,6 +44,7 @@ export function StaffSignIn({
   const emailId = useId();
   const passId = useId();
   const errId = useId();
+  const emailRef = useRef<HTMLInputElement | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
@@ -49,6 +52,13 @@ export function StaffSignIn({
   const [fails, setFails] = useState(0);
   const [lockedUntil, setLockedUntil] = useState(0);
   const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia("(pointer: fine)").matches) {
+      emailRef.current?.focus();
+    }
+  }, []);
 
   const locked = Date.now() < lockedUntil;
   const waitSec = locked ? Math.max(1, Math.ceil((lockedUntil - Date.now()) / 1000)) : 0;
@@ -87,20 +97,20 @@ export function StaffSignIn({
         <h1 className="font-display text-[1.85rem] uppercase leading-none tracking-[-0.03em] text-white">
           {heading}
         </h1>
-        <p className="mt-2.5 text-[14px] leading-relaxed text-white/50">{hint}</p>
+        <p className="mt-2.5 text-[14px] leading-relaxed text-white/65">{hint}</p>
 
-        <form className="mt-7" onSubmit={(e) => void submit(e)} noValidate>
+        <form className="mt-6" onSubmit={(e) => void submit(e)} noValidate>
           <div className="space-y-4">
             <div>
-              <label htmlFor={emailId} className="text-[13px] font-medium text-white/70">
+              <label htmlFor={emailId} className="text-[13px] font-medium text-white/80">
                 Correo
               </label>
               <input
+                ref={emailRef}
                 id={emailId}
                 name="email"
                 type="email"
                 inputMode="email"
-                autoFocus
                 autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -194,7 +204,7 @@ export function StaffSignIn({
 
         {extra && <div className="mt-4">{extra(normalizeStaffEmail(email))}</div>}
 
-        <p className="mt-5 text-[13px] leading-relaxed text-white/35">
+        <p className="mt-5 text-[13px] leading-relaxed text-white/55">
           El acceso lo asigna un administrador. No hay alta pública.
         </p>
       </Card>
