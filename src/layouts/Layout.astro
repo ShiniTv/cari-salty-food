@@ -248,8 +248,11 @@ const restaurantLd = {
           transform var(--duration-base) var(--ease-out);
         pointer-events: none;
       }
-      body:not(.cari-cart-active) .cari-toast {
+      body:not(.cari-cart-active):not(.cari-order-bar-active) .cari-toast {
         bottom: max(1.25rem, env(safe-area-inset-bottom));
+      }
+      body.cari-cart-active.cari-order-bar-active .cari-toast {
+        bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + var(--cart-bar-h, 5.5rem) + 4.25rem);
       }
       .cari-toast.cari-toast-visible {
         opacity: 1;

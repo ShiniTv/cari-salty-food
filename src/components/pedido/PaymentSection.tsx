@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   computePaymentAmount,
   extractCopyFields,
@@ -7,6 +7,7 @@ import {
   type MetodoPagoPublic,
 } from "../../lib/metodosPago";
 import type { PedidoEstado } from "../../lib/orders";
+import { readPaymentDraft, savePaymentDraft } from "../../lib/orderPersistence";
 import { CariIcon } from "../ui/CariIcon";
 
 export type LegacyPagoInfo = {
@@ -76,6 +77,7 @@ function CopyButton({
 }
 
 export function PaymentSection({
+  codigo,
   estado,
   totalUsd,
   totalBs,
@@ -92,6 +94,7 @@ export function PaymentSection({
   uploadMsg,
   onUpload,
 }: {
+  codigo: string;
   estado: PedidoEstado;
   totalUsd: number;
   totalBs: number | null;
@@ -113,16 +116,30 @@ export function PaymentSection({
     return metodos[0]?.id ?? "";
   });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const hydratedDraftRef = useRef(false);
 
   useEffect(() => {
     if (metodos.length === 0) return;
+    if (!hydratedDraftRef.current) {
+      hydratedDraftRef.current = true;
+      const draft = readPaymentDraft(codigo);
+      if (draft?.metodoPagoId && metodos.some((m) => m.id === draft.metodoPagoId)) {
+        setSelectedId(draft.metodoPagoId);
+        return;
+      }
+    }
     if (selectedId && metodos.some((m) => m.id === selectedId)) return;
     if (savedMetodoId && metodos.some((m) => m.id === savedMetodoId)) {
       setSelectedId(savedMetodoId);
     } else {
       setSelectedId(metodos[0].id);
     }
-  }, [metodos, savedMetodoId, selectedId]);
+  }, [codigo, metodos, savedMetodoId, selectedId]);
+
+  function selectMetodo(id: string) {
+    setSelectedId(id);
+    savePaymentDraft(codigo, { metodoPagoId: id });
+  }
 
   const selected = metodos.find((m) => m.id === selectedId) ?? metodos[0] ?? null;
 
@@ -176,7 +193,7 @@ export function PaymentSection({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setSelectedId(m.id)}
+                    onClick={() => selectMetodo(m.id)}
                     className={`flex min-h-11 items-center justify-between gap-2 border px-3 py-2 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
                       active
                         ? "border-[var(--color-orange)] bg-[var(--color-orange)]/12 text-white"

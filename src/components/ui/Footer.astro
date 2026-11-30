@@ -79,7 +79,11 @@ const legal = [
 </footer>
 
 <style is:global>
-  body.cari-cart-active .cari-footer {
+  body.cari-cart-active .cari-footer,
+  body.cari-order-bar-active .cari-footer {
     padding-bottom: calc(var(--cart-bar-h, 5.5rem) + env(safe-area-inset-bottom));
+  }
+  body.cari-cart-active.cari-order-bar-active .cari-footer {
+    padding-bottom: calc(var(--cart-bar-h, 5.5rem) + 4.5rem + env(safe-area-inset-bottom));
   }
 </style>

@@ -4,9 +4,19 @@ import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
 import { cartStore } from "../../lib/cart";
+import {
+  activeOrderStore,
+  clearJustCreatedOrder,
+  clearPaymentDraft,
+  isTerminalPedidoEstado,
+  readJustCreatedOrder,
+  readPaymentDraft,
+  savePaymentDraft,
+  type JustCreatedOrder,
+} from "../../lib/orderPersistence";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
-import { CariIcon } from "../ui/CariIcon";
+import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { DeliveryTracker } from "./DeliveryTracker";
 import { PaymentSection, type LegacyPagoInfo, type UsdtRateInfo } from "./PaymentSection";
 import { PedidoPortalSkeleton } from "../ui/Skeletons";
@@ -80,24 +90,67 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
   const [uploading, setUploading] = useState(false);
   const [referencia, setReferencia] = useState("");
   const [uploadMsg, setUploadMsg] = useState("");
+  const [justCreated, setJustCreated] = useState<JustCreatedOrder | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const fileId = useId();
+
+  useEffect(() => {
+    const draft = readPaymentDraft(codigo);
+    if (draft?.referencia) {
+      setReferencia(draft.referencia);
+    }
+    setJustCreated(readJustCreatedOrder(codigo));
+  }, [codigo]);
+
+  const handleReferenciaChange = useCallback(
+    (val: string) => {
+      setReferencia(val);
+      savePaymentDraft(codigo, { referencia: val });
+    },
+    [codigo],
+  );
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
+        if (res.status === 404) {
+          activeOrderStore.clearIfMatches(codigo);
+          clearPaymentDraft(codigo);
+          clearJustCreatedOrder(codigo);
+          setJustCreated(null);
+        }
         setErrorKind(res.status === 404 ? "not_found" : "network");
         setError(data.error || (res.status === 404 ? "Pedido no encontrado" : "No se pudo consultar el pedido"));
         setPedido(null);
         return;
       }
-      setPedido(data.pedido);
+      const loaded = data.pedido as PortalPedido;
+      setPedido(loaded);
       setPago(data.pago);
       setMetodosPago(Array.isArray(data.metodos_pago) ? data.metodos_pago : []);
       setUsdt(data.usdt ?? null);
       setError("");
       setErrorKind("");
+
+      if (isTerminalPedidoEstado(loaded.estado)) {
+        activeOrderStore.clearIfMatches(loaded.codigo);
+        clearPaymentDraft(loaded.codigo);
+        clearJustCreatedOrder(loaded.codigo);
+        setJustCreated(null);
+      } else {
+        activeOrderStore.save({
+          codigo: loaded.codigo,
+          estado: loaded.estado,
+          estado_label: ESTADO_LABELS[loaded.estado] || loaded.estado_label,
+          total: loaded.total_estimado,
+        });
+        if (loaded.estado !== "nuevo") {
+          clearJustCreatedOrder(loaded.codigo);
+          setJustCreated(null);
+        }
+      }
     } catch {
       setErrorKind("network");
       setError("No se pudo conectar para cargar el pedido. Revisá tu señal e intentá de nuevo.");
@@ -106,10 +159,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     }
   }, [codigo]);
 
-  const isTerminal =
-    pedido?.estado === "entregado" ||
-    pedido?.estado === "cancelado" ||
-    pedido?.estado === "no_disponible";
+  const isTerminal = isTerminalPedidoEstado(pedido?.estado);
 
   useEffect(() => {
     void load();
@@ -147,6 +197,8 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       if (!res.ok || !data.ok) {
         setUploadMsg(data.error || "No se pudo subir");
       } else {
+        clearPaymentDraft(codigo);
+        setReferencia("");
         setUploadMsg("Comprobante enviado");
         await load();
       }
@@ -154,6 +206,16 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       setUploadMsg("Error de red al subir");
     }
     setUploading(false);
+  }
+
+  async function copyOrderCode(codeToCopy: string) {
+    try {
+      await navigator.clipboard.writeText(codeToCopy);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      // Clipboard API unavailable
+    }
   }
 
   if (loading) {
@@ -219,16 +281,82 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       <header className="text-center">
         <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
         <p className="mt-3 text-[12px] font-medium uppercase tracking-[0.16em] text-white/40">Pedido</p>
-        <h1 className="mt-2 font-display text-[2rem] uppercase tracking-wide text-white">{pedido.codigo}</h1>
-        <p className="mt-3 inline-flex rounded-[var(--radius-cta)] bg-[var(--color-border)] px-4 py-1.5 text-[13px] font-medium text-white/80">
-          {ESTADO_LABELS[estado] || pedido.estado_label}
-        </p>
+        <div className="mt-2 inline-flex items-center justify-center gap-2">
+          <h1 className="font-display text-[2rem] uppercase tracking-wide text-white">{pedido.codigo}</h1>
+          <button
+            type="button"
+            onClick={() => void copyOrderCode(pedido.codigo)}
+            aria-label={`Copiar código ${pedido.codigo}`}
+            className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-chip)] border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-medium text-white/70 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+          >
+            <CariMorphIcon from="copy" to="check" active={copiedCode} size={13} />
+            {copiedCode ? "Copiado" : "Copiar"}
+          </button>
+        </div>
+        <div>
+          <p className="mt-3 inline-flex rounded-[var(--radius-cta)] bg-[var(--color-border)] px-4 py-1.5 text-[13px] font-medium text-white/80">
+            {ESTADO_LABELS[estado] || pedido.estado_label}
+          </p>
+        </div>
         <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-white/55">
           {estado === "no_disponible" && pedido.motivo
             ? pedido.motivo
             : calmCopy[estado] || pedido.estado_label}
         </p>
       </header>
+
+      {justCreated && (
+        <section
+          aria-label="Pedido confirmado"
+          className="mt-6 border border-[var(--color-orange)]/35 bg-[var(--color-orange)]/10 px-4 py-3.5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-white">Pedido enviado y guardado</p>
+              <p className="mt-1 text-[12px] leading-relaxed text-white/70">
+                Podés recargar o cambiar de app sin perderlo. Si querés, avisá al local por WhatsApp.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearJustCreatedOrder(pedido.codigo);
+                setJustCreated(null);
+              }}
+              aria-label="Cerrar aviso de confirmación"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-white/60 transition hover:text-white"
+            >
+              <CariIcon name="x" size={14} />
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href={buildWhatsAppUrl(justCreated.items, {
+                nombre: justCreated.nombre || pedido.nombre_cliente || undefined,
+                telefono: justCreated.telefono || undefined,
+                notas: justCreated.notas,
+                tipo: justCreated.tipo,
+                codigo: pedido.codigo,
+                portalUrl: shareUrl,
+                usdVes: pedido.tasa_usd_ves ?? undefined,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent("cari:analytics", {
+                    detail: { event: "pedido_aviso_whatsapp", codigo: pedido.codigo },
+                  }),
+                );
+              }}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              <CariIcon name="chat" size={14} />
+              Avisar por WhatsApp
+            </a>
+          </div>
+        </section>
+      )}
 
       {estado !== "no_disponible" && estado !== "cancelado" && (
         <ol className="mt-8 grid grid-cols-4 gap-2" aria-label="Progreso del pedido">
@@ -333,6 +461,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
 
         {canPay && (metodosPago.length > 0 || pago) ? (
           <PaymentSection
+            codigo={pedido.codigo}
             estado={estado}
             totalUsd={pedido.total_estimado}
             totalBs={pedido.total_bs}
@@ -344,7 +473,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             hasComprobante={pedido.comprobante_url}
             fileId={fileId}
             referencia={referencia}
-            onReferenciaChange={setReferencia}
+            onReferenciaChange={handleReferenciaChange}
             uploading={uploading}
             uploadMsg={uploadMsg}
             onUpload={(e, metodoPagoId) => void onUpload(e, metodoPagoId)}

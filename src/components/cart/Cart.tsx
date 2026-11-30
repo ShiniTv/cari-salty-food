@@ -1,11 +1,24 @@
 ﻿import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useCart } from "../../lib/cart";
+import { cartStore, useCart } from "../../lib/cart";
 import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatVes, toVes } from "../../lib/money";
 import { modifiersKey, parseModifierGroups, type ModifierGroup } from "../../lib/modificadores";
+import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
+import {
+  activeOrderStore,
+  clearCheckoutDraft,
+  isTerminalPedidoEstado,
+  readCheckoutDraft,
+  readCheckoutWasOpen,
+  saveCheckoutDraft,
+  saveJustCreatedOrder,
+  setCheckoutWasOpen,
+  useActiveOrder,
+  type CheckoutCouponDraft,
+} from "../../lib/orderPersistence";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
@@ -48,14 +61,9 @@ const kicker = "text-[10.5px] font-medium uppercase tracking-[0.16em] text-white
 const ctaClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
 
-type SuccessState = {
-  codigo: string;
-  total: number;
-  stored: boolean;
-};
-
 export function CartTicket() {
   const { lines, total, count, setQty, remove, clear, add, revalidate } = useCart();
+  const { order: activeOrder, dismissed: activeOrderDismissed } = useActiveOrder();
   const [open, setOpen] = useState(false);
   const [sheetView, setSheetView] = useState<1 | 2 | 3>(1);
   const [nombre, setNombre] = useState("");
@@ -69,13 +77,7 @@ export function CartTicket() {
   const [zonas, setZonas] = useState<DeliveryZona[]>([]);
   const [descuentoPct, setDescuentoPct] = useState(0);
   const [cuponInput, setCuponInput] = useState("");
-  const [cuponApplied, setCuponApplied] = useState<{
-    codigo: string;
-    tipo: "pct" | "fijo";
-    valor: number;
-    minimo_usd: number;
-    label: string;
-  } | null>(null);
+  const [cuponApplied, setCuponApplied] = useState<CheckoutCouponDraft | null>(null);
   const [cuponBusy, setCuponBusy] = useState(false);
   const [cuponError, setCuponError] = useState("");
   const [shopOpen, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
@@ -89,9 +91,7 @@ export function CartTicket() {
     direccion?: string;
     zona?: string;
   }>({});
-  const [success, setSuccess] = useState<SuccessState | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [catalogStatus, setCatalogStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [suggestionModItem, setSuggestionModItem] = useState<MenuItem | null>(null);
@@ -104,6 +104,8 @@ export function CartTicket() {
   const telefonoRef = useRef<HTMLInputElement>(null);
   const direccionRef = useRef<HTMLInputElement>(null);
   const justAddedRef = useRef<number | undefined>(undefined);
+  const draftHydratedRef = useRef(false);
+  const lastOrderRefreshRef = useRef(0);
   const titleId = useId();
   const errorId = useId();
   const nombreErrId = useId();
@@ -206,26 +208,142 @@ export function CartTicket() {
   }
 
   useEffect(() => {
+    const draft = readCheckoutDraft();
+    if (draft) {
+      setSheetView(draft.sheetView);
+      setTipo(draft.tipo);
+      setZonaId(draft.zonaId);
+      setDireccion(draft.direccion);
+      setPin(draft.pin);
+      setReferencia(draft.referencia);
+      setNombre(draft.nombre);
+      setTelefono(draft.telefono);
+      setNotas(draft.notas);
+      setCuponInput(draft.cuponInput);
+      setCuponApplied(draft.cuponApplied);
+    }
+    if (readCheckoutWasOpen() && cartStore.getSnapshot().length > 0) {
+      setOpen(true);
+    } else {
+      setCheckoutWasOpen(false);
+    }
+    draftHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    const hasAnyInput = Boolean(
+      sheetView > 1 ||
+        tipo !== "delivery" ||
+        zonaId ||
+        direccion ||
+        pin ||
+        referencia ||
+        nombre ||
+        telefono ||
+        notas ||
+        cuponInput ||
+        cuponApplied,
+    );
+    if (!hasAnyInput) return;
+    saveCheckoutDraft({
+      sheetView,
+      tipo,
+      zonaId,
+      direccion,
+      pin,
+      referencia,
+      nombre,
+      telefono,
+      notas,
+      cuponInput,
+      cuponApplied,
+    });
+  }, [sheetView, tipo, zonaId, direccion, pin, referencia, nombre, telefono, notas, cuponInput, cuponApplied]);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    setCheckoutWasOpen(open && count > 0);
+  }, [open, count]);
+
+  useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener("cari:cart-open", onOpen);
     return () => window.removeEventListener("cari:cart-open", onOpen);
   }, []);
 
-  // Persisted island: close the sheet on ClientRouter swaps so Lenis/body lock
-  // never leaks across pages, and the dock stays as a quiet floating CTA.
+  // Persisted island: close the sheet on ClientRouter swaps (not initial reloads)
+  // so Lenis/body lock never leaks across pages, while keeping typed checkout fields.
   useEffect(() => {
-    const onNav = () => {
+    const onSwap = () => {
       setOpen(false);
-      setSheetView(1);
-      setSuccess(null);
+      setCheckoutWasOpen(false);
       setServerError("");
       setFieldErrors({});
       document.body.style.overflow = "";
       setLenisLocked(false);
     };
-    document.addEventListener("astro:page-load", onNav);
-    return () => document.removeEventListener("astro:page-load", onNav);
+    document.addEventListener("astro:after-swap", onSwap);
+    return () => document.removeEventListener("astro:after-swap", onSwap);
   }, []);
+
+  const showActiveOrderBar = Boolean(activeOrder && !activeOrderDismissed);
+
+  useEffect(() => {
+    document.body.classList.toggle("cari-order-bar-active", showActiveOrderBar);
+    return () => {
+      document.body.classList.remove("cari-order-bar-active");
+    };
+  }, [showActiveOrderBar]);
+
+  useEffect(() => {
+    if (!activeOrder) return;
+    const codigo = activeOrder.codigo;
+    const updatedAt = activeOrder.updatedAt;
+    let cancelled = false;
+
+    const refresh = async () => {
+      const now = Date.now();
+      if (now - Math.max(updatedAt, lastOrderRefreshRef.current) < 30_000) return;
+      lastOrderRefreshRef.current = now;
+      try {
+        const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}`);
+        if (cancelled) return;
+        if (res.status === 404) {
+          activeOrderStore.clearIfMatches(codigo);
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        const pedido = data?.pedido as
+          | { estado?: PedidoEstado; estado_label?: string; total_estimado?: number }
+          | undefined;
+        if (!data?.ok || !pedido?.estado) return;
+        if (isTerminalPedidoEstado(pedido.estado)) {
+          activeOrderStore.clearIfMatches(codigo);
+        } else {
+          activeOrderStore.syncStatus(
+            codigo,
+            pedido.estado,
+            pedido.estado_label,
+            typeof pedido.total_estimado === "number" ? pedido.total_estimado : undefined,
+          );
+        }
+      } catch {
+        // Transient network error: keep showing last known active order state.
+      }
+    };
+
+    void refresh();
+    const onVisibility = () => {
+      if (!document.hidden) void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [activeOrder?.codigo, activeOrder?.updatedAt]);
 
   const fetchLiveCatalog = useCallback(async () => {
     setCatalogStatus("loading");
@@ -333,7 +451,6 @@ export function CartTicket() {
   function closeSheet() {
     setOpen(false);
     setSheetView(1);
-    setSuccess(null);
     setServerError("");
     setFieldErrors({});
     setLeaving(null);
@@ -450,54 +567,37 @@ export function CartTicket() {
           detail: { event: "pedido_creado", total: serverTotal, count, codigo },
         }),
       );
+      activeOrderStore.save({
+        codigo,
+        estado: "nuevo",
+        estado_label: ESTADO_LABELS.nuevo,
+        total: serverTotal,
+      });
+      saveJustCreatedOrder({
+        codigo,
+        total: serverTotal,
+        tipo,
+        nombre: nombre.trim(),
+        telefono: telefono.trim(),
+        notas: notas.trim() || undefined,
+        items: snapshotRef.current,
+      });
       clear();
+      clearCheckoutDraft();
       setCuponApplied(null);
       setCuponInput("");
       setCuponError("");
-      setSuccess({ codigo, total: serverTotal, stored: true });
+      setOpen(false);
+      setSheetView(1);
+      releaseScrollLock();
+      window.location.assign(pedidoPortalPath(codigo));
+      return;
     } catch {
       setServerError(
         "Sin conexión. Revisá tu red o escribinos por WhatsApp con el detalle del pedido.",
       );
     }
     setSending(false);
-  }
-
-  function goToPortal() {
-    if (!success) return;
-    window.location.href = pedidoPortalPath(success.codigo);
-  }
-
-  function notifyWhatsApp() {
-    if (!success) return;
-    const portalUrl = `${window.location.origin}${pedidoPortalPath(success.codigo)}`;
-    const url = buildWhatsAppUrl(snapshotRef.current, {
-      nombre,
-      telefono,
-      notas: notas || undefined,
-      tipo,
-      codigo: success.codigo,
-      portalUrl,
-      usdVes: usdVes ?? undefined,
-    });
-    window.dispatchEvent(
-      new CustomEvent("cari:analytics", {
-        detail: { event: "pedido_aviso_whatsapp", codigo: success.codigo },
-      }),
-    );
-    const opened = window.open(url, "_blank", "noopener,noreferrer");
-    if (!opened) window.location.href = url;
-  }
-
-  async function copyCode() {
-    if (!success) return;
-    try {
-      await navigator.clipboard.writeText(success.codigo);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // clipboard unavailable
-    }
   }
 
   function fallbackWhatsApp() {
@@ -507,51 +607,89 @@ export function CartTicket() {
     if (!opened) window.location.href = url;
   }
 
-  const showBar = count > 0 && !success;
+  const showBar = count > 0;
 
-  if (count === 0 && !success && !open) return null;
+  if (count === 0 && !open && !showActiveOrderBar) return null;
 
   return (
     <>
-      {showBar && (
+      {(showBar || showActiveOrderBar) && (
         <>
           <div
             className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-28 bg-gradient-to-t from-[var(--color-bg)] via-[var(--color-bg)]/60 to-transparent"
             aria-hidden="true"
           />
-          <button
-            ref={openerRef}
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
-            className="group cari-frost fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[45] flex -translate-x-1/2 items-center gap-3.5 rounded-[var(--radius-lg)] py-2.5 pl-3 pr-4 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/18 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
-          >
-            <span className="relative flex items-center justify-center">
-              <span className="flex h-9 w-9 items-center justify-center text-white/90">
-                <CariIcon name="bag" size={18} />
-              </span>
-              <span
-                key={count}
-                className="cari-pop absolute -right-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[10px] font-bold leading-none text-black ring-2 ring-[var(--color-surface)]"
+          <div className="pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[45] flex w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center gap-2">
+            {showActiveOrderBar && activeOrder && (
+              <div className="pointer-events-auto cari-frost flex w-full items-center gap-2 rounded-[var(--radius-lg)] py-2 pl-3 pr-1.5 shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-orange)]/35">
+                <a
+                  href={pedidoPortalPath(activeOrder.codigo)}
+                  aria-label={`Seguir pedido ${activeOrder.codigo}, ${activeOrder.estado_label}`}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-orange)] motion-safe:animate-pulse"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-[12px] font-semibold tracking-tight text-white">
+                      Pedido <span className="font-mono text-[var(--color-orange)]">{activeOrder.codigo}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px] text-white/65">
+                      {activeOrder.estado_label}
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-2.5 py-1 text-[11.5px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]">
+                    Seguir ›
+                  </span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => activeOrderStore.dismiss(activeOrder.codigo)}
+                  aria-label={`Ocultar barra del pedido ${activeOrder.codigo}`}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-white/50 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                >
+                  <CariIcon name="x" size={14} />
+                </button>
+              </div>
+            )}
+
+            {showBar && (
+              <button
+                ref={openerRef}
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
+                className="pointer-events-auto group cari-frost flex items-center gap-3.5 rounded-[var(--radius-lg)] py-2.5 pl-3 pr-4 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/18 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
               >
-                {count}
-              </span>
-            </span>
+                <span className="relative flex items-center justify-center">
+                  <span className="flex h-9 w-9 items-center justify-center text-white/90">
+                    <CariIcon name="bag" size={18} />
+                  </span>
+                  <span
+                    key={count}
+                    className="cari-pop absolute -right-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-[var(--color-orange)] px-1 text-[10px] font-bold leading-none text-black ring-2 ring-[var(--color-surface)]"
+                  >
+                    {count}
+                  </span>
+                </span>
 
-            <span className="flex min-w-0 flex-col items-start leading-none">
-              <span className="text-[13px] font-medium tracking-tight text-white">Ver pedido</span>
-              <span className="mt-1 text-[11px] text-white/65">
-                {count} {count === 1 ? "ítem" : "ítems"}
-              </span>
-            </span>
+                <span className="flex min-w-0 flex-col items-start leading-none">
+                  <span className="text-[13px] font-medium tracking-tight text-white">Ver pedido</span>
+                  <span className="mt-1 text-[11px] text-white/65">
+                    {count} {count === 1 ? "ítem" : "ítems"}
+                  </span>
+                </span>
 
-            <span
-              key={total}
-              className="cari-pop ml-1 border-l border-white/10 pl-3.5 text-[14px] font-semibold tabular-nums tracking-tight text-white"
-            >
-              {formatPrice(total)}
-            </span>
-          </button>
+                <span
+                  key={total}
+                  className="cari-pop ml-1 border-l border-white/10 pl-3.5 text-[14px] font-semibold tabular-nums tracking-tight text-white"
+                >
+                  {formatPrice(total)}
+                </span>
+              </button>
+            )}
+          </div>
         </>
       )}
 
@@ -576,9 +714,9 @@ export function CartTicket() {
                   id={titleId}
                   className="font-display text-[1.35rem] uppercase leading-none tracking-tight text-white"
                 >
-                  {success ? "Pedido listo" : "Tu pedido"}
+                  Tu pedido
                 </h2>
-                {!success && count > 0 && (
+                {count > 0 && (
                   <p className="mt-1 text-[12px] text-white/65">
                     Paso {sheetView} de 3 · {count} {count === 1 ? "ítem" : "ítems"}
                   </p>
@@ -589,96 +727,7 @@ export function CartTicket() {
               </button>
             </header>
 
-            {success ? (
-              <div className="cari-scroll-ghost flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-5" data-lenis-prevent>
-                <div className="flex flex-col items-center text-center">
-                  <p className="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
-                  <h3 className="mt-4 font-display text-2xl uppercase leading-none tracking-tight text-white">
-                    Pedido confirmado
-                  </h3>
-                  <p className="mt-2 max-w-[16rem] text-[13px] leading-relaxed text-white/50">
-                    Guardá el código y seguí tu pedido en el enlace.
-                  </p>
-
-                  <div className="cari-frost mt-6 w-full rounded-[var(--radius-lg)] px-5 py-5 text-left ring-1 ring-white/10">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={kicker}>Código</span>
-                      <button
-                        type="button"
-                        onClick={copyCode}
-                        className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-white/50 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                      >
-                        <CariMorphIcon from="copy" to="check" active={copied} size={14} />
-                        {copied ? "Copiado" : "Copiar"}
-                      </button>
-                    </div>
-                    <p className="mt-2 text-center font-display text-[2rem] leading-none tracking-wide text-[var(--color-orange)]">
-                      {success.codigo}
-                    </p>
-                    <p className="mt-3 text-center text-[14px] text-white/55">
-                      Total estimado {formatPrice(success.total)}
-                      {usdVes != null && (
-                        <span className="ml-1.5">· ≈ {formatVes(toVes(success.total, usdVes))} Bs</span>
-                      )}
-                    </p>
-                    <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-4 text-[13px]">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-white/45">Modalidad</span>
-                        <span className="font-medium text-white">
-                          {tipo === "delivery" ? "Delivery" : "Pick-up"}
-                        </span>
-                      </div>
-                      {tipo === "delivery" && direccion && (
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="text-white/45">Dirección</span>
-                          <span className="max-w-[60%] truncate text-right font-medium text-white">
-                            {direccion}
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-white/45">Contacto</span>
-                        <span className="truncate font-medium text-white">
-                          {nombre} · {telefono}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {!success.stored && (
-                    <p className="mt-3 text-[12px] text-amber-200/80">
-                      Guardado localmente; el panel puede no verlo aún. Avisá por WhatsApp con el código.
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-auto space-y-2.5 pt-6">
-                  <button
-                    type="button"
-                    onClick={goToPortal}
-                    className={ctaClass}
-                  >
-                    <CariIcon name="bag" size={16} />
-                    Ver mi pedido
-                  </button>
-                  <button
-                    type="button"
-                    onClick={notifyWhatsApp}
-                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] border border-white/12 text-[13px] font-medium text-white/70 transition hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                  >
-                    <CariIcon name="chat" size={15} />
-                    Avisar por WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={closeSheet}
-                    className="w-full py-1 text-center text-[13px] font-medium text-[var(--color-muted)] transition hover:text-[var(--color-white)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                  >
-                    Seguir comprando
-                  </button>
-                </div>
-              </div>
-            ) : count === 0 ? (
+            {count === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center sm:px-5">
                 <p className="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">cari</p>
                 <p className="mt-4 font-display text-2xl uppercase text-white">Tu pedido está vacío</p>
