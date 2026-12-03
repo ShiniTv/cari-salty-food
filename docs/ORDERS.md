@@ -10,6 +10,7 @@ Implementación: `src/lib/orders.ts`, `src/lib/whatsapp.ts`, `src/pages/api/pedi
 | `nuevo` | Nuevo — esperando local | Acaba de crearse |
 | `disponible` | Disponible | El local lo confirma |
 | `no_disponible` | No disponible | El local rechaza/marca no disponible |
+| `ajuste_pendiente` | Esperando tu cambio | Recepción marcó ítem(s) no disponibles; el cliente responde en el portal |
 | `esperando_pago` | Esperando tu pago | Se muestra la info de pago y el portal habilita comprobante |
 | `pago_en_revision` | Comprobante en revisión | Cliente subió el comprobante |
 | `pagado` | Pago confirmado | |
@@ -19,7 +20,21 @@ Implementación: `src/lib/orders.ts`, `src/lib/whatsapp.ts`, `src/pages/api/pedi
 | `entregado` | Entregado | |
 | `cancelado` | Cancelado | |
 
-`PEDIDO_ESTADOS` + `ESTADO_LABELS` viven en `src/lib/orders.ts`. El check de estados está en la migración `0003`.
+`PEDIDO_ESTADOS` + `ESTADO_LABELS` viven en `src/lib/orders.ts`. El check de estados está en las migraciones de pedidos (incluye `ajuste_pendiente`).
+
+### Ajuste por ítem (recepción → cliente)
+
+1. Pedido en `nuevo` (canal `web` o `mesa`).
+2. Recepción en POS → **Pedir cambio al cliente** (`POST /api/pos/pedidos/ajuste`) escribe `ajuste_json` y pasa a `ajuste_pendiente`.
+3. Cliente en `/pedido/[codigo]` elige quitar / sustituir / cancelar (`POST /api/pedidos/[codigo]/ajuste`).
+4. El server recalcula con service role. Siguiente estado: `esperando_pago` (delivery/pickup), `en_preparacion` (local), o `cancelado`.
+
+### Pedido en mesa (QR)
+
+- Cada mesa tiene `qr_token`; la URL pública es `/m/<token>`.
+- Anónimo: fija sesión de mesa en el carrito (`tipo: local`) y va a `/menu`.
+- Staff con acceso a `/salon`: redirige a `/salon?mesa=<id>`.
+- `POST /api/pedidos` con `tipo: "local"` + `mesa_token` (nunca un `mesa_id` crudo del cliente) inserta `canal: "mesa"` y arranca en `nuevo`. Al confirmar sin ajuste → cocina (cuenta abierta).
 
 ## 2. API
 
@@ -34,10 +49,11 @@ Implementación: `src/lib/orders.ts`, `src/lib/whatsapp.ts`, `src/pages/api/pedi
   "nombre_cliente": "Nombre",
   "telefono": "0426…",
   "notas": "…",                      // opcional
-  "tipo": "delivery" | "pickup",
+  "tipo": "delivery" | "pickup" | "local",
   "direccion": "…",                  // requerida si tipo === "delivery"
   "lat": 7.8836, "lng": -67.4706,    // opcional, pin del mapa (solo delivery; se descarta si es inválido)
-  "referencia": "Casa verja negra"   // opcional, máx 240 (solo delivery)
+  "referencia": "Casa verja negra",  // opcional, máx 240 (solo delivery)
+  "mesa_token": "…"                  // requerido si tipo === "local" (token del QR; el server resuelve mesa_id)
 }
 ```
 

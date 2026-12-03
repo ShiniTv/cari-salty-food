@@ -48,6 +48,7 @@ export type Database = {
           capacidad: number | null;
           activa: boolean;
           sort_order: number;
+          qr_token: string;
           created_at: string;
         };
         Insert: {
@@ -58,6 +59,7 @@ export type Database = {
           capacidad?: number | null;
           activa?: boolean;
           sort_order?: number;
+          qr_token?: string;
         };
         Update: Partial<Database["public"]["Tables"]["mesas"]["Insert"]>;
         Relationships: [];
@@ -151,6 +153,7 @@ export type Database = {
           comprobante_at: string | null;
           pago_referencia: string | null;
           motivo: string | null;
+          ajuste_json: Json | null;
           canal: string;
           mesa: string | null;
           mesa_id: string | null;
@@ -194,6 +197,7 @@ export type Database = {
           comprobante_at?: string | null;
           pago_referencia?: string | null;
           motivo?: string | null;
+          ajuste_json?: Json | null;
           canal?: string;
           mesa?: string | null;
           mesa_id?: string | null;

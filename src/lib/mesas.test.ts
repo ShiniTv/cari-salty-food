@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   createMesaSchema,
   formatMesaLabel,
+  generateMesaQrToken,
+  mesaPublicPath,
   mesaStatusFromEstados,
   updateMesaSchema,
 } from "./mesas";
@@ -30,8 +32,20 @@ describe("mesaStatusFromEstados", () => {
     expect(mesaStatusFromEstados(["en_preparacion", "entregado"])).toBe("cocina");
   });
 
+  it("treats ajuste_pendiente as cocina", () => {
+    expect(mesaStatusFromEstados(["ajuste_pendiente"])).toBe("cocina");
+  });
+
   it("returns servido when all orders are delivered", () => {
     expect(mesaStatusFromEstados(["entregado"])).toBe("servido");
+  });
+});
+
+describe("mesa QR helpers", () => {
+  it("generates opaque tokens and public paths", () => {
+    const token = generateMesaQrToken();
+    expect(token.length).toBeGreaterThanOrEqual(16);
+    expect(mesaPublicPath(token)).toBe(`/m/${encodeURIComponent(token)}`);
   });
 });
 

@@ -23,7 +23,7 @@ export function buildWhatsAppMessage(
     nombre?: string;
     telefono?: string;
     notas?: string;
-    tipo?: "delivery" | "pickup";
+    tipo?: "delivery" | "pickup" | "local";
     codigo?: string;
     portalUrl?: string;
     /** Official USD/VES rate to include the Bs equivalent of the total. */
@@ -45,7 +45,13 @@ export function buildWhatsAppMessage(
   const meta: string[] = [];
   if (opts?.codigo) meta.push(`Código: ${opts.codigo}`);
   if (opts?.portalUrl) meta.push(`Seguimiento: ${opts.portalUrl}`);
-  if (opts?.tipo) meta.push(`Tipo: ${opts.tipo === "delivery" ? "Delivery" : "Pick-up"}`);
+  if (opts?.tipo) {
+    meta.push(
+      `Tipo: ${
+        opts.tipo === "delivery" ? "Delivery" : opts.tipo === "local" ? "En local" : "Pick-up"
+      }`,
+    );
+  }
   if (opts?.nombre) meta.push(`Nombre: ${opts.nombre}`);
   if (opts?.telefono) meta.push(`Teléfono: ${opts.telefono}`);
   if (opts?.notas) meta.push(`Notas: ${opts.notas}`);
@@ -62,7 +68,7 @@ export function buildWhatsAppUrl(
     nombre?: string;
     telefono?: string;
     notas?: string;
-    tipo?: "delivery" | "pickup";
+    tipo?: "delivery" | "pickup" | "local";
     codigo?: string;
     portalUrl?: string;
     usdVes?: number;

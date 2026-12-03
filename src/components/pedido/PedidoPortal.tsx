@@ -54,7 +54,11 @@ type PortalPedido = {
 };
 
 const MACRO_PHASES = [
-  { id: "recibido", label: "Recibido", states: ["nuevo", "disponible", "no_disponible"] as PedidoEstado[] },
+  {
+    id: "recibido",
+    label: "Recibido",
+    states: ["nuevo", "disponible", "no_disponible", "ajuste_pendiente"] as PedidoEstado[],
+  },
   { id: "pago", label: "Pago", states: ["esperando_pago", "pago_en_revision", "pagado"] as PedidoEstado[] },
   { id: "cocina", label: "Cocina", states: ["en_preparacion"] as PedidoEstado[] },
   { id: "listo", label: "Listo", states: ["listo", "en_camino", "entregado"] as PedidoEstado[] },
@@ -69,6 +73,7 @@ const calmCopy: Partial<Record<PedidoEstado, string>> = {
   nuevo: "El local está revisando tu pedido. Te avisamos cuando confirmen disponibilidad.",
   disponible: "Hay stock. En un momento te mostramos cómo pagar.",
   no_disponible: "No pudimos completar este pedido.",
+  ajuste_pendiente: "Algunos productos no están disponibles. Elegí qué hacer con cada uno.",
   esperando_pago: "Transferí el monto y subí el comprobante acá.",
   pago_en_revision: "Recibimos tu comprobante. El local lo está revisando.",
   pagado: "Pago confirmado. Ya preparamos tu pedido.",
@@ -77,6 +82,12 @@ const calmCopy: Partial<Record<PedidoEstado, string>> = {
   en_camino: "Tu pedido va en camino.",
   entregado: "Pedido entregado. Gracias por elegir Cari.",
   cancelado: "Este pedido fue cancelado.",
+};
+
+type PortalAjuste = {
+  lineas: { index: number; id: string; titulo: string; motivo: string }[];
+  asked_at: string;
+  sugerencias: Record<string, { id: string; titulo: string; precio: number }[]>;
 };
 
 export function PedidoPortal({ codigo }: { codigo: string }) {
@@ -92,6 +103,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
   const [uploadMsg, setUploadMsg] = useState("");
   const [justCreated, setJustCreated] = useState<JustCreatedOrder | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [ajuste, setAjuste] = useState<PortalAjuste | null>(null);
   const fileId = useId();
 
   useEffect(() => {
@@ -128,6 +140,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       }
       const loaded = data.pedido as PortalPedido;
       setPedido(loaded);
+      setAjuste((data.ajuste as PortalAjuste | null) ?? null);
       setPago(data.pago);
       setMetodosPago(Array.isArray(data.metodos_pago) ? data.metodos_pago : []);
       setUsdt(data.usdt ?? null);
@@ -387,6 +400,14 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         </div>
       )}
 
+      {estado === "ajuste_pendiente" && ajuste && (
+        <AjustePanel
+          codigo={pedido.codigo}
+          ajuste={ajuste}
+          onDone={() => void load()}
+        />
+      )}
+
       <div className="mt-10 space-y-6">
         <section>
           <div className="flex items-end justify-between gap-3 border-b border-white/[0.08] pb-3">
@@ -554,5 +575,156 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function AjustePanel({
+  codigo,
+  ajuste,
+  onDone,
+}: {
+  codigo: string;
+  ajuste: PortalAjuste;
+  onDone: () => void;
+}) {
+  type Decision =
+    | { kind: "quitar" }
+    | { kind: "sustituir"; id: string; titulo: string; precio: number };
+
+  const [decisions, setDecisions] = useState<Record<number, Decision>>(() => {
+    const init: Record<number, Decision> = {};
+    for (const line of ajuste.lineas) init[line.index] = { kind: "quitar" };
+    return init;
+  });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  async function submit(accion: "responder" | "cancelar") {
+    setBusy(true);
+    setMsg("");
+    try {
+      let body: unknown;
+      if (accion === "cancelar") {
+        body = { accion: "cancelar" };
+      } else {
+        const quitar: number[] = [];
+        const sustituir: { index: number; id: string; qty: number }[] = [];
+        for (const line of ajuste.lineas) {
+          const d = decisions[line.index] ?? { kind: "quitar" as const };
+          if (d.kind === "quitar") quitar.push(line.index);
+          else sustituir.push({ index: line.index, id: d.id, qty: 1 });
+        }
+        if (sustituir.length === 0) {
+          body = { accion: "quitar", indices: quitar };
+        } else {
+          body = {
+            accion: "sustituir",
+            quitar: quitar.length ? quitar : undefined,
+            sustituir,
+          };
+        }
+      }
+
+      const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/ajuste`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setMsg(data?.error || "No pudimos guardar tu respuesta");
+        setBusy(false);
+        return;
+      }
+      onDone();
+    } catch {
+      setMsg("Error de red. Reintentá.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <section
+      aria-label="Cambios pendientes"
+      className="mt-8 border border-[var(--color-orange)]/30 bg-[var(--color-orange)]/[0.07] px-4 py-4"
+    >
+      <p className="text-[13px] font-semibold text-white">Productos a revisar</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-white/60">
+        El local marcó estos ítems. Podés quitarlos, elegir un reemplazo o cancelar el pedido.
+      </p>
+      <ul className="mt-4 space-y-4">
+        {ajuste.lineas.map((line) => {
+          const suggestions = ajuste.sugerencias[String(line.index)] ?? [];
+          const decision = decisions[line.index] ?? { kind: "quitar" as const };
+          return (
+            <li key={line.index} className="border-t border-white/10 pt-3 first:border-0 first:pt-0">
+              <p className="text-[14px] text-white/85">{line.titulo}</p>
+              <p className="mt-0.5 text-[12px] text-amber-200/80">{line.motivo}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDecisions((prev) => ({ ...prev, [line.index]: { kind: "quitar" } }))
+                  }
+                  className={`min-h-9 border px-3 text-[12px] font-medium transition ${
+                    decision.kind === "quitar"
+                      ? "border-[var(--color-orange)] bg-[var(--color-orange)]/15 text-white"
+                      : "border-white/12 text-white/55 hover:text-white"
+                  }`}
+                >
+                  Quitar
+                </button>
+                {suggestions.map((s) => {
+                  const active = decision.kind === "sustituir" && decision.id === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() =>
+                        setDecisions((prev) => ({
+                          ...prev,
+                          [line.index]: {
+                            kind: "sustituir",
+                            id: s.id,
+                            titulo: s.titulo,
+                            precio: s.precio,
+                          },
+                        }))
+                      }
+                      className={`min-h-9 border px-3 text-[12px] font-medium transition ${
+                        active
+                          ? "border-[var(--color-orange)] bg-[var(--color-orange)]/15 text-white"
+                          : "border-white/12 text-white/55 hover:text-white"
+                      }`}
+                    >
+                      {s.titulo} · {formatPrice(s.precio)}
+                    </button>
+                  );
+                })}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {msg && <p className="mt-3 text-[12px] text-red-300">{msg}</p>}
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void submit("responder")}
+          className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50"
+        >
+          {busy ? "Guardando…" : "Confirmar cambios"}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void submit("cancelar")}
+          className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] border border-white/15 text-[14px] font-medium text-white/65 transition hover:text-white disabled:opacity-50"
+        >
+          Cancelar pedido
+        </button>
+      </div>
+    </section>
   );
 }

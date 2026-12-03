@@ -311,7 +311,7 @@ export interface CheckoutCouponDraft {
 
 export interface CheckoutDraft {
   sheetView: 1 | 2 | 3;
-  tipo: "delivery" | "pickup";
+  tipo: "delivery" | "pickup" | "local";
   zonaId: string;
   direccion: string;
   pin: LatLng | null;
@@ -352,7 +352,8 @@ export function readCheckoutDraft(now = Date.now()): CheckoutDraft | null {
     }
     const rawView = parsed.sheetView;
     const sheetView: 1 | 2 | 3 = rawView === 2 || rawView === 3 ? rawView : 1;
-    const tipo: "delivery" | "pickup" = parsed.tipo === "pickup" ? "pickup" : "delivery";
+    const tipo: "delivery" | "pickup" | "local" =
+      parsed.tipo === "pickup" ? "pickup" : parsed.tipo === "local" ? "local" : "delivery";
     const rawPin = parsed.pin as { lat?: number; lng?: number } | null | undefined;
     const pin: LatLng | null =
       rawPin && isValidLatLng({ lat: rawPin.lat, lng: rawPin.lng })
@@ -467,7 +468,7 @@ export function clearPaymentDraft(codigo: string): void {
 export interface JustCreatedOrder {
   codigo: string;
   total: number;
-  tipo: "delivery" | "pickup";
+  tipo: "delivery" | "pickup" | "local";
   nombre: string;
   telefono: string;
   notas?: string;
@@ -509,7 +510,8 @@ export function readJustCreatedOrder(codigo: string, now = Date.now()): JustCrea
     return {
       codigo: savedCode,
       total: typeof parsed.total === "number" && Number.isFinite(parsed.total) ? parsed.total : 0,
-      tipo: parsed.tipo === "pickup" ? "pickup" : "delivery",
+      tipo:
+        parsed.tipo === "pickup" ? "pickup" : parsed.tipo === "local" ? "local" : "delivery",
       nombre: typeof parsed.nombre === "string" ? parsed.nombre : "",
       telefono: typeof parsed.telefono === "string" ? parsed.telefono : "",
       notas: typeof parsed.notas === "string" && parsed.notas ? parsed.notas : undefined,

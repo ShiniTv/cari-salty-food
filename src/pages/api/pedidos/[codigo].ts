@@ -1,11 +1,12 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { ESTADO_LABELS, getClientIp, type PedidoEstado } from "../../../lib/orders";
-import { getSiteContent } from "../../../lib/catalog";
+import { getAllItemsForPricing, getSiteContent } from "../../../lib/catalog";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
 import { isValidPedidoCodigo, maskPhoneLike } from "../../../lib/portalPrivacy";
 import { getUsdtVesRate } from "../../../lib/rates";
+import { parseAjusteJson } from "../../../lib/ajuste";
 
 /** Estados in which the client may see full address (post-payment ops). */
 const FULL_PII_ESTADOS = new Set<PedidoEstado>([
@@ -119,6 +120,46 @@ export const GET: APIRoute = async ({ params, request }) => {
 
     const fullPii = FULL_PII_ESTADOS.has(estado);
 
+    let ajuste:
+      | {
+          lineas: { index: number; id: string; titulo: string; motivo: string }[];
+          asked_at: string;
+          sugerencias: Record<
+            string,
+            { id: string; titulo: string; precio: number }[]
+          >;
+        }
+      | null = null;
+
+    if (estado === "ajuste_pendiente") {
+      const parsed = parseAjusteJson(data.ajuste_json);
+      if (parsed) {
+        const catalog = await getAllItemsForPricing();
+        const byId = new Map(catalog.map((c) => [c.id, c]));
+        const sugerencias: Record<string, { id: string; titulo: string; precio: number }[]> = {};
+        for (const [key, ids] of Object.entries(parsed.sugerencias ?? {})) {
+          sugerencias[key] = ids
+            .map((id) => byId.get(id))
+            .filter((row): row is NonNullable<typeof row> => Boolean(row && row.disponible))
+            .map((row) => ({ id: row.id, titulo: row.titulo, precio: Number(row.precio) }));
+        }
+        // Fallback: if staff didn't suggest, offer a few other available items.
+        for (const line of parsed.lineas) {
+          const k = String(line.index);
+          if ((sugerencias[k] ?? []).length > 0) continue;
+          sugerencias[k] = catalog
+            .filter((c) => c.disponible && c.id !== line.id)
+            .slice(0, 6)
+            .map((c) => ({ id: c.id, titulo: c.titulo, precio: Number(c.precio) }));
+        }
+        ajuste = {
+          lineas: parsed.lineas,
+          asked_at: parsed.asked_at,
+          sugerencias,
+        };
+      }
+    }
+
     return new Response(
       JSON.stringify({
         ok: true,
@@ -135,6 +176,7 @@ export const GET: APIRoute = async ({ params, request }) => {
           nombre_cliente: data.nombre_cliente,
           telefono: maskPhoneLike(data.telefono),
           tipo: data.tipo,
+          mesa: data.mesa ?? null,
           direccion: maskAddress(data.direccion, fullPii),
           notas: data.notas,
           items_json: data.items_json,
@@ -142,6 +184,7 @@ export const GET: APIRoute = async ({ params, request }) => {
           created_at: data.created_at,
           motivo: data.motivo,
         },
+        ajuste,
         pago,
         metodos_pago: metodosPago,
         usdt: usdtRate,

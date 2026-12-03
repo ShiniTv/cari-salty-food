@@ -79,6 +79,7 @@ const ALL_ESTADOS: readonly PedidoEstado[] = [
   "nuevo",
   "disponible",
   "no_disponible",
+  "ajuste_pendiente",
   "esperando_pago",
   "pago_en_revision",
   "pagado",

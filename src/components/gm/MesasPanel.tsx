@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
-import type { MesaRow } from "../../lib/mesas";
+import { mesaPublicUrl, type MesaRow } from "../../lib/mesas";
 import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner, Toggle } from "./ui";
 import { CariIcon } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
@@ -20,6 +20,8 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
   const [etiqueta, setEtiqueta] = useState("");
   const [zona, setZona] = useState("salon");
   const [capacidad, setCapacidad] = useState("4");
+  const [qrFor, setQrFor] = useState<MesaRow | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   const getToken = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -133,6 +135,47 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
     } finally {
       setBusy(false);
     }
+  }
+
+  async function showQr(mesa: MesaRow) {
+    if (!mesa.qr_token) {
+      setError("Esta mesa aún no tiene token QR. Aplicá la migración y recargá.");
+      return;
+    }
+    setQrFor(mesa);
+    setQrDataUrl(null);
+    try {
+      const QRCode = (await import("qrcode")).default;
+      const url = mesaPublicUrl(window.location.origin, mesa.qr_token);
+      const dataUrl = await QRCode.toDataURL(url, {
+        width: 360,
+        margin: 2,
+        color: { dark: "#111111", light: "#ffffff" },
+      });
+      setQrDataUrl(dataUrl);
+    } catch {
+      setError("No pudimos generar el QR");
+      setQrFor(null);
+    }
+  }
+
+  function printQr() {
+    if (!qrFor || !qrDataUrl) return;
+    const w = window.open("", "_blank", "noopener,noreferrer,width=420,height=560");
+    if (!w) return;
+    w.document.write(`<!doctype html><html><head><title>QR Mesa ${qrFor.numero}</title>
+      <style>
+        body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}
+        img{width:280px;height:280px}
+        h1{font-size:22px;margin:0 0 8px}
+        p{font-size:13px;color:#555;word-break:break-all}
+      </style></head><body>
+      <h1>Mesa ${qrFor.numero}${qrFor.etiqueta ? ` · ${qrFor.etiqueta}` : ""}</h1>
+      <img src="${qrDataUrl}" alt="QR mesa ${qrFor.numero}" />
+      <p>${mesaPublicUrl(window.location.origin, qrFor.qr_token || "")}</p>
+      <script>window.onload=()=>{window.print();}</script>
+      </body></html>`);
+    w.document.close();
   }
 
   async function removeMesa(mesa: MesaRow) {
@@ -299,6 +342,13 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void showQr(m)}
+                    className="min-h-9 border border-white/12 px-2.5 text-[11px] font-medium text-white/70 transition hover:border-white/30 hover:text-white"
+                  >
+                    QR
+                  </button>
                   <Toggle
                     checked={m.activa}
                     label={`Mesa ${m.numero} activa`}
@@ -317,6 +367,61 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
             ))}
           </ul>
         )}
+
+          {qrFor && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`QR Mesa ${qrFor.numero}`}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+              onClick={() => setQrFor(null)}
+            >
+              <div
+                className="w-full max-w-sm border border-white/15 bg-[var(--color-panel)] p-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <p className="font-display text-[15px] uppercase tracking-tight text-white">
+                  Mesa {qrFor.numero}
+                  {qrFor.etiqueta ? ` · ${qrFor.etiqueta}` : ""}
+                </p>
+                <p className="mt-1 text-[12px] text-white/55">
+                  El cliente escanea para pedir; el mesero logueado abre la cuenta en /salon.
+                </p>
+                <div className="mt-4 flex justify-center bg-white p-3">
+                  {qrDataUrl ? (
+                    <img src={qrDataUrl} alt={`QR mesa ${qrFor.numero}`} className="h-56 w-56" />
+                  ) : (
+                    <Spinner />
+                  )}
+                </div>
+                {qrFor.qr_token && (
+                  <p className="mt-3 break-all text-[11px] text-white/45">
+                    {mesaPublicUrl(
+                      typeof window !== "undefined" ? window.location.origin : "",
+                      qrFor.qr_token,
+                    )}
+                  </p>
+                )}
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={!qrDataUrl}
+                    onClick={printQr}
+                    className="flex min-h-10 flex-1 items-center justify-center bg-[var(--color-orange)] text-[13px] font-semibold text-black disabled:opacity-40"
+                  >
+                    Imprimir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrFor(null)}
+                    className="flex min-h-10 flex-1 items-center justify-center border border-white/15 text-[13px] text-white/70"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       }
     />

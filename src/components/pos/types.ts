@@ -53,11 +53,13 @@ export type PosPedidoRow = {
   tasa_usdt_ves?: number | null;
   comprobante_url: string | null;
   pago_referencia?: string | null;
+  motivo?: string | null;
+  ajuste_json?: unknown;
   created_at: string;
 };
 
 export const PEDIDO_COLUMNS =
-  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, telefono, direccion, notas, tipo, mesa, mesa_id, canal, estado, metodo_pago, metodo_pago_id, tasa_usdt_ves, comprobante_url, pago_referencia, created_at";
+  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, telefono, direccion, notas, tipo, mesa, mesa_id, canal, estado, metodo_pago, metodo_pago_id, tasa_usdt_ves, comprobante_url, pago_referencia, motivo, ajuste_json, created_at";
 
 /** Exact USDT amount expected when a customer chose Binance/USDT and a USDT/VES rate was recorded. */
 export function orderUsdtAmount(

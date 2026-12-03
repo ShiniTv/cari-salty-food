@@ -93,6 +93,19 @@ function SalonDesk({ session }: { session: StaffSession }) {
     return () => window.clearTimeout(id);
   }, [flash]);
 
+  /* Deep-link from mesa QR: /salon?mesa=<uuid> */
+  useEffect(() => {
+    if (mesas.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const mesaParam = params.get("mesa");
+    if (!mesaParam) return;
+    const found = mesas.find((m) => m.id === mesaParam);
+    if (found) {
+      setSelectedMesaId(found.id);
+      setComposing(true);
+    }
+  }, [mesas]);
+
   /* ---- Catalog ---- */
   const loadCatalog = useCallback(async () => {
     try {

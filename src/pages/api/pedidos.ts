@@ -19,6 +19,7 @@ import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
 import { resolveBrand } from "../../lib/brand";
 import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cupones";
+import { formatMesaLabel } from "../../lib/mesas";
 import { SITE } from "../../data/site";
 
 export const POST: APIRoute = async ({ request }) => {
@@ -96,6 +97,50 @@ export const POST: APIRoute = async ({ request }) => {
       zonaId = zona.id;
     }
 
+    const supabase = createServiceClient();
+
+    let mesaId: string | null = null;
+    let mesaLabel: string | null = null;
+    let canal: "web" | "mesa" = "web";
+    if (body.tipo === "local") {
+      const mesaToken = body.mesa_token?.trim() || "";
+      if (!(await checkRateLimitDurable(`pedido-mesa:${mesaToken}`, 20, 60_000))) {
+        return new Response(JSON.stringify({ ok: false, error: "Demasiados pedidos en esta mesa" }), {
+          status: 429,
+          headers,
+        });
+      }
+      if (!supabase) {
+        return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
+          status: 503,
+          headers,
+        });
+      }
+      const { data: mesaRow, error: mesaErr } = await supabase
+        .from("mesas")
+        .select("id, numero, etiqueta, activa")
+        .eq("qr_token", mesaToken)
+        .maybeSingle();
+      if (mesaErr) {
+        logError("api.pedidos.mesa_lookup", mesaErr, { token: mesaToken.slice(0, 6) });
+        return new Response(JSON.stringify({ ok: false, error: "No pudimos validar la mesa" }), {
+          status: 502,
+          headers,
+        });
+      }
+      if (!mesaRow || !mesaRow.activa) {
+        return new Response(JSON.stringify({ ok: false, error: "La mesa no está disponible" }), {
+          status: 400,
+          headers,
+        });
+      }
+      mesaId = mesaRow.id;
+      mesaLabel = formatMesaLabel(mesaRow);
+      canal = "mesa";
+      costoEnvio = 0;
+      zonaId = null;
+    }
+
     const [catalog, descuentoPct] = await Promise.all([getAllItemsForPricing(), getActiveDiscountPct()]);
     const prePriced = recalculatePedido(body.items_json, catalog, {
       descuentoPct,
@@ -107,8 +152,6 @@ export const POST: APIRoute = async ({ request }) => {
         headers,
       });
     }
-
-    const supabase = createServiceClient();
 
     // Server-side coupon validation (never trust client discount)
     let cuponRow: CuponRow | null = null;
@@ -264,6 +307,9 @@ export const POST: APIRoute = async ({ request }) => {
           lng: pin?.lng ?? null,
           referencia,
           estado: "nuevo",
+          canal,
+          mesa_id: mesaId,
+          mesa: mesaLabel,
         })
         .select("id, codigo")
         .single();

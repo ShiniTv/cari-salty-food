@@ -1,7 +1,12 @@
 import type { APIRoute } from "astro";
 import { createServiceClient, type Database } from "../../../lib/supabase/client";
 import { authorizeStaff } from "../../../lib/staffAuth";
-import { createMesaSchema, deleteMesaSchema, updateMesaSchema } from "../../../lib/mesas";
+import {
+  createMesaSchema,
+  deleteMesaSchema,
+  generateMesaQrToken,
+  updateMesaSchema,
+} from "../../../lib/mesas";
 import { logError } from "../../../lib/observability";
 
 const HEADERS = {
@@ -90,6 +95,7 @@ export const POST: APIRoute = async ({ request }) => {
         capacidad: body.capacidad ?? null,
         activa: body.activa,
         sort_order: body.sort_order ?? body.numero,
+        qr_token: generateMesaQrToken(),
       })
       .select("*")
       .single();

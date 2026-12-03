@@ -11,6 +11,7 @@ export const PEDIDO_ESTADOS = [
   "nuevo",
   "disponible",
   "no_disponible",
+  "ajuste_pendiente",
   "esperando_pago",
   "pago_en_revision",
   "pagado",
@@ -27,6 +28,7 @@ export const ESTADO_LABELS: Record<PedidoEstado, string> = {
   nuevo: "Nuevo — esperando local",
   disponible: "Disponible",
   no_disponible: "No disponible",
+  ajuste_pendiente: "Esperando tu cambio",
   esperando_pago: "Esperando tu pago",
   pago_en_revision: "Comprobante en revisión",
   pagado: "Pago confirmado",
@@ -47,28 +49,43 @@ export const cartLineSchema = z.object({
   modificadores: z.array(selectedModifierSchema).max(30).optional(),
 });
 
-export const pedidoRequestSchema = z.object({
-  items_json: z.array(cartLineSchema).min(1).max(40),
-  total_estimado: z.number().optional(),
-  nombre_cliente: z.string().trim().min(1).max(80),
-  telefono: z
-    .string()
-    .trim()
-    .min(7)
-    .max(30)
-    .refine((v) => /\d{7,}/.test(v.replace(/\D/g, "")), "Teléfono inválido"),
-  notas: z.string().max(500).nullable().optional(),
-  tipo: z.enum(["delivery", "pickup"]),
-  direccion: z.string().max(240).nullable().optional(),
-  /** Delivery zone id — cost resolved server-side; never trust client fee. */
-  zona_id: z.string().min(1).max(80).nullable().optional(),
-  /** Optional coupon code validated and applied server-side. */
-  cupon_codigo: z.string().trim().max(32).nullable().optional(),
-  /** Optional map pin chosen by the customer. Only meaningful for delivery. */
-  lat: z.number().min(-90).max(90).nullable().optional(),
-  lng: z.number().min(-180).max(180).nullable().optional(),
-  referencia: z.string().trim().max(240).nullable().optional(),
-});
+export const pedidoRequestSchema = z
+  .object({
+    items_json: z.array(cartLineSchema).min(1).max(40),
+    total_estimado: z.number().optional(),
+    nombre_cliente: z.string().trim().min(1).max(80),
+    telefono: z
+      .string()
+      .trim()
+      .min(7)
+      .max(30)
+      .refine((v) => /\d{7,}/.test(v.replace(/\D/g, "")), "Teléfono inválido"),
+    notas: z.string().max(500).nullable().optional(),
+    tipo: z.enum(["delivery", "pickup", "local"]),
+    direccion: z.string().max(240).nullable().optional(),
+    /** Delivery zone id — cost resolved server-side; never trust client fee. */
+    zona_id: z.string().min(1).max(80).nullable().optional(),
+    /** Optional coupon code validated and applied server-side. */
+    cupon_codigo: z.string().trim().max(32).nullable().optional(),
+    /** Optional map pin chosen by the customer. Only meaningful for delivery. */
+    lat: z.number().min(-90).max(90).nullable().optional(),
+    lng: z.number().min(-180).max(180).nullable().optional(),
+    referencia: z.string().trim().max(240).nullable().optional(),
+    /**
+     * Opaque mesa QR token. Required when tipo=local from the public checkout.
+     * Server resolves it to mesa_id — never trust a client-supplied mesa UUID.
+     */
+    mesa_token: z.string().trim().min(8).max(64).nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.tipo === "local" && !val.mesa_token?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["mesa_token"],
+        message: "Escaneá el QR de la mesa para pedir en local",
+      });
+    }
+  });
 
 export type PedidoRequest = z.infer<typeof pedidoRequestSchema>;
 export type CartLineInput = z.infer<typeof cartLineSchema>;

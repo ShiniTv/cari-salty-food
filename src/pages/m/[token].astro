@@ -1,0 +1,14 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { MesaLanding } from "../../components/mesa/MesaLanding";
+
+const token = Astro.params.token?.trim() || "";
+---
+
+<Layout
+  title="Mesa · Cari Salty Food"
+  description="Pedido en mesa"
+  noIndex
+>
+  <MesaLanding client:load token={token} />
+</Layout>

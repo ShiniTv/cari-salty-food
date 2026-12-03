@@ -142,7 +142,9 @@ function Desk({ session }: { session: StaffSession }) {
     }
 
     const rows = (data ?? []) as unknown as PosPedidoRow[];
-    const incoming = rows.filter((p) => p.canal === "web" && p.estado === "nuevo");
+    const incoming = rows.filter(
+      (p) => (p.canal === "web" || p.canal === "mesa") && (p.estado === "nuevo" || p.estado === "ajuste_pendiente"),
+    );
     if (!firstLoad.current && incoming.some((p) => !knownWebIds.current.has(p.id))) playPing();
     knownWebIds.current = new Set(incoming.map((p) => p.id));
     firstLoad.current = false;
@@ -261,6 +263,69 @@ function Desk({ session }: { session: StaffSession }) {
         setFlash(`${pedido.codigo} → ${estado.replace(/_/g, " ")}`);
       }
       setBusyId(null);
+    },
+    [supabase],
+  );
+
+  const pedirAjuste = useCallback(
+    async (
+      pedido: PosPedidoRow,
+      lineas: { index: number; motivo: string }[],
+      marcarAgotados: boolean,
+    ): Promise<{ ok: true; waUrl?: string } | { ok: false; error: string }> => {
+      setBusyId(pedido.id);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) return { ok: false, error: "Sesión expirada" };
+        const res = await fetch("/api/pos/pedidos/ajuste", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            id: pedido.id,
+            lineas,
+            marcar_agotados: marcarAgotados,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          ajuste?: { lineas: { index: number; id: string; titulo: string; motivo: string }[] };
+        } | null;
+        if (!res.ok || !json?.ok) {
+          return { ok: false, error: json?.error || `Error ${res.status}` };
+        }
+        setPedidos((prev) =>
+          prev.map((p) =>
+            p.id === pedido.id
+              ? { ...p, estado: "ajuste_pendiente", ajuste_json: json.ajuste ?? p.ajuste_json }
+              : p,
+          ),
+        );
+        setFlash(`${pedido.codigo} → esperando cambio del cliente`);
+        const phone = (pedido.telefono || "").replace(/\D/g, "");
+        let waUrl: string | undefined;
+        if (phone && json.ajuste?.lineas) {
+          const portalUrl = `${window.location.origin}/pedido/${pedido.codigo}`;
+          const { buildAjusteWhatsAppText } = await import("../../lib/ajuste");
+          const text = encodeURIComponent(
+            buildAjusteWhatsAppText({
+              codigo: pedido.codigo,
+              portalUrl,
+              lineas: json.ajuste.lineas,
+            }),
+          );
+          waUrl = `https://wa.me/${phone}?text=${text}`;
+        }
+        return { ok: true, waUrl };
+      } catch {
+        return { ok: false, error: "Sin conexión con el servidor" };
+      } finally {
+        setBusyId(null);
+      }
     },
     [supabase],
   );
@@ -473,6 +538,7 @@ function Desk({ session }: { session: StaffSession }) {
                 busyId={busyId}
                 metodoNames={metodoNames}
                 onEstado={setEstado}
+                onAjuste={pedirAjuste}
                 onProof={signProof}
                 onDelete={borrar}
               />
