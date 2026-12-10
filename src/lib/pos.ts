@@ -109,7 +109,7 @@ export function initialEstadoForPos(tipo: PosTipo, cobrado: boolean): PedidoEsta
 
 /** An order the cashier still has to collect on. */
 export function isCuentaAbierta(estado: PedidoEstado, canal: string): boolean {
-  if (canal !== "pos" && canal !== "salon") return false;
+  if (canal !== "pos" && canal !== "salon" && canal !== "mesa") return false;
   return (
     estado === "en_preparacion" ||
     estado === "listo" ||

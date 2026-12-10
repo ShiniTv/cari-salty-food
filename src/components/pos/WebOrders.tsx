@@ -11,9 +11,10 @@ import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
 import { minutesAgo, orderUsdtAmount, pedidoLines, usd, type PosPedidoRow } from "./types";
 
-/** Estados a web order can be sitting in while it waits for the counter. */
+/** Estados a web/mesa order can be sitting in while it waits for the counter. */
 export const WEB_INBOX_ESTADOS: readonly PedidoEstado[] = [
   "nuevo",
+  "ajuste_pendiente",
   "esperando_pago",
   "pago_en_revision",
   "pagado",
@@ -23,6 +24,7 @@ export const WEB_INBOX_ESTADOS: readonly PedidoEstado[] = [
 
 const ESTADO_TONES: Partial<Record<PedidoEstado, "orange" | "green" | "blue" | "red" | "neutral">> = {
   nuevo: "orange",
+  ajuste_pendiente: "blue",
   esperando_pago: "neutral",
   pago_en_revision: "blue",
   pagado: "green",
@@ -37,6 +39,7 @@ export function WebOrders({
   busyId,
   metodoNames,
   onEstado,
+  onAjuste,
   onProof,
   onDelete,
 }: {
@@ -46,6 +49,11 @@ export function WebOrders({
   busyId: string | null;
   metodoNames?: Record<string, string>;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
+  onAjuste: (
+    pedido: PosPedidoRow,
+    lineas: { index: number; motivo: string }[],
+    marcarAgotados: boolean,
+  ) => Promise<{ ok: true; waUrl?: string } | { ok: false; error: string }>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
@@ -78,6 +86,7 @@ export function WebOrders({
             busy={busyId === pedido.id}
             metodoNames={metodoNames}
             onEstado={onEstado}
+            onAjuste={onAjuste}
             onProof={onProof}
             onOpenProof={setActiveProof}
             onDelete={onDelete}
@@ -97,6 +106,7 @@ function WebCard({
   busy,
   metodoNames,
   onEstado,
+  onAjuste,
   onProof,
   onOpenProof,
   onDelete,
@@ -108,11 +118,22 @@ function WebCard({
   busy: boolean;
   metodoNames?: Record<string, string>;
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
+  onAjuste: (
+    pedido: PosPedidoRow,
+    lineas: { index: number; motivo: string }[],
+    marcarAgotados: boolean,
+  ) => Promise<{ ok: true; waUrl?: string } | { ok: false; error: string }>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
   onOpenProof: (proof: ProofModalData) => void;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [rejecting, setRejecting] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const [selected, setSelected] = useState<Record<number, boolean>>({});
+  const [motivoLinea, setMotivoLinea] = useState("No hay stock");
+  const [marcarAgotados, setMarcarAgotados] = useState(true);
+  const [ajusteError, setAjusteError] = useState("");
+  const [waUrl, setWaUrl] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [proofUrl, setProofUrl] = useState<string | null>(null);
   const [loadingProof, setLoadingProof] = useState(false);
@@ -121,15 +142,46 @@ function WebCard({
   const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
   const usdtAmount = orderUsdtAmount(pedido.total_bs, pedido.tasa_usdt_ves, pedido.metodo_pago);
 
-  const primary = nextStepFor(pedido.estado);
+  const primary = nextStepFor(pedido.estado, pedido.tipo);
+
+  async function submitAjuste() {
+    const indices = Object.entries(selected)
+      .filter(([, on]) => on)
+      .map(([k]) => Number(k));
+    if (indices.length === 0) {
+      setAjusteError("Marcá al menos un producto");
+      return;
+    }
+    const motivoTxt = motivoLinea.trim() || "No disponible";
+    setAjusteError("");
+    const res = await onAjuste(
+      pedido,
+      indices.map((index) => ({ index, motivo: motivoTxt })),
+      marcarAgotados,
+    );
+    if (!res.ok) {
+      setAjusteError(res.error);
+      return;
+    }
+    setAdjusting(false);
+    setSelected({});
+    if (res.waUrl) setWaUrl(res.waUrl);
+  }
 
   return (
-    <Card className={`flex flex-col p-3.5 ${pedido.estado === "nuevo" ? "border-[var(--color-orange)]/50" : ""}`}>
+    <Card
+      className={`flex flex-col p-3.5 ${
+        pedido.estado === "nuevo" || pedido.estado === "ajuste_pendiente"
+          ? "border-[var(--color-orange)]/50"
+          : ""
+      }`}
+    >
       <header className="flex items-start justify-between gap-3 border-b border-white/10 pb-2.5">
         <div className="min-w-0">
           <p className="font-display text-lg uppercase leading-none tracking-tight">{pedido.codigo}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/40">
             {pedido.tipo && <Badge tone="neutral">{TIPO_LABELS[pedido.tipo as never] ?? pedido.tipo}</Badge>}
+            {pedido.mesa && <Badge tone="orange">Mesa {pedido.mesa}</Badge>}
             <Badge tone={ESTADO_TONES[pedido.estado] ?? "neutral"}>{ESTADO_LABELS[pedido.estado]}</Badge>
           </p>
         </div>
@@ -151,15 +203,26 @@ function WebCard({
 
       <ul className="mt-2.5 space-y-1 text-[13px]">
         {lines.map((line, i) => (
-          <li key={`${pedido.id}-${i}`} className="flex justify-between gap-2">
-            <span className="min-w-0 text-white/70">
-              <span className="text-[var(--color-orange)]">{line.qty}×</span> {line.title}
-              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
-                <span className="block text-[11px] text-white/45">
-                  {line.modificadoresLabels.join(" · ")}
-                </span>
+          <li key={`${pedido.id}-${i}`} className="flex items-start justify-between gap-2">
+            <span className="min-w-0 flex items-start gap-2 text-white/70">
+              {adjusting && (
+                <input
+                  type="checkbox"
+                  checked={Boolean(selected[i])}
+                  onChange={(e) => setSelected((prev) => ({ ...prev, [i]: e.target.checked }))}
+                  className="mt-1"
+                  aria-label={`Marcar ${line.title} como no disponible`}
+                />
               )}
-              {line.notes && <span className="block text-[12px] text-amber-300/80">{line.notes}</span>}
+              <span>
+                <span className="text-[var(--color-orange)]">{line.qty}×</span> {line.title}
+                {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
+                  <span className="block text-[11px] text-white/45">
+                    {line.modificadoresLabels.join(" · ")}
+                  </span>
+                )}
+                {line.notes && <span className="block text-[12px] text-amber-300/80">{line.notes}</span>}
+              </span>
             </span>
             <span className="shrink-0 tabular-nums text-white/50">{usd(line.price * line.qty)}</span>
           </li>
@@ -169,6 +232,13 @@ function WebCard({
       {pedido.notas && (
         <p className="mt-3 border-l-2 border-amber-400/60 bg-amber-400/[0.07] px-3 py-2 text-[13px] text-amber-100/90">
           {pedido.notas}
+        </p>
+      )}
+
+      {pedido.estado === "ajuste_pendiente" && (
+        <p className="mt-3 border-l-2 border-sky-400/50 bg-sky-400/[0.07] px-3 py-2 text-[13px] text-sky-100/90">
+          Esperando respuesta del cliente en el portal
+          {pedido.motivo ? ` — ${pedido.motivo}` : ""}.
         </p>
       )}
 
@@ -291,7 +361,58 @@ function WebCard({
           </button>
         </div>
 
-        {rejecting ? (
+        {waUrl && (
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 border border-emerald-400/35 bg-emerald-500/10 text-[13px] font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+          >
+            Avisar por WhatsApp
+          </a>
+        )}
+
+        {adjusting ? (
+          <div className="mt-3 space-y-2">
+            <input
+              type="text"
+              value={motivoLinea}
+              onChange={(e) => setMotivoLinea(e.target.value)}
+              placeholder="Motivo (lo ve el cliente)"
+              maxLength={200}
+              className={`${inputClass} py-2.5 text-[14px]`}
+            />
+            <label className="flex items-center gap-2 text-[12px] text-white/55">
+              <input
+                type="checkbox"
+                checked={marcarAgotados}
+                onChange={(e) => setMarcarAgotados(e.target.checked)}
+              />
+              Marcar esos productos como agotados en el menú
+            </label>
+            {ajusteError && <p className="text-[12px] text-red-300">{ajusteError}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void submitAjuste()}
+                className="min-h-11 bg-[var(--color-orange)] text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-40"
+              >
+                {busy ? <Spinner /> : "Pedir cambio"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdjusting(false);
+                  setAjusteError("");
+                }}
+                className="min-h-11 border border-white/12 text-[13px] text-white/60 transition hover:text-white"
+              >
+                Volver
+              </button>
+            </div>
+          </div>
+        ) : rejecting ? (
           <div className="mt-3 space-y-2">
             <input
               type="text"
@@ -328,26 +449,43 @@ function WebCard({
             </div>
           </div>
         ) : (
-          <div className="mt-3 flex gap-2">
-            {primary && (
+          <div className="mt-3 space-y-2">
+            <div className="flex gap-2">
+              {primary && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onEstado(pedido, primary.estado)}
+                  className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                >
+                  {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
+                  {primary.label}
+                </button>
+              )}
+              {pedido.estado === "nuevo" && (
+                <button
+                  type="button"
+                  onClick={() => setRejecting(true)}
+                  aria-label={`Rechazar ${pedido.codigo}`}
+                  className="inline-flex min-h-12 items-center justify-center border border-white/12 px-3 text-white/45 transition hover:border-red-400/40 hover:text-red-300"
+                >
+                  <CariIcon name="x" size={16} />
+                </button>
+              )}
+            </div>
+            {(pedido.estado === "nuevo" || pedido.estado === "ajuste_pendiente") && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void onEstado(pedido, primary.estado)}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                onClick={() => {
+                  setAdjusting(true);
+                  setWaUrl(null);
+                }}
+                className="flex min-h-10 w-full items-center justify-center border border-white/12 bg-white/[0.03] text-[13px] font-medium text-white/75 transition hover:border-[var(--color-orange)]/50 hover:text-white disabled:opacity-40"
               >
-                {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
-                {primary.label}
+                Pedir cambio al cliente
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setRejecting(true)}
-              aria-label={`Rechazar ${pedido.codigo}`}
-              className="inline-flex min-h-12 items-center justify-center border border-white/12 px-3 text-white/45 transition hover:border-red-400/40 hover:text-red-300"
-            >
-              <CariIcon name="x" size={16} />
-            </button>
           </div>
         )}
         <div className="mt-2">
@@ -359,9 +497,14 @@ function WebCard({
 }
 
 /** The one action recepción almost always wants for a given estado. */
-function nextStepFor(estado: PedidoEstado): { estado: PedidoEstado; label: string } | null {
+function nextStepFor(
+  estado: PedidoEstado,
+  tipo: string | null,
+): { estado: PedidoEstado; label: string } | null {
   switch (estado) {
     case "nuevo":
+      // Local / mesa QR: pay at the end — confirm sends straight to kitchen.
+      if (tipo === "local") return { estado: "en_preparacion", label: "Confirmar a cocina" };
       return { estado: "esperando_pago", label: "Confirmar" };
     case "esperando_pago":
     case "pago_en_revision":

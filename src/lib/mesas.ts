@@ -9,8 +9,27 @@ export type MesaRow = {
   capacidad: number | null;
   activa: boolean;
   sort_order: number;
+  qr_token?: string | null;
   created_at: string;
 };
+
+/** Opaque URL-safe token for public /m/<token> links. */
+export function generateMesaQrToken(bytes = 16): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const buf = crypto.getRandomValues(new Uint8Array(bytes));
+  let out = "";
+  for (const b of buf) out += alphabet[b % alphabet.length];
+  return out;
+}
+
+export function mesaPublicPath(token: string): string {
+  return `/m/${encodeURIComponent(token)}`;
+}
+
+export function mesaPublicUrl(origin: string, token: string): string {
+  const base = origin.replace(/\/$/, "");
+  return `${base}${mesaPublicPath(token)}`;
+}
 
 export const createMesaSchema = z.object({
   numero: z.number().int().min(1).max(999),
@@ -50,7 +69,12 @@ export type MesaStatus = "libre" | "cocina" | "listo" | "servido";
 export function mesaStatusFromEstados(estados: readonly PedidoEstado[]): MesaStatus {
   if (estados.length === 0) return "libre";
   if (estados.includes("listo")) return "listo";
-  if (estados.includes("en_preparacion") || estados.includes("disponible") || estados.includes("nuevo")) {
+  if (
+    estados.includes("en_preparacion") ||
+    estados.includes("disponible") ||
+    estados.includes("nuevo") ||
+    estados.includes("ajuste_pendiente")
+  ) {
     return "cocina";
   }
   if (estados.includes("entregado") || estados.includes("esperando_pago")) {

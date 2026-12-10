@@ -147,6 +147,26 @@ describe("pedidoRequestSchema security", () => {
     });
     expect(parsed.success).toBe(false);
   });
+
+  it("requires mesa_token for local orders", () => {
+    expect(
+      pedidoRequestSchema.safeParse({
+        items_json: [{ id: "cari", qty: 1 }],
+        nombre_cliente: "Test",
+        telefono: "04261234567",
+        tipo: "local",
+      }).success,
+    ).toBe(false);
+    expect(
+      pedidoRequestSchema.safeParse({
+        items_json: [{ id: "cari", qty: 1 }],
+        nombre_cliente: "Test",
+        telefono: "04261234567",
+        tipo: "local",
+        mesa_token: "abc123tokenXYZ999",
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe("rate limit", () => {

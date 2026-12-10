@@ -31,6 +31,7 @@ describe("isCuentaAbierta", () => {
     expect(isCuentaAbierta("en_preparacion", "web")).toBe(false);
     expect(isCuentaAbierta("en_preparacion", "pos")).toBe(true);
     expect(isCuentaAbierta("en_preparacion", "salon")).toBe(true);
+    expect(isCuentaAbierta("en_preparacion", "mesa")).toBe(true);
   });
 
   it("closes the tab once it is paid or cancelled", () => {

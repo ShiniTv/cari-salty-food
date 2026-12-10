@@ -1,4 +1,14 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+﻿import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { cartStore, useCart } from "../../lib/cart";
 import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
@@ -19,6 +29,7 @@ import {
   useActiveOrder,
   type CheckoutCouponDraft,
 } from "../../lib/orderPersistence";
+import { mesaSessionStore } from "../../lib/mesaSession";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
@@ -64,13 +75,18 @@ const ctaClass =
 export function CartTicket() {
   const { lines, total, count, setQty, remove, clear, add, revalidate } = useCart();
   const { order: activeOrder, dismissed: activeOrderDismissed } = useActiveOrder();
+  const mesaSession = useSyncExternalStore(
+    mesaSessionStore.subscribe,
+    mesaSessionStore.getSnapshot,
+    mesaSessionStore.getServerSnapshot,
+  );
   const [open, setOpen] = useState(false);
   const [sheetView, setSheetView] = useState<1 | 2 | 3>(1);
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [notas, setNotas] = useState("");
   const [direccion, setDireccion] = useState("");
-  const [tipo, setTipo] = useState<"delivery" | "pickup">("delivery");
+  const [tipo, setTipo] = useState<"delivery" | "pickup" | "local">("delivery");
   const [zonaId, setZonaId] = useState("");
   const [pin, setPin] = useState<LatLng | null>(null);
   const [referencia, setReferencia] = useState("");
@@ -162,6 +178,10 @@ export function CartTicket() {
   }, [lines, catalogPool]);
 
   const selectedZona = zonas.find((z) => z.id === zonaId);
+  useEffect(() => {
+    if (mesaSession) setTipo("local");
+  }, [mesaSession]);
+
   const costoEnvio = tipo === "delivery" && selectedZona ? selectedZona.costo_usd : 0;
   const descuento = descuentoPct > 0 ? Math.round(total * (descuentoPct / 100) * 100) / 100 : 0;
   const baseAfterPromo = Math.max(0, Math.round((total - descuento) * 100) / 100);
@@ -211,7 +231,7 @@ export function CartTicket() {
     const draft = readCheckoutDraft();
     if (draft) {
       setSheetView(draft.sheetView);
-      setTipo(draft.tipo);
+      if (!mesaSessionStore.getSnapshot()) setTipo(draft.tipo);
       setZonaId(draft.zonaId);
       setDireccion(draft.direccion);
       setPin(draft.pin);
@@ -499,6 +519,10 @@ export function CartTicket() {
     const errs: { nombre?: string; telefono?: string; direccion?: string; zona?: string } = {};
     if (!nombre.trim()) errs.nombre = "Ingresá tu nombre";
     if (telefono.trim().replace(/\D/g, "").length < 7) errs.telefono = "Ingresá un teléfono válido";
+    if (tipo === "local" && !mesaSession?.token) {
+      setServerError("Escaneá el QR de la mesa para pedir en local.");
+      return;
+    }
     if (tipo === "delivery" && !direccion.trim()) errs.direccion = "Ingresá dirección o punto de referencia";
     if (tipo === "delivery" && !zonaId) {
       errs.zona =
@@ -531,6 +555,7 @@ export function CartTicket() {
       lat: tipo === "delivery" && pin ? pin.lat : null,
       lng: tipo === "delivery" && pin ? pin.lng : null,
       referencia: tipo === "delivery" && referencia.trim() ? referencia.trim() : null,
+      mesa_token: tipo === "local" ? mesaSession?.token ?? null : null,
     };
 
     try {
@@ -950,6 +975,24 @@ export function CartTicket() {
                   <div className="space-y-3 pb-4 pt-2">
                     <section>
                       <h3 className={kicker}>Modalidad</h3>
+                      {mesaSession ? (
+                        <div className="mt-1.5 border border-[var(--color-orange)]/35 bg-[var(--color-orange)]/10 px-3 py-3">
+                          <p className="text-[13px] font-semibold text-white">En mesa {mesaSession.label}</p>
+                          <p className="mt-1 text-[12px] text-white/60">
+                            Pedís acá y pagás al final en caja.{" "}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                mesaSessionStore.clear();
+                                setTipo("pickup");
+                              }}
+                              className="underline decoration-white/30 underline-offset-2 hover:text-white"
+                            >
+                              Salir de la mesa
+                            </button>
+                          </p>
+                        </div>
+                      ) : (
                       <div className="mt-1.5 grid grid-cols-2 gap-px bg-white/10" role="group" aria-label="Modalidad de pedido">
                         <button
                           type="button"
@@ -978,6 +1021,7 @@ export function CartTicket() {
                           Pick-up
                         </button>
                       </div>
+                      )}
                       {tipo === "delivery" && zonas.length > 0 && (
                         <label className="mt-3 block">
                           <span className="text-[12px] font-medium text-[var(--color-muted)]">Zona de delivery</span>
