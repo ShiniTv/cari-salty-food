@@ -3,6 +3,7 @@ import type { Database } from "../../lib/supabase/client";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import { CariIcon, StaffHeader, StaffIconButton, type StaffNavEntry } from "../staff/StaffHeader";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
+import { ConfirmDialog, type ConfirmRequest } from "../gm/ConfirmDialog";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
 import type { PedidoEstado } from "../../lib/orders";
 import { formatPrice } from "../../data/menu";
@@ -110,6 +111,36 @@ function itemCount(items: unknown): number {
   return items.reduce((n: number, l: { qty?: number }) => n + (l.qty || 0), 0);
 }
 
+function readCurrentFix(): Promise<{ lat: number; lng: number; accuracy: number; heading: number | null }> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      reject(Object.assign(new Error("sin_soporte"), { code: 0 }));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if (!isValidLatLng({ lat, lng })) {
+          reject(Object.assign(new Error("fix_invalido"), { code: 2 }));
+          return;
+        }
+        resolve({
+          lat,
+          lng,
+          accuracy: pos.coords.accuracy,
+          heading:
+            pos.coords.heading != null && Number.isFinite(pos.coords.heading)
+              ? ((pos.coords.heading % 360) + 360) % 360
+              : null,
+        });
+      },
+      (err) => reject(err),
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
+    );
+  });
+}
+
 export function RepartidorApp({ session }: { session?: StaffSession } = {}) {
   if (session) return <RepartidorDesk session={session} />;
   return <StaffAuthGate route="/reparto">{(s) => <RepartidorDesk session={s} />}</StaffAuthGate>;
@@ -132,6 +163,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
   const [disponibles, setDisponibles] = useState<Disponible[]>([]);
   const [tomandoId, setTomandoId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
 
   const gps = useGpsSharing(supabase, user.id, enTurno);
 
@@ -176,7 +208,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
       .limit(60);
     setLoading(false);
     if (error) {
-      setLoadError(error.message);
+      setLoadError("Reintentá en unos segundos.");
       return;
     }
     setLoadError("");
@@ -262,24 +294,97 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
     void fetchDisponibles();
   }
 
-  async function toggleTurno() {
-    if (enTurno) {
-      setTurnoBusy(true);
-      const { error } = await supabase
+  async function closeTurno() {
+    setTurnoBusy(true);
+    const { error } = await supabase
+      .from("repartidor_ubicaciones")
+      .update({ en_turno: false })
+      .eq("user_id", user.id);
+    setTurnoBusy(false);
+    if (error) {
+      showNotice("error", "No pudimos cerrar el turno. Reintentá.");
+      throw new Error("confirm-failed");
+    }
+    setEnTurno(false);
+    showNotice("ok", "Turno cerrado. Ya no compartimos tu ubicación.");
+  }
+
+  async function startTurno() {
+    setTurnoBusy(true);
+    try {
+      const { data: existing, error: readErr } = await supabase
         .from("repartidor_ubicaciones")
-        .update({ en_turno: false })
-        .eq("user_id", user.id);
-      setTurnoBusy(false);
-      if (error) {
-        showNotice("error", `No pudimos cerrar el turno: ${error.message}`);
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (readErr) {
+        showNotice("error", "No pudimos iniciar el turno. Reintentá.");
         return;
       }
-      setEnTurno(false);
-      showNotice("ok", "Turno cerrado. Ya no compartimos tu ubicación.");
+      if (existing) {
+        const { error } = await supabase
+          .from("repartidor_ubicaciones")
+          .update({ en_turno: true })
+          .eq("user_id", user.id);
+        if (error) {
+          showNotice("error", "No pudimos iniciar el turno. Reintentá.");
+          return;
+        }
+      } else {
+        let fix: { lat: number; lng: number; accuracy: number; heading: number | null };
+        try {
+          fix = await readCurrentFix();
+        } catch (err) {
+          const code = typeof err === "object" && err && "code" in err ? Number((err as { code: number }).code) : 0;
+          if (code === 1) {
+            showNotice("error", "Necesitamos tu ubicación para abrir el turno. Activá el permiso de GPS.");
+          } else if (code === 0) {
+            showNotice("error", "Este navegador no comparte GPS. Usá Chrome o Safari.");
+          } else {
+            showNotice("error", "No pudimos leer tu ubicación. Probá de nuevo en un lugar abierto.");
+          }
+          return;
+        }
+        const { error } = await supabase.from("repartidor_ubicaciones").upsert(
+          {
+            user_id: user.id,
+            lat: fix.lat,
+            lng: fix.lng,
+            precision_m: Math.min(Math.max(fix.accuracy, 0), 100_000),
+            heading: fix.heading,
+            en_turno: true,
+          },
+          { onConflict: "user_id" },
+        );
+        if (error) {
+          showNotice("error", "No pudimos iniciar el turno. Reintentá.");
+          return;
+        }
+      }
+      setEnTurno(true);
+      showNotice("ok", "Turno iniciado. Ya podés ver y tomar pedidos listos.");
+    } finally {
+      setTurnoBusy(false);
+    }
+  }
+
+  function toggleTurno() {
+    if (enTurno) {
+      const activosAhora = pedidos.filter((p) => ACTIVE_REPARTO_ESTADOS.includes(p.estado));
+      if (activosAhora.length > 0) {
+        setConfirmReq({
+          title: "Cerrar turno",
+          message: `Tenés ${activosAhora.length} ${activosAhora.length === 1 ? "entrega activa" : "entregas activas"}. Si cerrás el turno, dejamos de compartir tu ubicación.`,
+          confirmLabel: "Cerrar turno",
+          danger: true,
+          onConfirm: () => closeTurno(),
+        });
+        return;
+      }
+      void closeTurno().catch(() => undefined);
       return;
     }
-    setEnTurno(true);
-    showNotice("ok", "Turno iniciado. Aceptá el permiso de ubicación si el navegador lo pide.");
+    void startTurno();
   }
 
   async function patchPedido(p: RepartoPedido, patch: PedidoPatch, okText: string): Promise<boolean> {
@@ -287,7 +392,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
     const { data, error } = await supabase.from("pedidos").update(patch).eq("id", p.id).select("id");
     setBusyId(null);
     if (error || !data?.length) {
-      showNotice("error", `No pudimos actualizar ${p.codigo}${error ? `: ${error.message}` : ""}`);
+      showNotice("error", `No pudimos actualizar ${p.codigo}. Reintentá.`);
       return false;
     }
     setPedidos((prev) => prev.map((x) => (x.id === p.id ? ({ ...x, ...patch } as RepartoPedido) : x)));
@@ -411,7 +516,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
 
           <button
             type="button"
-            onClick={() => void toggleTurno()}
+            onClick={() => toggleTurno()}
             disabled={turnoBusy}
             className={enTurno ? outlineBlockBtn : primaryBtn}
           >
@@ -426,7 +531,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                 {gps.status === "activo" && gps.fix && ` · precisión ${Math.round(gps.fix.accuracy)} m`}
               </p>
               {gps.sentAt && <p className="text-[12px] text-white/40">Última ubicación enviada {formatHace(now - gps.sentAt)}</p>}
-              {gps.sendError && <p className="text-[12px] text-red-300">No se envía la ubicación: {gps.sendError}</p>}
+              {gps.sendError && <p className="text-[12px] text-red-300">No se envía la ubicación. Reintentá.</p>}
               {isIOS && (
                 <p className="text-[12px] leading-relaxed text-amber-200/90">
                   En iPhone dejá esta pantalla abierta y el celular encendido. Si se bloquea, el GPS se pausa.
@@ -500,7 +605,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
             <EmptyState
               icon="clock"
               title="Sin entregas por ahora"
-              description="Cuando la cocina te asigne un pedido listo, aparece acá."
+              description="Cuando caja o GM te asignen un pedido, o tomes uno listo, aparece acá."
             />
           ) : (
             <ul className="space-y-3">
@@ -669,6 +774,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
           </section>
         )}
       </div>
+      <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
     </div>
   );
 }

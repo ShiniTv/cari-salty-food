@@ -136,7 +136,7 @@ function Board({ session }: { session: StaffSession }) {
       .order("created_at", { ascending: true });
 
     if (err) {
-      setError(err.message);
+      setError("No pudimos cargar la cocina. Reintentá.");
       setLoading(false);
       return;
     }
@@ -199,7 +199,7 @@ function Board({ session }: { session: StaffSession }) {
       if (!canSetEstado(role, pedido.estado, to)) return;
       setBusyId(pedido.id);
       const { error: err } = await supabase.from("pedidos").update({ estado: to }).eq("id", pedido.id);
-      if (err) setError(err.message);
+      if (err) setError("No pudimos actualizar el pedido. Reintentá.");
       else setPedidos((prev) => prev.map((p) => (p.id === pedido.id ? { ...p, estado: to } : p)));
       setBusyId(null);
     },

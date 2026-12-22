@@ -7,6 +7,7 @@ import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { ModifierModal } from "../cart/ModifierModal";
 import { Badge, Card, EmptyState, inputClass, Spinner, Toggle } from "../gm/ui";
+import { ConfirmDialog, type ConfirmRequest } from "../gm/ConfirmDialog";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "./types";
 
@@ -50,6 +51,7 @@ export function Register({
   const [modItem, setModItem] = useState<CatalogItem | null>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const ticketDialogRef = useRef<HTMLElement | null>(null);
   const ticketTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -226,7 +228,7 @@ export function Register({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar producto…"
-              className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
+              className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 sm:text-[14px]"
             />
             {search && (
               <button
@@ -327,7 +329,15 @@ export function Register({
               {lines.length > 0 && (
                 <button
                   type="button"
-                  onClick={reset}
+                  onClick={() =>
+                    setConfirmReq({
+                      title: "Vaciar pedido",
+                      message: "¿Vaciar el ticket actual? Se pierden los ítems que todavía no enviaste.",
+                      confirmLabel: "Vaciar",
+                      danger: true,
+                      onConfirm: () => reset(),
+                    })
+                  }
                   aria-label="Vaciar pedido"
                   title="Vaciar pedido"
                   className="inline-flex h-11 w-11 items-center justify-center text-white/60 transition hover:text-red-300 md:h-9 md:w-9"
@@ -454,7 +464,7 @@ export function Register({
                       setMesa(found ? (found.etiqueta ? `${found.numero} · ${found.etiqueta}` : String(found.numero)) : "");
                     }}
                     aria-label="Mesa"
-                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
                   >
                     <option value="">Mesa (opcional)</option>
                     {mesas.map((m) => (
@@ -472,7 +482,7 @@ export function Register({
                     placeholder="Mesa (opcional)"
                     aria-label="Mesa"
                     maxLength={20}
-                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
                   />
                 ))}
               <input
@@ -482,7 +492,7 @@ export function Register({
                 placeholder={tipo === "local" ? "Nombre (opcional)" : "Nombre del cliente"}
                 aria-label="Nombre del cliente"
                 maxLength={80}
-                className={`h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px] ${tipo !== "local" ? "col-span-2" : ""}`}
+                className={`h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px] ${tipo !== "local" ? "col-span-2" : ""}`}
               />
               {tipo !== "local" && (
                 <input
@@ -492,7 +502,7 @@ export function Register({
                   placeholder={tipo === "delivery" ? "Teléfono (requerido)" : "Teléfono (opcional)"}
                   aria-label="Teléfono del cliente"
                   maxLength={30}
-                  className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                  className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
                 />
               )}
               {tipo === "delivery" && (
@@ -504,14 +514,14 @@ export function Register({
                     placeholder="Dirección"
                     aria-label="Dirección de entrega"
                     maxLength={240}
-                    className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                    className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
                   />
                   {catalog.zonas.length > 0 ? (
                     <select
                       value={zonaId}
                       onChange={(e) => setZonaId(e.target.value)}
                       aria-label="Zona de delivery"
-                      className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                      className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
                     >
                       {catalog.zonas.map((z) => (
                         <option key={z.id} value={z.id}>
@@ -533,7 +543,7 @@ export function Register({
                 placeholder="Nota del pedido (opcional)"
                 aria-label="Nota general del pedido"
                 maxLength={500}
-                className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+                className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
               />
             </div>
           </div>
@@ -706,6 +716,7 @@ export function Register({
           }}
         />
       )}
+      <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
     </div>
   );
 }

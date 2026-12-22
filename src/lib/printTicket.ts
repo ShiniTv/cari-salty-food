@@ -8,7 +8,16 @@ export type PrintableTicketLine = {
   qty: number;
   price?: number;
   notes?: string;
+  modificadoresLabels?: string[];
 };
+
+/** Ticket notes already include modifiers after server pricing; only add labels that are missing. */
+export function printableLineNotes(line: Pick<PrintableTicketLine, "notes" | "modificadoresLabels">): string | undefined {
+  const notes = line.notes?.trim() || "";
+  const missing = (line.modificadoresLabels ?? []).map((label) => label.trim()).filter((label) => label && !notes.includes(label));
+  const parts = [...missing, notes].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
 
 export type PrintableTicketData = {
   /** Live white-label brand & fiscal configuration (RIF, razón social, IVA, 58mm/80mm). */
@@ -197,7 +206,8 @@ export function buildTicketHtml(data: PrintableTicketData, mode: TicketPrintMode
   const itemsHtml = data.lines
     .map((line) => {
       const title = escapeHtml(line.title);
-      const notes = line.notes ? `<div class="note">  * ${escapeHtml(line.notes)}</div>` : "";
+      const noteText = printableLineNotes(line);
+      const notes = noteText ? `<div class="note">  * ${escapeHtml(noteText)}</div>` : "";
       if (mode === "comanda") {
         return `<div class="k-item"><span class="k-qty">${line.qty}x</span> <span class="k-title">${title}</span>${notes}</div>`;
       }

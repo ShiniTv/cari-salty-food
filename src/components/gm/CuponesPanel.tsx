@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import type { CuponRow, CuponTipo } from "../../lib/cupones";
 import { Badge, Card, EmptyState, MobileSplitView, Toggle, inputClass, type MobileSplitPane } from "./ui";
+import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { SkeletonBlock } from "../ui/Skeletons";
 
 type Props = {
@@ -16,6 +17,7 @@ export function CuponesPanel({ supabase }: Props) {
   const [pane, setPane] = useState<MobileSplitPane>("list");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
 
   const [codigo, setCodigo] = useState("");
   const [descripcion, setDescripcion] = useState("");
@@ -123,12 +125,24 @@ export function CuponesPanel({ supabase }: Props) {
     }
   }
 
+  function askEliminar(c: CuponRow) {
+    setConfirmReq({
+      title: "Eliminar cupón",
+      message: `¿Eliminar el cupón ${c.codigo}? Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar",
+      danger: true,
+      onConfirm: () => eliminar(c),
+    });
+  }
+
   async function eliminar(c: CuponRow) {
-    if (!window.confirm(`¿Eliminar el cupón ${c.codigo}?`)) return;
     setError(null);
     try {
       const headers = await authHeaders();
-      if (!headers) return;
+      if (!headers) {
+        setError("Sesión expirada. Recargá la página.");
+        throw new Error("confirm-failed");
+      }
       const res = await fetch("/api/gm/cupones", {
         method: "DELETE",
         headers,
@@ -139,13 +153,17 @@ export function CuponesPanel({ supabase }: Props) {
         setNotice(`Cupón ${c.codigo} eliminado`);
       } else {
         setError("No se pudo eliminar el cupón");
+        throw new Error("confirm-failed");
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === "confirm-failed") throw err;
       setError("Error de red al eliminar el cupón");
+      throw new Error("confirm-failed");
     }
   }
 
   return (
+    <>
     <MobileSplitView
       pane={pane}
       onPaneChange={setPane}
@@ -315,7 +333,7 @@ export function CuponesPanel({ supabase }: Props) {
                       />
                       <button
                         type="button"
-                        onClick={() => void eliminar(c)}
+                        onClick={() => askEliminar(c)}
                         className="inline-flex min-h-10 items-center px-2 text-[12px] text-red-300/90 transition hover:text-red-200"
                       >
                         Eliminar
@@ -330,5 +348,7 @@ export function CuponesPanel({ supabase }: Props) {
         </div>
       }
     />
+    <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
+  </>
   );
 }

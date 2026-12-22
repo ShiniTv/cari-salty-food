@@ -25,6 +25,7 @@ import {
 import { labelMetodoPago } from "../../lib/pos";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle } from "./ui";
+import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
@@ -38,7 +39,7 @@ type FacturaWithSaldo = FacturaRow & {
 };
 
 const fieldCls =
-  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
+  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]";
 
 const labelCls = "mb-1 block text-[11px] uppercase tracking-wider text-white/65";
 
@@ -69,6 +70,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
 
   const usdVes = useUsdVesRate();
   const brand = useBrand();
@@ -324,6 +326,16 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     await loadAll();
   }
 
+  function askAnularGasto(id: string) {
+    setConfirmReq({
+      title: "Anular gasto",
+      message: "¿Anular este gasto? El movimiento queda en el libro como anulado.",
+      confirmLabel: "Anular",
+      danger: true,
+      onConfirm: () => anularGasto(id),
+    });
+  }
+
   async function anularGasto(id: string) {
     setBusy(true);
     setError(null);
@@ -331,7 +343,8 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     const token = await getToken();
     if (!token) {
       setBusy(false);
-      return;
+      setError("Sesión expirada");
+      throw new Error("confirm-failed");
     }
     const res = await fetch("/api/gm/contabilidad/gastos", {
       method: "PATCH",
@@ -342,7 +355,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos anular el gasto");
-      return;
+      throw new Error("confirm-failed");
     }
     setFlash("Gasto anulado");
     await loadAll();
@@ -398,6 +411,16 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     await loadAll();
   }
 
+  function askAnularFactura(id: string) {
+    setConfirmReq({
+      title: "Anular factura",
+      message: "¿Anular esta factura? Solo se puede anular si no tiene pagos activos.",
+      confirmLabel: "Anular",
+      danger: true,
+      onConfirm: () => anularFactura(id),
+    });
+  }
+
   async function anularFactura(id: string) {
     setBusy(true);
     setError(null);
@@ -405,7 +428,8 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     const token = await getToken();
     if (!token) {
       setBusy(false);
-      return;
+      setError("Sesión expirada");
+      throw new Error("confirm-failed");
     }
     const res = await fetch("/api/gm/contabilidad/facturas", {
       method: "PATCH",
@@ -416,7 +440,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos anular la factura");
-      return;
+      throw new Error("confirm-failed");
     }
     setFlash("Factura anulada");
     await loadAll();
@@ -544,7 +568,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                   if (next) void loadResumen(vista, next);
                 }}
                 aria-label="Fecha de corte"
-                className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
               />
             </>
           )}
@@ -953,7 +977,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void anularGasto(g.id)}
+                          onClick={() => askAnularGasto(g.id)}
                           className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
                         >
                           Anular
@@ -1148,7 +1172,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void anularFactura(f.id)}
+                          onClick={() => askAnularFactura(f.id)}
                           className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
                         >
                           Anular
@@ -1249,6 +1273,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
           }
         />
       )}
+      <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
     </div>
   );
 }

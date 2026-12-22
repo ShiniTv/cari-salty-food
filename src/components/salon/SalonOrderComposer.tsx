@@ -8,6 +8,7 @@ import { modifiersKey, parseModifierGroups, type SelectedModifier } from "../../
 import { useModalLock } from "../../lib/useModalLock";
 import { ModifierModal } from "../cart/ModifierModal";
 import { EmptyState } from "../gm/ui";
+import { ConfirmDialog, type ConfirmRequest } from "../gm/ConfirmDialog";
 import { CariIcon } from "../ui/CariIcon";
 import { usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "../pos/types";
 
@@ -35,6 +36,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
   const [notas, setNotas] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const catDialogRef = useRef<HTMLDivElement>(null);
   const ticketRef = useRef<HTMLElement>(null);
 
@@ -237,7 +239,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar producto…"
-                className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
+                className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 sm:text-[14px]"
               />
               {query && (
                 <button
@@ -347,10 +349,18 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               {lines.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setLines([]);
-                    setError(null);
-                  }}
+                  onClick={() =>
+                    setConfirmReq({
+                      title: "Vaciar ronda",
+                      message: "¿Vaciar la ronda actual? Se pierden los ítems que todavía no enviaste a cocina.",
+                      confirmLabel: "Vaciar",
+                      danger: true,
+                      onConfirm: () => {
+                        setLines([]);
+                        setError(null);
+                      },
+                    })
+                  }
                   aria-label="Vaciar ronda"
                   title="Vaciar ronda"
                   className="inline-flex h-11 w-11 items-center justify-center text-white/60 transition hover:text-red-300 md:h-8 md:w-8"
@@ -437,7 +447,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
                         placeholder="Sin cebolla, término medio…"
                         aria-label={`Nota para ${line.title}`}
                         maxLength={200}
-                        className="mt-1.5 h-9 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-8 sm:text-[12px]"
+                        className="mt-1.5 h-9 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:text-[12px]"
                       />
                     )}
                   </li>
@@ -454,7 +464,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               onChange={(e) => setNombre(e.target.value)}
               maxLength={80}
               placeholder="Nombre (opcional)"
-              className="h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+              className="h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
             />
             <input
               type="text"
@@ -463,7 +473,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
               onChange={(e) => setNotas(e.target.value)}
               maxLength={500}
               placeholder="Nota del pedido (opcional)"
-              className="h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+              className="h-10 w-full border border-white/10 bg-black/40 px-2.5 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
             />
 
             {error && (
@@ -606,6 +616,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
           }}
         />
       )}
+      <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
     </div>
   );
 }

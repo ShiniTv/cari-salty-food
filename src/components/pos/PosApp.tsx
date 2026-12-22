@@ -49,6 +49,7 @@ function Desk({ session }: { session: StaffSession }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [mesas, setMesas] = useState<MesaRow[]>([]);
   const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
+  const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
   const [loadingPedidos, setLoadingPedidos] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +122,13 @@ function Desk({ session }: { session: StaffSession }) {
           setMetodoNames(map);
         })
         .catch(() => {});
+      fetch("/api/pos/repartidores", { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => r.json())
+        .then((body) => {
+          if (!alive || !body?.ok || !Array.isArray(body.repartidores)) return;
+          setRepartidores(body.repartidores as { user_id: string; display_name: string | null }[]);
+        })
+        .catch(() => {});
     });
     return () => {
       alive = false;
@@ -136,7 +144,7 @@ function Desk({ session }: { session: StaffSession }) {
       .order("created_at", { ascending: false });
 
     if (err) {
-      setError(err.message);
+      setError("No pudimos cargar los pedidos. Reintentá.");
       setLoadingPedidos(false);
       return;
     }
@@ -257,7 +265,7 @@ function Desk({ session }: { session: StaffSession }) {
       const patch: { estado: PedidoEstado; motivo?: string } = { estado };
       if (motivo) patch.motivo = motivo;
       const { error: err } = await supabase.from("pedidos").update(patch).eq("id", pedido.id);
-      if (err) setError(err.message);
+      if (err) setError("No pudimos actualizar el pedido. Reintentá.");
       else {
         setPedidos((prev) => prev.map((p) => (p.id === pedido.id ? { ...p, estado } : p)));
         setFlash(`${pedido.codigo} → ${estado.replace(/_/g, " ")}`);
@@ -337,7 +345,7 @@ function Desk({ session }: { session: StaffSession }) {
         .from("pedidos")
         .update({ estado: "pagado", metodo_pago: metodo })
         .eq("id", pedido.id);
-      if (err) setError(err.message);
+      if (err) setError("No pudimos registrar el cobro. Reintentá.");
       else {
         setPedidos((prev) =>
           prev.map((p) => (p.id === pedido.id ? { ...p, estado: "pagado", metodo_pago: metodo } : p)),
@@ -368,6 +376,41 @@ function Desk({ session }: { session: StaffSession }) {
       setBusyId(null);
     },
     [supabase],
+  );
+
+  const asignarRepartidor = useCallback(
+    async (pedido: PosPedidoRow, repartidorId: string | null) => {
+      setBusyId(pedido.id);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setError("Sesión expirada. Volvé a entrar.");
+        setBusyId(null);
+        return;
+      }
+      try {
+        const res = await fetch("/api/pos/repartidores", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ pedido_id: pedido.id, repartidor_id: repartidorId }),
+        });
+        const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !json?.ok) {
+          setError(json?.error || "No pudimos asignar el repartidor");
+        } else {
+          setPedidos((prev) =>
+            prev.map((p) => (p.id === pedido.id ? { ...p, repartidor_id: repartidorId } : p)),
+          );
+          const nombre =
+            repartidores.find((r) => r.user_id === repartidorId)?.display_name || "repartidor";
+          setFlash(repartidorId ? `${pedido.codigo} asignado a ${nombre}` : `${pedido.codigo} sin repartidor`);
+        }
+      } catch {
+        setError("Sin conexión al asignar el repartidor");
+      }
+      setBusyId(null);
+    },
+    [supabase, repartidores],
   );
 
   const signProof = useCallback(
@@ -537,8 +580,10 @@ function Desk({ session }: { session: StaffSession }) {
                 usdVes={usdVes}
                 busyId={busyId}
                 metodoNames={metodoNames}
+                repartidores={repartidores}
                 onEstado={setEstado}
                 onAjuste={pedirAjuste}
+                onAssign={asignarRepartidor}
                 onProof={signProof}
                 onDelete={borrar}
               />

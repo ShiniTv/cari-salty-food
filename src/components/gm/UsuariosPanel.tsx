@@ -4,11 +4,12 @@ import type { Database } from "../../lib/supabase/client";
 import { ROLE_LABELS, ROUTE_LABELS, STAFF_ROLES, homeRouteForRole, type StaffRole } from "../../lib/roles";
 import { suggestPassword, type StaffUserRow } from "../../lib/staffUsers";
 import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner } from "./ui";
+import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
 
 const compactField =
-  "w-full min-w-0 border border-white/15 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/45 transition focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]";
+  "w-full min-w-0 border border-white/15 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/45 transition focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:text-[13px]";
 
 const ROLE_TONES: Record<StaffRole, "orange" | "blue" | "green" | "neutral"> = {
   gm: "orange",
@@ -59,6 +60,7 @@ export function UsuariosPanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [createdNotice, setCreatedNotice] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState<"email" | "clave" | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
 
   const call = useCallback(
     async (method: string, body?: unknown) => {
@@ -126,30 +128,56 @@ export function UsuariosPanel({
     void load();
   }
 
+  function askChangeRole(user: StaffUserRow, next: StaffRole) {
+    const current = (STAFF_ROLES as readonly string[]).includes(user.role) ? (user.role as StaffRole) : "viewer";
+    if (next === current) return;
+    setConfirmReq({
+      title: "Cambiar rol",
+      message: `¿Pasar a ${user.email ?? "esta cuenta"} de ${ROLE_LABELS[current]} a ${ROLE_LABELS[next]}? El acceso cambia al instante.`,
+      confirmLabel: "Cambiar rol",
+      danger: next === "gm" || current === "gm",
+      onConfirm: () => changeRole(user, next),
+    });
+  }
+
   async function changeRole(user: StaffUserRow, next: StaffRole) {
     setBusyId(user.user_id);
     const result = await call("PATCH", { user_id: user.user_id, role: next });
+    setBusyId(null);
     if (result.ok) {
       setUsers((prev) => prev.map((u) => (u.user_id === user.user_id ? { ...u, role: next } : u)));
       success(`${user.email} ahora es ${ROLE_LABELS[next].toLowerCase()}`);
-    } else notifyError(result.error);
-    setBusyId(null);
+      return;
+    }
+    notifyError(result.error);
+    throw new Error("confirm-failed");
+  }
+
+  function askRemove(user: StaffUserRow) {
+    setConfirmReq({
+      title: "Eliminar cuenta",
+      message: `¿Eliminar la cuenta de ${user.email}? Esta acción revoca el acceso inmediatamente.`,
+      confirmLabel: "Eliminar",
+      danger: true,
+      onConfirm: () => remove(user),
+    });
   }
 
   async function remove(user: StaffUserRow) {
-    if (!window.confirm(`¿Eliminar la cuenta de ${user.email}? Esta acción revoca el acceso inmediatamente.`)) {
-      return;
-    }
     setBusyId(user.user_id);
     const result = await call("DELETE", { user_id: user.user_id });
+    setBusyId(null);
     if (result.ok) {
       setUsers((prev) => prev.filter((u) => u.user_id !== user.user_id));
       success(`Cuenta de ${user.email} eliminada`);
-    } else notifyError(result.error);
-    setBusyId(null);
+      return;
+    }
+    notifyError(result.error);
+    throw new Error("confirm-failed");
   }
 
   return (
+    <>
     <MobileSplitView
       wide
       listLabel="Equipo"
@@ -347,10 +375,10 @@ export function UsuariosPanel({
                         id={`role-${user.user_id}`}
                         value={userRole}
                         disabled={isSelf || busyId === user.user_id}
-                        onChange={(e) => void changeRole(user, e.target.value as StaffRole)}
+                        onChange={(e) => askChangeRole(user, e.target.value as StaffRole)}
                         title={isSelf ? "No podés cambiar tu propio rol" : `Rol de ${user.email}`}
                         aria-label={`Rol de ${user.email}`}
-                        className="h-10 min-w-[9.5rem] flex-1 border border-white/15 bg-black/40 px-2.5 text-base text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:flex-none sm:text-[12px]"
+                        className="h-10 min-w-[9.5rem] flex-1 border border-white/15 bg-black/40 px-2.5 text-base text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:flex-none sm:text-[12px]"
                       >
                         {STAFF_ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -363,7 +391,7 @@ export function UsuariosPanel({
                         label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}
                         variant="danger"
                         disabled={isSelf || busyId === user.user_id}
-                        onClick={() => void remove(user)}
+                        onClick={() => askRemove(user)}
                       >
                         {busyId === user.user_id ? <Spinner /> : <Icon name="trash" className="h-3.5 w-3.5" />}
                       </IconButton>
@@ -376,6 +404,8 @@ export function UsuariosPanel({
         </div>
       }
     />
+    <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
+    </>
   );
 }
 
@@ -392,7 +422,7 @@ function CredentialRow({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-9 shrink-0 text-[10px] uppercase tracking-[0.12em] text-white/35">{label}</span>
+      <span className="w-9 shrink-0 text-[10px] uppercase tracking-[0.12em] text-[var(--color-muted)]">{label}</span>
       <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-white">{value}</span>
       <button
         type="button"

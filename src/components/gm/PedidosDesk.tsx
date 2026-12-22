@@ -17,6 +17,7 @@ import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { GmPedidosSkeleton } from "../ui/Skeletons";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { useBrand } from "../../lib/useBrand";
+import { useModalLock } from "../../lib/useModalLock";
 
 type PedidoRow = {
   id: string;
@@ -184,7 +185,6 @@ export function PedidosDesk({
   });
   const soundOnRef = useRef(soundOn);
   soundOnRef.current = soundOn;
-  const [signed, setSigned] = useState<Record<string, string>>({});
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
   const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
   const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
@@ -237,7 +237,7 @@ export function PedidosDesk({
       setRefreshing(false);
       setLoading(false);
       if (err) {
-        setFail(err.message);
+        setFail("No pudimos cargar los pedidos. Reintentá.");
         return;
       }
       setFail("");
@@ -326,23 +326,11 @@ export function PedidosDesk({
     };
   }, [supabase, announceNew, playPing, success]);
 
-  useEffect(() => {
-    if (!filterOpen) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFilterOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    requestAnimationFrame(() => {
-      const selected = filterDialogRef.current?.querySelector<HTMLElement>("button[aria-current]");
-      const first = filterDialogRef.current?.querySelector<HTMLElement>("ul button");
-      (selected ?? first)?.focus();
-    });
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      (previous ?? filterTriggerRef.current)?.focus();
-    };
-  }, [filterOpen]);
+  useModalLock({
+    open: filterOpen,
+    containerRef: filterDialogRef,
+    onClose: () => setFilterOpen(false),
+  });
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -397,7 +385,7 @@ export function PedidosDesk({
     const { error: err } = await supabase.from("pedidos").update(patch).eq("id", p.id);
     setChangingId(null);
     if (err) {
-      error(`No se pudo actualizar ${p.codigo}: ${err.message}`);
+      error(`No se pudo actualizar ${p.codigo}. Reintentá.`);
       setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...p } : x)));
       return;
     }
@@ -413,7 +401,7 @@ export function PedidosDesk({
     const { error: err } = await supabase.from("pedidos").update(patch).eq("id", p.id);
     setChangingId(null);
     if (err) {
-      error(`No se pudo asignar ${p.codigo}: ${err.message}`);
+      error(`No se pudo asignar ${p.codigo}. Reintentá.`);
       return;
     }
     setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
@@ -443,15 +431,11 @@ export function PedidosDesk({
 
   async function openComprobante(p: PedidoRow) {
     if (!p.comprobante_url) return;
-    let url = signed[p.id];
+    const { data } = await supabase.storage.from("payment-proofs").createSignedUrl(p.comprobante_url, 300);
+    const url = data?.signedUrl;
     if (!url) {
-      const { data } = await supabase.storage.from("payment-proofs").createSignedUrl(p.comprobante_url, 3600);
-      if (!data?.signedUrl) {
-        error("No se pudo generar el enlace del comprobante");
-        return;
-      }
-      url = data.signedUrl;
-      setSigned((prev) => ({ ...prev, [p.id]: url }));
+      error("No se pudo generar el enlace del comprobante");
+      return;
     }
     const cuentaNombre = (p.metodo_pago_id && metodoNames[p.metodo_pago_id]) || null;
     const usdtAmount = orderUsdtAmount(p.total_bs, p.tasa_usdt_ves, p.metodo_pago);
@@ -610,7 +594,7 @@ export function PedidosDesk({
                           aria-label={`Estado de ${p.codigo}`}
                           value={p.estado}
                           onChange={(e) => void setEstado(p, e.target.value as PedidoEstado)}
-                          className="h-10 max-w-[10.5rem] border border-white/15 bg-black/40 px-2 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-8 sm:text-[12px]"
+                          className="h-10 max-w-[10.5rem] border border-white/15 bg-black/40 px-2 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:text-[12px]"
                         >
                           {PEDIDO_ESTADOS.map((s) => (
                             <option key={s} value={s}>
@@ -702,7 +686,7 @@ export function PedidosDesk({
                               value={p.repartidor_id ?? ""}
                               disabled={changingId === p.id || p.estado === "entregado" || p.estado === "cancelado"}
                               onChange={(e) => void asignarRepartidor(p, e.target.value || null)}
-                              className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none disabled:opacity-40 sm:h-9 sm:text-[13px]"
+                              className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-40 sm:h-9 sm:text-[13px]"
                             >
                               <option value="">Sin asignar</option>
                               {repartidores.map((r) => (
@@ -726,7 +710,7 @@ export function PedidosDesk({
                             value={motivoDraft[p.id] ?? p.motivo ?? ""}
                             onChange={(e) => setMotivoDraft((m) => ({ ...m, [p.id]: e.target.value }))}
                             placeholder="Ej. se agotó el pan…"
-                            className="mt-1.5 w-full border border-white/15 bg-black/40 px-3 py-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:py-2 sm:text-[13px]"
+                            className="mt-1.5 w-full border border-white/15 bg-black/40 px-3 py-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:py-2 sm:text-[13px]"
                           />
                         </label>
                         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -760,6 +744,7 @@ export function PedidosDesk({
                                     qty: l.qty || 1,
                                     price: l.price,
                                     notes: l.notes,
+                                    modificadoresLabels: l.modificadoresLabels,
                                   })),
                                   totalUsd: usdTotal,
                                   totalBs: bsTotal,
@@ -791,6 +776,7 @@ export function PedidosDesk({
                                     title: l.title || l.id || "Ítem",
                                     qty: l.qty || 1,
                                     notes: l.notes,
+                                    modificadoresLabels: l.modificadoresLabels,
                                   })),
                                   totalUsd: usdTotal,
                                 },

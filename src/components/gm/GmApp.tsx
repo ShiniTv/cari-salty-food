@@ -15,8 +15,12 @@ import {
   Spinner,
   Toggle,
 } from "./ui";
-import { CariIcon } from "../ui/CariIcon";
-import { GmShell } from "./GmShell";
+import {
+  CariIcon,
+  StaffHeader,
+  StaffIconButton,
+  type StaffNavEntry,
+} from "../staff/StaffHeader";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   GmContabilidadSkeleton,
@@ -28,9 +32,10 @@ import {
 } from "../ui/Skeletons";
 import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
+import { useModalLock } from "../../lib/useModalLock";
 import type { EditableItem } from "./ItemEditModal";
 import type { PaletteAction } from "./CommandPalette";
-import { TAB_ITEMS, type Tab } from "./tabs";
+import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
 import { parseModifierGroups } from "../../lib/modificadores";
 
 const ItemEditModal = lazy(() => import("./ItemEditModal").then((m) => ({ default: m.ItemEditModal })));
@@ -150,7 +155,7 @@ function toLocalItems(
 /* ------------------------------------------------------------------ */
 
 const compactField =
-  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/30 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]";
+  "w-full rounded-none border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-[var(--color-muted)] transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:text-[13px]";
 
 const SITE_PHOTOS: { key: string; label: string; apartado: string; fallback: string }[] = [
   { key: "hero_bg", label: "Fondo del hero", apartado: "Inicio", fallback: "/media/hero-bg.avif" },
@@ -376,6 +381,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   const newTitleRef = useRef<HTMLInputElement>(null);
   const catalogCatTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catalogCatDialogRef = useRef<HTMLDivElement | null>(null);
+  const zoomDialogRef = useRef<HTMLDivElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const { toasts, dismiss, success, error } = useToasts();
 
@@ -540,32 +546,17 @@ function GmWorkspace({ session }: { session: StaffSession }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!catalogCatOpen) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setCatalogCatOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    requestAnimationFrame(() => {
-      const selected = catalogCatDialogRef.current?.querySelector<HTMLElement>("button[aria-current]");
-      const firstCat = catalogCatDialogRef.current?.querySelector<HTMLElement>("ul button");
-      (selected ?? firstCat)?.focus();
-    });
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      (previous ?? catalogCatTriggerRef.current)?.focus();
-    };
-  }, [catalogCatOpen]);
+  useModalLock({
+    open: catalogCatOpen,
+    containerRef: catalogCatDialogRef,
+    onClose: () => setCatalogCatOpen(false),
+  });
 
-  useEffect(() => {
-    if (!zoomMedia) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setZoomMedia(null);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [zoomMedia]);
+  useModalLock({
+    open: Boolean(zoomMedia),
+    containerRef: zoomDialogRef,
+    onClose: () => setZoomMedia(null),
+  });
 
   const catalogCategoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -717,11 +708,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       confirmLabel: "Eliminar",
       danger: true,
       onConfirm: async () => {
-        if (!supabase) return;
+        if (!supabase) throw new Error("confirm-failed");
         const { error: err } = await supabase.from("items").delete().eq("id", item.id);
         if (err) {
-          error(`No se pudo eliminar: ${err.message}`);
-          return;
+          error("No se pudo eliminar el ítem. Reintentá.");
+          throw new Error("confirm-failed");
         }
         setItems((prev) => prev.filter((i) => i.id !== item.id));
         success(`«${item.title}» eliminado`, {
@@ -851,12 +842,12 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       confirmLabel: "Eliminar",
       danger: true,
       onConfirm: async () => {
-        if (!supabase) return;
+        if (!supabase) throw new Error("confirm-failed");
         await supabase.storage.from("menu-media").remove([row.path]);
         const { error: err } = await supabase.from("media_assets").delete().eq("id", row.id);
         if (err) {
-          error(`No se pudo eliminar: ${err.message}`);
-          return;
+          error("No se pudo eliminar el archivo. Reintentá.");
+          throw new Error("confirm-failed");
         }
         setMedia((prev) => prev.filter((m) => m.id !== row.id));
         success("Archivo eliminado");
@@ -1172,11 +1163,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       confirmLabel: "Eliminar",
       danger: true,
       onConfirm: async () => {
-        if (!supabase) return;
+        if (!supabase) throw new Error("confirm-failed");
         const { error: err } = await supabase.from("promotions").delete().eq("id", p.id);
         if (err) {
-          error(`No se pudo eliminar: ${err.message}`);
-          return;
+          error("No se pudo eliminar la promo. Reintentá.");
+          throw new Error("confirm-failed");
         }
         success(`«${p.titulo}» eliminada`, {
           label: "Deshacer",
@@ -1280,11 +1271,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       confirmLabel: "Eliminar",
       danger: true,
       onConfirm: async () => {
-        if (!supabase) return;
+        if (!supabase) throw new Error("confirm-failed");
         const { error: err } = await supabase.from("resenas").delete().eq("id", r.id);
         if (err) {
-          error(`No se pudo eliminar: ${err.message}`);
-          return;
+          error("No se pudo eliminar la reseña. Reintentá.");
+          throw new Error("confirm-failed");
         }
         success(`Reseña de ${r.autor} eliminada`, {
           label: "Deshacer",
@@ -1331,19 +1322,70 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }
 
   /* ---------------- MAIN PANEL ---------------- */
+  const navEntries: StaffNavEntry[] = [
+    ...TAB_GROUPS.map((group) => ({
+      kind: "group" as const,
+      id: group.id,
+      label: group.title,
+      items: group.items.map((item) => ({
+        id: item.id,
+        label: item.label,
+        description: item.description,
+        badge: item.id === "pedidos" ? pedidosPendientes : undefined,
+      })),
+    })),
+    {
+      kind: "group" as const,
+      id: "pantallas",
+      label: "Pantallas",
+      items: STAFF_LINKS.map((link) => ({
+        id: link.href,
+        label: link.label,
+        description: link.description,
+        href: link.href,
+      })),
+    },
+  ];
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
-      <GmShell
-        tab={tab}
-        sectionLabel={activeTab.label}
-        refreshing={refreshing}
-        pedidosPendientes={pedidosPendientes}
+      <StaffHeader
+        eyebrow="GM"
+        nav={navEntries}
+        activeId={tab}
+        onSelect={(id) => setTab(id as Tab)}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
-        lastSavedAt={lastSavedAt}
-        onSelect={setTab}
-        onSearch={() => setPaletteOpen(true)}
-        onLogout={logout}
-      >
+        actions={
+          <>
+            {lastSavedAt !== null && (
+              <span
+                className="mr-1 hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
+                title={`Última acción guardada ${new Date(lastSavedAt).toLocaleTimeString("es")}`}
+              >
+                <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                Guardado
+              </span>
+            )}
+            <StaffIconButton
+              label="Buscar en el panel (Ctrl+K)"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <CariIcon name="search" size={17} />
+            </StaffIconButton>
+            <StaffIconButton label="Salir" onClick={logout}>
+              <CariIcon name="logout" size={17} />
+            </StaffIconButton>
+          </>
+        }
+      />
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+          <h1 className="sr-only">
+            {activeTab.label}
+            {refreshing ? " · actualizando" : ""}
+          </h1>
+
           {loadError && (
             <div className="mb-3 flex shrink-0 items-center justify-between gap-3 border border-red-400/30 bg-red-500/10 px-4 py-3">
               <p className="text-sm text-red-200" role="alert">
@@ -1370,7 +1412,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 <Card className="p-3">
                 <div className="mb-3 border-b border-white/10 pb-2">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nuevo ítem</h2>
-                  <p className="mt-0.5 text-[11px] text-white/40">Creá un producto y mirá el resultado en vivo</p>
+                  <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Creá un producto y mirá el resultado en vivo</p>
                 </div>
                 <form onSubmit={createItem} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -1440,7 +1482,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
                   <div className="mt-3 border-t border-white/10 pt-3">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="font-display text-[10px] uppercase tracking-[0.14em] text-white/35">
+                      <p className="font-display text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         Vista previa
                       </p>
                       <Segmented
@@ -1464,7 +1506,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                         <p className="truncate text-[13px] font-semibold leading-tight text-white">
                           {newItem.titulo || "Nombre del ítem"}
                         </p>
-                        <p className="mt-0.5 truncate text-[10px] uppercase tracking-wider text-white/30">
+                        <p className="mt-0.5 truncate text-[10px] uppercase tracking-wider text-[var(--color-muted)]">
                           {CATEGORIES.find((c) => c.id === newItem.categoria)?.nombre || "Categoría"}
                         </p>
                         <div className="mt-1.5 flex items-center justify-between">
@@ -1490,7 +1532,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     value={catalogSearch}
                     onChange={(e) => setCatalogSearch(e.target.value)}
                     placeholder="Buscar ítem…"
-                    className="h-11 w-full rounded-none border border-white/15 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
+                    className="h-11 w-full rounded-none border border-white/15 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 sm:text-[14px]"
                   />
                   {catalogSearch && (
                     <button
@@ -1533,7 +1575,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <section key={cat.id}>
                     <div className="mb-1.5 flex items-baseline justify-between gap-3">
                       <h2 className="font-display text-[13px] uppercase tracking-tight text-white">{cat.nombre}</h2>
-                      <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                      <span className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         {catalogSearch.trim() ? `${list.length} de ${total}` : `${total} ítems`}
                       </span>
                     </div>
@@ -1580,7 +1622,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                                   step="0.1"
                                   min="0"
                                   aria-label={`Precio de ${item.title}`}
-                                  className="h-7 w-[4.25rem] border border-white/10 bg-black/40 pl-4 pr-1 text-[12px] tabular-nums text-white focus:border-[var(--color-orange)]/60 focus:outline-none"
+                                  className="h-7 w-[4.25rem] border border-white/10 bg-black/40 pl-4 pr-1 text-[12px] tabular-nums text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                                   defaultValue={item.price}
                                   onBlur={(e) => {
                                     const next = Number(e.target.value);
@@ -1723,7 +1765,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <Card className="p-3">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva promo</h2>
-                    <p className="mt-0.5 text-[11px] text-white/40">Banner en vivo para la portada</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Banner en vivo para la portada</p>
                   </div>
                   <form onSubmit={savePromo} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -1748,7 +1790,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       rows={2}
                     />
                     <label className="col-span-2 block min-w-0">
-                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         <CariIcon name="calendar" size={12} />
                         Desde
                       </span>
@@ -1760,7 +1802,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       />
                     </label>
                     <label className="col-span-2 block min-w-0">
-                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         <CariIcon name="calendar" size={12} />
                         Hasta
                       </span>
@@ -1804,7 +1846,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </form>
 
                   <div className="mt-3 border-t border-white/10 pt-3">
-                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-white/35">
+                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                       Vista previa
                     </p>
                     <PromoBannerPreview
@@ -1831,7 +1873,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                         <CariIcon name="sparkle" size={18} />
                       </span>
                       <p className="mt-3 text-[13px] font-semibold text-white">Sin promos todavía</p>
-                      <p className="mt-1 text-[12px] text-white/40">Creá una a la izquierda para el banner de portada.</p>
+                      <p className="mt-1 text-[12px] text-[var(--color-muted)]">Creá la primera con + Nueva promo.</p>
                     </div>
                   </div>
                 ) : (
@@ -1855,7 +1897,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                               <p className="truncate text-[13px] font-semibold leading-tight text-white">{p.titulo}</p>
                               <Badge tone={st.tone}>{st.label}</Badge>
                             </div>
-                            <p className="mt-0.5 truncate text-[11px] text-white/40">
+                            <p className="mt-0.5 truncate text-[11px] text-[var(--color-muted)]">
                               {p.copy || formatPromoRange(p)}
                             </p>
                             {p.copy ? (
@@ -1955,7 +1997,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 <Card className="flex flex-col p-3 md:h-full md:min-h-0">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Subir archivo</h2>
-                    <p className="mt-0.5 text-[11px] text-white/40">JPG, PNG, WebP, AVIF o MP4 · máx 50MB</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">JPG, PNG, WebP, AVIF o MP4 · máx 50MB</p>
                   </div>
                   <button
                     type="button"
@@ -1987,7 +2029,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     <span className="mt-3 font-display text-[13px] uppercase tracking-tight text-white">
                       {mediaUploading ? "Subiendo…" : "Soltá o elegí"}
                     </span>
-                    <span className="mt-1 text-[11px] text-white/40">Foto o video para el menú y el sitio</span>
+                    <span className="mt-1 text-[11px] text-[var(--color-muted)]">Foto o video para el menú y el sitio</span>
                   </button>
                   <input
                     ref={mediaInputRef}
@@ -2016,7 +2058,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       value={mediaSearch}
                       onChange={(e) => setMediaSearch(e.target.value)}
                       placeholder="Buscar archivo…"
-                      className="h-11 w-full rounded-none border border-white/15 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-10 sm:text-[14px]"
+                      className="h-11 w-full rounded-none border border-white/15 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 sm:text-[14px]"
                     />
                     {mediaSearch && (
                       <button
@@ -2029,7 +2071,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       </button>
                     )}
                   </label>
-                  <span className="shrink-0 text-[10px] uppercase tracking-[0.14em] text-white/30">
+                  <span className="shrink-0 text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                     {mediaVisible.length} {mediaVisible.length === 1 ? "archivo" : "archivos"}
                   </span>
                 </div>
@@ -2043,9 +2085,9 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       <p className="mt-3 text-[13px] font-semibold text-white">
                         {media.length === 0 ? "Sin archivos todavía" : "Sin coincidencias"}
                       </p>
-                      <p className="mt-1 text-[12px] text-white/40">
+                      <p className="mt-1 text-[12px] text-[var(--color-muted)]">
                         {media.length === 0
-                          ? "Subí una foto o video a la izquierda."
+                          ? "Subí una foto o video desde el panel de carga."
                           : "Probá otro nombre o limpiá la búsqueda."}
                       </p>
                     </div>
@@ -2101,7 +2143,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 <Card className="p-3">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva reseña</h2>
-                    <p className="mt-0.5 text-[11px] text-white/40">Va a la sección Calificación de la home</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Va a la sección Calificación de la home</p>
                   </div>
                   <form onSubmit={createResena} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -2119,7 +2161,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       {resenaErrors.autor && <p className="mt-1 text-xs text-red-300">{resenaErrors.autor}</p>}
                     </div>
                     <div className="col-span-2 flex items-center justify-between border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
-                      <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">Estrellas</span>
+                      <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">Estrellas</span>
                       <StarPick
                         value={newResena.estrellas}
                         label="Estrellas de la reseña"
@@ -2168,7 +2210,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </button>
                   </form>
                   <div className="mt-3 border-t border-white/10 pt-3">
-                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-white/35">Vista previa</p>
+                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">Vista previa</p>
                     <div className="border border-white/10 bg-[var(--color-bg)]/40 px-2.5 py-2">
                       <div className="flex items-center gap-1.5">
                         <StarPick value={newResena.estrellas} label={`${newResena.estrellas} de 5`} size={12} />
@@ -2197,7 +2239,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                         <CariIcon name="star" size={18} />
                       </span>
                       <p className="mt-3 text-[13px] font-semibold text-white">Sin reseñas todavía</p>
-                      <p className="mt-1 text-[12px] text-white/40">Creá una a la izquierda para la home.</p>
+                      <p className="mt-1 text-[12px] text-[var(--color-muted)]">Creá la primera con + Nueva reseña.</p>
                     </div>
                   </div>
                 ) : (
@@ -2278,7 +2320,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                     <div>
                       <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Operación</h2>
-                      <p className="mt-0.5 text-[11px] text-white/40">Cierre manual y horario del checkout</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Cierre manual y horario del checkout</p>
                     </div>
                     <button
                       type="button"
@@ -2301,7 +2343,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </label>
                   <div className="mt-2.5 grid grid-cols-2 gap-2">
                     <label className="block min-w-0">
-                      <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         Desde
                       </span>
                       <select
@@ -2317,7 +2359,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       </select>
                     </label>
                     <label className="block min-w-0">
-                      <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         Hasta
                       </span>
                       <select
@@ -2333,7 +2375,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       </select>
                     </label>
                     <label className="block min-w-0">
-                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         <CariIcon name="clock" size={12} />
                         Abre
                       </span>
@@ -2345,7 +2387,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       />
                     </label>
                     <label className="block min-w-0">
-                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                      <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         <CariIcon name="clock" size={12} />
                         Cierra
                       </span>
@@ -2375,7 +2417,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                     <div>
                       <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Textos</h2>
-                      <p className="mt-0.5 text-[11px] text-white/40">Home, contacto y pago</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Home, contacto y pago</p>
                     </div>
                     <button
                       type="button"
@@ -2393,7 +2435,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       const key = `${row.section_key}.${row.field_key}`;
                       return (
                         <label key={key} className="block min-w-0">
-                          <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+                          <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                             {CONTENT_LABELS[key] || key}
                           </span>
                           <textarea
@@ -2504,11 +2546,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
                   <div className="mb-1.5 mt-4 flex items-baseline justify-between gap-3">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Fotos del sitio</h2>
-                    <span className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+                    <span className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                       {SITE_PHOTOS.length} {SITE_PHOTOS.length === 1 ? "slot" : "slots"}
                     </span>
                   </div>
-                  <p className="mb-2 text-[11px] text-white/40">Tocá una foto para reemplazarla. Se guarda al instante.</p>
+                  <p className="mb-2 text-[11px] text-[var(--color-muted)]">Tocá una foto para reemplazarla. Se guarda al instante.</p>
                   <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
                     {SITE_PHOTOS.map((slot) => (
                       <article key={slot.key} className="min-w-0">
@@ -2519,7 +2561,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                           className="aspect-[4/3] w-full"
                         />
                         <p className="mt-1.5 truncate text-[12px] font-semibold leading-tight text-white">{slot.label}</p>
-                        <p className="text-[10px] uppercase tracking-[0.12em] text-white/30">{slot.apartado}</p>
+                        <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-muted)]">{slot.apartado}</p>
                       </article>
                     ))}
                   </div>
@@ -2551,7 +2593,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </Suspense>
             </div>
           )}
-      </GmShell>
+        </div>
+      </div>
 
       {/* Overlays */}
       <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
@@ -2588,6 +2631,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
       {zoomMedia && (
         <div
+          ref={zoomDialogRef}
           className="fixed inset-0 z-[90] flex items-center justify-center bg-black/90 p-4"
           onClick={() => setZoomMedia(null)}
           role="dialog"
@@ -2635,12 +2679,15 @@ function PromoEditModal({
     ends_at: promo.ends_at ? promo.ends_at.slice(0, 16) : "",
   });
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  useModalLock({ open: true, containerRef: dialogRef, onClose });
 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Editar promo ${promo.titulo}`}>
       <button type="button" tabIndex={-1} aria-label="Cerrar edición" className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex max-h-[90svh] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[28rem]">
+      <div ref={dialogRef} className="relative flex max-h-[90svh] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[28rem]">
         <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <h3 className="font-display text-[13px] uppercase tracking-tight text-white">Editar promo</h3>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
@@ -2673,14 +2720,14 @@ function PromoEditModal({
             <Toggle checked={draft.activo} label="Activa" onChange={() => set("activo", !draft.activo)} />
           </label>
           <label className="col-span-2 block min-w-0">
-            <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+            <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
               <CariIcon name="calendar" size={12} />
               Desde
             </span>
             <input type="datetime-local" className={`${compactField} min-w-0 [color-scheme:dark]`} value={draft.starts_at} onChange={(e) => set("starts_at", e.target.value)} />
           </label>
           <label className="col-span-2 block min-w-0">
-            <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">
+            <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
               <CariIcon name="calendar" size={12} />
               Hasta
             </span>
@@ -2727,20 +2774,15 @@ function ReviewEditModal({
     activo: resena.activo,
   });
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useModalLock({ open: true, containerRef: dialogRef, onClose });
 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Editar reseña de ${resena.autor}`}>
       <button type="button" tabIndex={-1} aria-label="Cerrar edición" className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex max-h-[90svh] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[28rem]">
+      <div ref={dialogRef} className="relative flex max-h-[90svh] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-[var(--shadow-lift)] sm:w-[28rem]">
         <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
           <h3 className="font-display text-[13px] uppercase tracking-tight text-white">Editar reseña</h3>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="inline-flex h-9 w-9 items-center justify-center text-white/50 transition hover:text-white">
@@ -2776,7 +2818,7 @@ function ReviewEditModal({
             onChange={(e) => set("texto", e.target.value)}
           />
           <div className="col-span-2 flex items-center justify-between border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
-            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/35">Estrellas</span>
+            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">Estrellas</span>
             <StarPick value={draft.estrellas} label="Estrellas de la reseña" onChange={(n) => set("estrellas", n)} />
           </div>
           <label className="flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">

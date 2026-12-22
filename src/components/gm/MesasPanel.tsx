@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { mesaPublicUrl, type MesaRow } from "../../lib/mesas";
+import { useModalLock } from "../../lib/useModalLock";
 import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner, Toggle } from "./ui";
+import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { CariIcon } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
 
 const compactField =
-  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
+  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]";
 
 export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
   const [mesas, setMesas] = useState<MesaRow[]>([]);
@@ -22,6 +24,14 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
   const [capacidad, setCapacidad] = useState("4");
   const [qrFor, setQrFor] = useState<MesaRow | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  const qrDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalLock({
+    open: Boolean(qrFor),
+    containerRef: qrDialogRef,
+    onClose: () => setQrFor(null),
+  });
 
   const getToken = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -178,17 +188,24 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
     w.document.close();
   }
 
+  function askRemoveMesa(mesa: MesaRow) {
+    setConfirmReq({
+      title: "Eliminar mesa",
+      message: `¿Eliminar Mesa ${mesa.numero}? Los pedidos anteriores conservan su etiqueta.`,
+      confirmLabel: "Eliminar",
+      danger: true,
+      onConfirm: () => removeMesa(mesa),
+    });
+  }
+
   async function removeMesa(mesa: MesaRow) {
-    if (!window.confirm(`¿Eliminar Mesa ${mesa.numero}? Los pedidos anteriores conservan su etiqueta.`)) {
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
       const token = await getToken();
       if (!token) {
         setError("Sesión expirada");
-        return;
+        throw new Error("confirm-failed");
       }
       const res = await fetch("/api/gm/mesas", {
         method: "DELETE",
@@ -201,18 +218,21 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !json?.ok) {
         setError(json?.error || "No pudimos eliminar la mesa");
-        return;
+        throw new Error("confirm-failed");
       }
       setFlash(`Mesa ${mesa.numero} eliminada`);
       await load();
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === "confirm-failed") throw err;
       setError("Error de red al eliminar la mesa");
+      throw new Error("confirm-failed");
     } finally {
       setBusy(false);
     }
   }
 
   return (
+    <>
     <MobileSplitView
       listLabel="Mesas"
       formLabel="+ Nueva mesa"
@@ -358,7 +378,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
                     size="sm"
                     label={`Eliminar Mesa ${m.numero}`}
                     variant="danger"
-                    onClick={() => void removeMesa(m)}
+                    onClick={() => askRemoveMesa(m)}
                   >
                     <Icon name="trash" className="h-3.5 w-3.5" />
                   </IconButton>
@@ -373,10 +393,11 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
               role="dialog"
               aria-modal="true"
               aria-label={`QR Mesa ${qrFor.numero}`}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4"
               onClick={() => setQrFor(null)}
             >
               <div
+                ref={qrDialogRef}
                 className="w-full max-w-sm border border-white/15 bg-[var(--color-panel)] p-4"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -425,5 +446,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
         </div>
       }
     />
+    <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
+    </>
   );
 }

@@ -4,8 +4,10 @@ import { CariIcon, type CariIconName } from "../ui/CariIcon";
 
 /* ---- Shared design tokens (Apple-like, sharp corners) ---- */
 
+export const fieldFocusClass =
+  "focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
 export const inputClass =
-  "w-full rounded-none border border-white/15 bg-[var(--color-bg)]/40 px-4 py-3 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 focus:outline-none sm:py-3.5 sm:text-[15px]";
+  `w-full rounded-none border border-white/15 bg-[var(--color-bg)]/40 px-4 py-3 text-base text-white placeholder:text-white/45 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:bg-[var(--color-bg)]/55 ${fieldFocusClass} sm:py-3.5 sm:text-[15px]`;
 export const labelClass = "text-[12px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted)]";
 
 export function ScriptLogo({ size = "text-3xl" }: { size?: string }) {

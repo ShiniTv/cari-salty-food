@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTicketHtml, computeFiscalBreakdown, escapeHtml } from "./printTicket";
+import { buildTicketHtml, computeFiscalBreakdown, escapeHtml, printableLineNotes } from "./printTicket";
 
 describe("printTicket (formato Venezuela)", () => {
   it("escapes HTML special characters in customer data", () => {
@@ -112,5 +112,25 @@ describe("printTicket (formato Venezuela)", () => {
     expect(html).toContain("Bien cocida");
     expect(html).not.toContain("TOTAL Bs");
     expect(html).not.toContain("TOTAL USD");
+  });
+
+  it("prints modifier labels when notes do not already include them", () => {
+    expect(printableLineNotes({ notes: "Sin cebolla", modificadoresLabels: ["Extra queso"] })).toBe(
+      "Extra queso · Sin cebolla",
+    );
+    expect(printableLineNotes({ notes: "Extra queso · Sin cebolla", modificadoresLabels: ["Extra queso"] })).toBe(
+      "Extra queso · Sin cebolla",
+    );
+    const html = buildTicketHtml(
+      {
+        codigo: "CARI-4824",
+        createdAt: "2026-11-29T16:30:00.000Z",
+        lines: [{ title: "Burger", qty: 1, notes: "Sin cebolla", modificadoresLabels: ["Extra queso"] }],
+        totalUsd: 6,
+      },
+      "comanda",
+    );
+    expect(html).toContain("Extra queso");
+    expect(html).toContain("Sin cebolla");
   });
 });

@@ -5,7 +5,7 @@ import { StaffHeader } from "./StaffHeader";
 import { STAFF_AUTH_LOCKED, nextStaffFailState, normalizeStaffEmail } from "../../lib/staffSignIn";
 
 const fieldClass =
-  "w-full border bg-black/50 px-4 py-3.5 text-[16px] text-white placeholder:text-white/45 transition [appearance:none] focus:outline-none disabled:opacity-50";
+  "w-full border bg-black/50 px-4 py-3.5 text-[16px] text-white placeholder:text-white/45 transition [appearance:none] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-50";
 
 function fieldBorder(invalid: boolean) {
   return invalid

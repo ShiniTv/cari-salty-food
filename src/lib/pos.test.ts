@@ -3,8 +3,10 @@ import {
   initialEstadoForPos,
   isCuentaAbierta,
   isMetodoEfectivo,
+  nextPosStep,
   posPedidoRequestSchema,
   deletePedidoRequestSchema,
+  assignRepartidorRequestSchema,
 } from "./pos";
 
 const line = { id: "burger-clasica", qty: 2 };
@@ -146,5 +148,27 @@ describe("deletePedidoRequestSchema", () => {
   it("rejects anything that is not a pedido code", () => {
     expect(deletePedidoRequestSchema.safeParse({ codigo: "HACK" }).success).toBe(false);
     expect(deletePedidoRequestSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("nextPosStep", () => {
+  it("sends a ready delivery out instead of marking it delivered", () => {
+    expect(nextPosStep("listo", "delivery")).toEqual({ estado: "en_camino", label: "En camino" });
+  });
+
+  it("still marks pickup and dine-in as delivered from listo", () => {
+    expect(nextPosStep("listo", "pickup")).toEqual({ estado: "entregado", label: "Entregado" });
+    expect(nextPosStep("listo", "local")).toEqual({ estado: "entregado", label: "Entregado" });
+  });
+});
+
+describe("assignRepartidorRequestSchema", () => {
+  it("accepts a pedido uuid and a nullable courier uuid", () => {
+    expect(
+      assignRepartidorRequestSchema.safeParse({
+        pedido_id: "11111111-1111-4111-8111-111111111111",
+        repartidor_id: null,
+      }).success,
+    ).toBe(true);
   });
 });

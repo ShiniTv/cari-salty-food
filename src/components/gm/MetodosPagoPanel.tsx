@@ -22,7 +22,7 @@ import { SkeletonBlock } from "../ui/Skeletons";
 type RateInfo = { tasa: number; fecha: string; fuente: string; stale?: boolean };
 
 const fieldCls =
-  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]";
+  "h-11 w-full border border-white/15 bg-black/40 px-2.5 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]";
 
 const labelCls = "mb-1 block text-[10.5px] font-medium uppercase tracking-[0.14em] text-white/60";
 
@@ -400,7 +400,7 @@ export function MetodosPagoPanel({
                 onChange={(e) => setManualUsdtInput(e.target.value)}
                 placeholder="Tasa USDT"
                 aria-label="Fijar tasa USDT manual en bolívares"
-                className="h-10 w-28 border border-white/15 bg-black/40 px-2.5 text-base tabular-nums text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-8 sm:w-28 sm:text-[12px]"
+                className="h-10 w-28 border border-white/15 bg-black/40 px-2.5 text-base tabular-nums text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-28 sm:text-[12px]"
               />
               <button
                 type="submit"
@@ -723,7 +723,7 @@ export function MetodosPagoPanel({
                   value={instrucciones}
                   onChange={(e) => setInstrucciones(e.target.value)}
                   placeholder="Ej. En Zelle no colocar palabras como comida o pago en el concepto."
-                  className="w-full border border-white/15 bg-black/40 px-2.5 py-2 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none sm:text-[13px]"
+                  className="w-full border border-white/15 bg-black/40 px-2.5 py-2 text-base text-white placeholder:text-white/45 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:text-[13px]"
                 />
               </div>
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
-import { labelMetodoPago, TIPO_LABELS } from "../../lib/pos";
+import { labelMetodoPago, nextPosStep, TIPO_LABELS } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
 import type { BrandConfig } from "../../lib/brand";
@@ -38,8 +38,10 @@ export function WebOrders({
   usdVes,
   busyId,
   metodoNames,
+  repartidores,
   onEstado,
   onAjuste,
+  onAssign,
   onProof,
   onDelete,
 }: {
@@ -48,7 +50,9 @@ export function WebOrders({
   usdVes: number | null;
   busyId: string | null;
   metodoNames?: Record<string, string>;
+  repartidores: { user_id: string; display_name: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
+  onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
   onAjuste: (
     pedido: PosPedidoRow,
     lineas: { index: number; motivo: string }[],
@@ -85,8 +89,10 @@ export function WebOrders({
             usdVes={usdVes}
             busy={busyId === pedido.id}
             metodoNames={metodoNames}
+            repartidores={repartidores}
             onEstado={onEstado}
             onAjuste={onAjuste}
+            onAssign={onAssign}
             onProof={onProof}
             onOpenProof={setActiveProof}
             onDelete={onDelete}
@@ -105,8 +111,10 @@ function WebCard({
   usdVes,
   busy,
   metodoNames,
+  repartidores,
   onEstado,
   onAjuste,
+  onAssign,
   onProof,
   onOpenProof,
   onDelete,
@@ -117,7 +125,9 @@ function WebCard({
   usdVes: number | null;
   busy: boolean;
   metodoNames?: Record<string, string>;
+  repartidores: { user_id: string; display_name: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
+  onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
   onAjuste: (
     pedido: PosPedidoRow,
     lineas: { index: number; motivo: string }[],
@@ -135,14 +145,13 @@ function WebCard({
   const [ajusteError, setAjusteError] = useState("");
   const [waUrl, setWaUrl] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
-  const [proofUrl, setProofUrl] = useState<string | null>(null);
   const [loadingProof, setLoadingProof] = useState(false);
   const lines = pedidoLines(pedido);
   const minutes = minutesAgo(pedido.created_at, now);
   const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
   const usdtAmount = orderUsdtAmount(pedido.total_bs, pedido.tasa_usdt_ves, pedido.metodo_pago);
 
-  const primary = nextStepFor(pedido.estado, pedido.tipo);
+  const primary = nextPosStep(pedido.estado, pedido.tipo);
 
   async function submitAjuste() {
     const indices = Object.entries(selected)
@@ -235,6 +244,30 @@ function WebCard({
         </p>
       )}
 
+      {pedido.tipo === "delivery" && (
+        <label className="mt-3 block">
+          <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--color-muted)]">Repartidor</span>
+          <select
+            value={pedido.repartidor_id ?? ""}
+            disabled={busy || pedido.estado === "entregado" || pedido.estado === "cancelado"}
+            onChange={(e) => void onAssign(pedido, e.target.value || null)}
+            className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-40 sm:h-9 sm:text-[13px]"
+          >
+            <option value="">Sin asignar</option>
+            {repartidores.map((r) => (
+              <option key={r.user_id} value={r.user_id}>
+                {r.display_name || "Repartidor"}
+              </option>
+            ))}
+          </select>
+          {repartidores.length === 0 && (
+            <span className="mt-1 block text-[11px] text-[var(--color-muted)]">
+              Todavía no hay cuentas de repartidor.
+            </span>
+          )}
+        </label>
+      )}
+
       {pedido.estado === "ajuste_pendiente" && (
         <p className="mt-3 border-l-2 border-sky-400/50 bg-sky-400/[0.07] px-3 py-2 text-[13px] text-sky-100/90">
           Esperando respuesta del cliente en el portal
@@ -272,13 +305,9 @@ function WebCard({
               type="button"
               disabled={loadingProof}
               onClick={async () => {
-                let url = proofUrl;
-                if (!url) {
-                  setLoadingProof(true);
-                  url = await onProof(pedido);
-                  setLoadingProof(false);
-                  if (url) setProofUrl(url);
-                }
+                setLoadingProof(true);
+                const url = await onProof(pedido);
+                setLoadingProof(false);
                 if (url) {
                   onOpenProof({
                     url,
@@ -494,28 +523,4 @@ function WebCard({
       </div>
     </Card>
   );
-}
-
-/** The one action recepción almost always wants for a given estado. */
-function nextStepFor(
-  estado: PedidoEstado,
-  tipo: string | null,
-): { estado: PedidoEstado; label: string } | null {
-  switch (estado) {
-    case "nuevo":
-      // Local / mesa QR: pay at the end — confirm sends straight to kitchen.
-      if (tipo === "local") return { estado: "en_preparacion", label: "Confirmar a cocina" };
-      return { estado: "esperando_pago", label: "Confirmar" };
-    case "esperando_pago":
-    case "pago_en_revision":
-      return { estado: "pagado", label: "Pago recibido" };
-    case "pagado":
-      return { estado: "en_preparacion", label: "A cocina" };
-    case "en_preparacion":
-      return { estado: "listo", label: "Listo" };
-    case "listo":
-      return { estado: "entregado", label: "Entregado" };
-    default:
-      return null;
-  }
 }

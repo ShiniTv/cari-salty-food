@@ -94,6 +94,35 @@ export const deletePedidoRequestSchema = z.object({
     .refine((value) => isValidPedidoCodigo(value), "Código inválido"),
 });
 
+export const assignRepartidorRequestSchema = z.object({
+  pedido_id: z.uuid(),
+  repartidor_id: z.uuid().nullable(),
+});
+
+/** Primary POS action for a web/counter order sitting in the inbox. */
+export function nextPosStep(
+  estado: PedidoEstado,
+  tipo: string | null,
+): { estado: PedidoEstado; label: string } | null {
+  switch (estado) {
+    case "nuevo":
+      if (tipo === "local") return { estado: "en_preparacion", label: "Confirmar a cocina" };
+      return { estado: "esperando_pago", label: "Confirmar" };
+    case "esperando_pago":
+    case "pago_en_revision":
+      return { estado: "pagado", label: "Pago recibido" };
+    case "pagado":
+      return { estado: "en_preparacion", label: "A cocina" };
+    case "en_preparacion":
+      return { estado: "listo", label: "Listo" };
+    case "listo":
+      if (tipo === "delivery") return { estado: "en_camino", label: "En camino" };
+      return { estado: "entregado", label: "Entregado" };
+    default:
+      return null;
+  }
+}
+
 /**
  * Where a counter order starts.
  *

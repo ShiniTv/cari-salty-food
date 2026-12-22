@@ -149,13 +149,13 @@ function SalonDesk({ session }: { session: StaffSession }) {
     ]);
 
     if (mesasRes.error) {
-      setError(mesasRes.error.message);
+      setError("No pudimos cargar las mesas. Reintentá.");
     } else {
       setMesas((mesasRes.data ?? []) as MesaRow[]);
     }
 
     if (pedidosRes.error) {
-      setError(pedidosRes.error.message);
+      setError("No pudimos cargar los pedidos. Reintentá.");
     } else {
       setPedidos((pedidosRes.data ?? []) as PosPedidoRow[]);
     }
@@ -234,7 +234,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
       .eq("id", pedido.id);
     setBusyId(null);
     if (err) {
-      setError(err.message);
+      setError("No pudimos marcar el pedido como entregado. Reintentá.");
       return;
     }
     setFlash(`Pedido ${pedido.codigo} marcado como entregado`);
