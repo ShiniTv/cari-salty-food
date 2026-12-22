@@ -15,12 +15,8 @@ import {
   Spinner,
   Toggle,
 } from "./ui";
-import {
-  CariIcon,
-  StaffHeader,
-  StaffIconButton,
-  type StaffNavEntry,
-} from "../staff/StaffHeader";
+import { CariIcon } from "../ui/CariIcon";
+import { GmShell } from "./GmShell";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   GmContabilidadSkeleton,
@@ -34,7 +30,7 @@ import { ToastHost, useToasts } from "./Toast";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import type { EditableItem } from "./ItemEditModal";
 import type { PaletteAction } from "./CommandPalette";
-import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
+import { TAB_ITEMS, type Tab } from "./tabs";
 import { parseModifierGroups } from "../../lib/modificadores";
 
 const ItemEditModal = lazy(() => import("./ItemEditModal").then((m) => ({ default: m.ItemEditModal })));
@@ -1335,70 +1331,19 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }
 
   /* ---------------- MAIN PANEL ---------------- */
-  const navEntries: StaffNavEntry[] = [
-    ...TAB_GROUPS.map((group) => ({
-      kind: "group" as const,
-      id: group.id,
-      label: group.title,
-      items: group.items.map((item) => ({
-        id: item.id,
-        label: item.label,
-        description: item.description,
-        badge: item.id === "pedidos" ? pedidosPendientes : undefined,
-      })),
-    })),
-    {
-      kind: "group" as const,
-      id: "pantallas",
-      label: "Pantallas",
-      items: STAFF_LINKS.map((link) => ({
-        id: link.href,
-        label: link.label,
-        description: link.description,
-        href: link.href,
-      })),
-    },
-  ];
-
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
-      <StaffHeader
-        eyebrow="GM"
-        nav={navEntries}
-        activeId={tab}
-        onSelect={(id) => setTab(id as Tab)}
+      <GmShell
+        tab={tab}
+        sectionLabel={activeTab.label}
+        refreshing={refreshing}
+        pedidosPendientes={pedidosPendientes}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
-        actions={
-          <>
-            {lastSavedAt !== null && (
-              <span
-                className="mr-1 hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
-                title={`Última acción guardada ${new Date(lastSavedAt).toLocaleTimeString("es")}`}
-              >
-                <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-                Guardado
-              </span>
-            )}
-            <StaffIconButton
-              label="Buscar en el panel (Ctrl+K)"
-              onClick={() => setPaletteOpen(true)}
-            >
-              <CariIcon name="search" size={17} />
-            </StaffIconButton>
-            <StaffIconButton label="Salir" onClick={logout}>
-              <CariIcon name="logout" size={17} />
-            </StaffIconButton>
-          </>
-        }
-      />
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
-          <h1 className="sr-only">
-            {activeTab.label}
-            {refreshing ? " · actualizando" : ""}
-          </h1>
-
+        lastSavedAt={lastSavedAt}
+        onSelect={setTab}
+        onSearch={() => setPaletteOpen(true)}
+        onLogout={logout}
+      >
           {loadError && (
             <div className="mb-3 flex shrink-0 items-center justify-between gap-3 border border-red-400/30 bg-red-500/10 px-4 py-3">
               <p className="text-sm text-red-200" role="alert">
@@ -2606,8 +2551,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </Suspense>
             </div>
           )}
-        </div>
-      </div>
+      </GmShell>
 
       {/* Overlays */}
       <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />

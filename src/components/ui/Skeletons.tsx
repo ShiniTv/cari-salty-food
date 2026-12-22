@@ -24,6 +24,39 @@ export function StaffShellSkeleton({
       role="status"
       aria-live="polite"
     >
+      {route === "/gm" ? (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="hidden h-full w-14 shrink-0 flex-col gap-2 border-r border-[var(--color-border)] bg-[var(--color-panel)] p-2 xl:flex">
+            <SkeletonBar className="mx-auto h-5 w-8" />
+            {Array.from({ length: 8 }).map((_, i) => (
+              <SkeletonBar key={i} className="mx-auto h-8 w-8" />
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="border-b border-[var(--color-border)] bg-[var(--color-header-solid)]">
+              <div className="flex h-[var(--header-h)] items-center justify-between gap-4 px-3">
+                <div className="flex items-center gap-3">
+                  <SkeletonBar className="h-5 w-14 xl:hidden" />
+                  <SkeletonBar className="h-3.5 w-16" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <SkeletonBar className="h-7 w-7 rounded-full" />
+                  <SkeletonBar className="h-7 w-7 rounded-full" />
+                </div>
+              </div>
+            </div>
+            {message ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+                <div className="h-8 w-8 rounded-full border-2 border-[var(--color-orange)]/40 border-t-[var(--color-orange)] motion-safe:animate-spin" />
+                <p className="text-[14px] text-white/65">{message}</p>
+              </div>
+            ) : (
+              <GmSplitPanelSkeleton />
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
       <div className="border-b border-[var(--color-border)] bg-[var(--color-header-solid)]">
         <div className="mx-auto flex h-[var(--header-h)] w-[var(--container)] items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -57,6 +90,8 @@ export function StaffShellSkeleton({
         <PosRegisterSkeleton />
       ) : (
         <GmSplitPanelSkeleton />
+      )}
+        </>
       )}
       <span className="sr-only">{message || "Cargando pantalla"}</span>
     </div>

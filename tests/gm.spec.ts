@@ -88,8 +88,7 @@ test.describe("GM panel", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toBeVisible({ timeout: 20000 });
 
     const fileName = `e2e-${Date.now().toString(36)}.png`;
-    await page.getByRole("button", { name: "Sitio" }).click();
-    await page.getByRole("button", { name: /Imágenes/ }).click();
+    await page.getByRole("button", { name: "Imágenes" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Imágenes" })).toBeVisible({ timeout: 10000 });
 
     await page.setInputFiles('input[type="file"][accept*="image/*"]', {
