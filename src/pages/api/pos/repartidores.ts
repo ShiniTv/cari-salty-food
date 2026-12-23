@@ -64,7 +64,7 @@ export const PATCH: APIRoute = async ({ request }) => {
 
     const { data: pedido, error: pedidoErr } = await supabase
       .from("pedidos")
-      .select("id, codigo, tipo, estado")
+      .select("id, codigo, tipo, estado, pagado_at")
       .eq("id", parsed.data.pedido_id)
       .maybeSingle();
     if (pedidoErr) throw pedidoErr;
@@ -72,6 +72,9 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (pedido.tipo !== "delivery") return json({ ok: false, error: "Solo se asigna repartidor a un delivery" }, 400);
     if (pedido.estado === "entregado" || pedido.estado === "cancelado") {
       return json({ ok: false, error: "Ese pedido ya no admite asignación" }, 409);
+    }
+    if (!pedido.pagado_at) {
+      return json({ ok: false, error: "Asigná el repartidor cuando el pedido esté cobrado" }, 409);
     }
 
     if (parsed.data.repartidor_id) {

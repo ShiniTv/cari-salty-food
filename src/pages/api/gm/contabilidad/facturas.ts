@@ -27,13 +27,28 @@ export const GET: APIRoute = async ({ request }) => {
       });
     }
 
+    const url = new URL(request.url);
+    const desde = url.searchParams.get("desde")?.trim() || "";
+    const hasta = url.searchParams.get("hasta")?.trim() || "";
+    const dateOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if ((desde && !dateOk(desde)) || (hasta && !dateOk(hasta)) || (desde && hasta && desde > hasta)) {
+      return new Response(JSON.stringify({ ok: false, error: "Rango de fechas inválido" }), {
+        status: 400,
+        headers: HEADERS,
+      });
+    }
+
+    let facturasQuery = supabase
+      .from("facturas_compra")
+      .select("*")
+      .order("fecha", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(300);
+    if (desde) facturasQuery = facturasQuery.gte("fecha", desde);
+    if (hasta) facturasQuery = facturasQuery.lte("fecha", hasta);
+
     const [facturasRes, pagosRes] = await Promise.all([
-      supabase
-        .from("facturas_compra")
-        .select("*")
-        .order("fecha", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(300),
+      facturasQuery,
       supabase
         .from("gastos")
         .select("factura_id, monto_usd")

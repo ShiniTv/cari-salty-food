@@ -71,6 +71,7 @@ export function mesaStatusFromEstados(estados: readonly PedidoEstado[]): MesaSta
   if (estados.includes("listo")) return "listo";
   if (
     estados.includes("en_preparacion") ||
+    estados.includes("pagado") ||
     estados.includes("disponible") ||
     estados.includes("nuevo") ||
     estados.includes("ajuste_pendiente")
@@ -86,6 +87,6 @@ export function mesaStatusFromEstados(estados: readonly PedidoEstado[]): MesaSta
 export const MESA_STATUS_LABELS: Record<MesaStatus, string> = {
   libre: "Libre",
   cocina: "En cocina",
-  listo: "Listo para llevar",
+  listo: "Listo",
   servido: "Servida · cuenta abierta",
 };

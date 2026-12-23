@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 type GlobalScrollLockState = {
   count: number;
@@ -85,6 +85,9 @@ export function useModalLock({
   autoFocus = true,
 }: UseModalLockOptions): { keyboardInset: number } {
   const [keyboardInset, setKeyboardInset] = useState(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const hasOnClose = Boolean(onClose);
 
   useEffect(() => {
     if (!open || !lockScroll) return;
@@ -107,7 +110,7 @@ export function useModalLock({
     }
 
     const stack = getEscapeStack();
-    const escHandler = onClose ? () => onClose() : null;
+    const escHandler = hasOnClose ? () => onCloseRef.current?.() : null;
     if (escHandler) stack.push(escHandler);
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -149,7 +152,7 @@ export function useModalLock({
         prevFocused.focus({ preventScroll: true });
       }
     };
-  }, [open, containerRef, onClose, autoFocus]);
+  }, [open, containerRef, hasOnClose, autoFocus]);
 
   useEffect(() => {
     if (!open || !trackKeyboard) {

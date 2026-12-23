@@ -26,6 +26,7 @@ type PedidoRow = {
   total_bs: number | null;
   estado: string;
   created_at: string;
+  pagado_at: string | null;
 };
 
 type PedidoLine = { id?: string; title?: string; price?: number; qty?: number };
@@ -48,18 +49,16 @@ function parseLines(pedido: PedidoRow): PedidoLine[] {
   return pedido.items_json as PedidoLine[];
 }
 
-const COUNTED = new Set([
-  "pagado",
-  "en_preparacion",
-  "listo",
-  "entregado",
-  "esperando_pago",
-  "pago_en_revision",
-  "disponible",
-  "nuevo",
-]);
+const EXCLUDED = new Set(["cancelado", "no_disponible"]);
+const SAMPLE_CAP = 500;
 
-export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database> }) {
+export function SalesDashboard({
+  supabase,
+  onOpenPedido,
+}: {
+  supabase: SupabaseClient<Database>;
+  onOpenPedido?: (codigo: string) => void;
+}) {
   const [pedidos, setPedidos] = useState<PedidoRow[]>([]);
   const [cierres, setCierres] = useState<CajaTurnoRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,15 +72,34 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
   const usdVes = useUsdVesRate();
   const brand = useBrand();
 
+  const windowRange = useMemo(() => {
+    const today = caracasDate(new Date());
+    if (exportRange === "hoy") return { desde: today, hasta: today, label: `Hoy (${today})` };
+    if (exportRange === "7d") {
+      const start = daysAgoCaracas(6);
+      return { desde: start, hasta: today, label: `${start} al ${today}` };
+    }
+    if (exportRange === "mes") {
+      const start = `${today.slice(0, 7)}-01`;
+      return { desde: start, hasta: today, label: `${start} al ${today}` };
+    }
+    return { desde, hasta, label: `${desde} al ${hasta}` };
+  }, [exportRange, desde, hasta]);
+
   const load = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
     setLoadError(null);
+    const fromIso = `${windowRange.desde}T00:00:00-04:00`;
+    const toIso = `${windowRange.hasta}T23:59:59.999-04:00`;
     const [pedRes, cajaRes] = await Promise.all([
       supabase
         .from("pedidos")
-        .select("id, codigo, items_json, total_estimado, total_bs, estado, created_at")
-        .order("created_at", { ascending: false })
-        .limit(500),
+        .select("id, codigo, items_json, total_estimado, total_bs, estado, created_at, pagado_at")
+        .not("pagado_at", "is", null)
+        .gte("pagado_at", fromIso)
+        .lte("pagado_at", toIso)
+        .order("pagado_at", { ascending: false })
+        .limit(SAMPLE_CAP),
       supabase
         .from("caja_turnos")
         .select("*")
@@ -96,80 +114,52 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
     if (!cajaRes.error) setCierres((cajaRes.data as unknown as CajaTurnoRow[]) || []);
     setRefreshing(false);
     setLoading(false);
-  }, [supabase]);
+  }, [supabase, windowRange.desde, windowRange.hasta]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const cobrados = useMemo(
+    () => pedidos.filter((p) => p.pagado_at && !EXCLUDED.has(p.estado)),
+    [pedidos],
+  );
+
   const stats = useMemo(() => {
-    const today = caracasDate(new Date());
-    const weekStart = daysAgoCaracas(6);
-    let todayUsd = 0;
-    let todayBs = 0;
-    let todayCount = 0;
-    let weekUsd = 0;
-    let weekBs = 0;
-    let weekCount = 0;
+    let usd = 0;
+    let bs = 0;
     const byEstado = new Map<string, number>();
     const topMap = new Map<string, { title: string; qty: number; usd: number }>();
 
-    for (const p of pedidos) {
+    for (const p of cobrados) {
       byEstado.set(p.estado, (byEstado.get(p.estado) || 0) + 1);
-      const day = caracasDate(p.created_at);
-      const usd = Number(p.total_estimado) || 0;
-      const counts = COUNTED.has(p.estado) && p.estado !== "cancelado" && p.estado !== "no_disponible";
-      if (counts && day === today) {
-        todayUsd += usd;
-        todayBs += p.total_bs ?? 0;
-        todayCount += 1;
-      }
-      if (counts && day >= weekStart) {
-        weekUsd += usd;
-        weekBs += p.total_bs ?? 0;
-        weekCount += 1;
-        for (const l of parseLines(p)) {
-          const key = l.id || l.title || "?";
-          const prev = topMap.get(key) || { title: l.title || key, qty: 0, usd: 0 };
-          prev.qty += l.qty || 0;
-          prev.usd += (l.price || 0) * (l.qty || 0);
-          topMap.set(key, prev);
-        }
+      usd += Number(p.total_estimado) || 0;
+      bs += p.total_bs ?? 0;
+      for (const l of parseLines(p)) {
+        const key = l.id || l.title || "?";
+        const prev = topMap.get(key) || { title: l.title || key, qty: 0, usd: 0 };
+        prev.qty += l.qty || 0;
+        prev.usd += (l.price || 0) * (l.qty || 0);
+        topMap.set(key, prev);
       }
     }
 
     const top = [...topMap.values()].sort((a, b) => b.qty - a.qty).slice(0, 8);
-    const ticket = todayCount > 0 ? todayUsd / todayCount : 0;
+    const count = cobrados.length;
+    const ticket = count > 0 ? usd / count : 0;
     const estadoMax = Math.max(0, ...byEstado.values());
     return {
-      todayUsd: Math.round(todayUsd * 100) / 100,
-      todayBs: Math.round(todayBs * 100) / 100,
-      todayCount,
-      weekUsd: Math.round(weekUsd * 100) / 100,
-      weekBs: Math.round(weekBs * 100) / 100,
-      weekCount,
+      usd: Math.round(usd * 100) / 100,
+      bs: Math.round(bs * 100) / 100,
+      count,
       ticket: Math.round(ticket * 100) / 100,
       byEstado,
       estadoMax,
       top,
     };
-  }, [pedidos]);
+  }, [cobrados]);
 
   const estados = [...stats.byEstado.entries()].sort((a, b) => b[1] - a[1]);
-
-  function resolveExportWindow(): { desde: string; hasta: string; label: string } {
-    const today = caracasDate(new Date());
-    if (exportRange === "hoy") return { desde: today, hasta: today, label: `Hoy (${today})` };
-    if (exportRange === "7d") {
-      const start = daysAgoCaracas(6);
-      return { desde: start, hasta: today, label: `${start} al ${today}` };
-    }
-    if (exportRange === "mes") {
-      const start = `${today.slice(0, 7)}-01`;
-      return { desde: start, hasta: today, label: `${start} al ${today}` };
-    }
-    return { desde, hasta, label: `${desde} al ${hasta}` };
-  }
 
   async function runVentasExport(format: "excel" | "pdf") {
     setExporting(format);
@@ -179,7 +169,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
       const token = sessionData.session?.access_token;
       if (!token) throw new Error("Sesión expirada. Recargá el panel.");
 
-      const win = resolveExportWindow();
+      const win = windowRange;
       const res = await fetch(
         `/api/gm/reportes/ventas?desde=${encodeURIComponent(win.desde)}&hasta=${encodeURIComponent(win.hasta)}`,
         { headers: { Authorization: `Bearer ${token}` } },
@@ -217,23 +207,28 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
       <header className="shrink-0 pb-2.5">
         <div className="flex flex-wrap items-end justify-between gap-2.5">
           <div className="min-w-0">
-            <p className="text-[13px] text-white/45">
-              <span className="font-display text-xl tabular-nums leading-none text-white">{stats.todayCount}</span>
-              <span className="ml-1.5">hoy</span>
+            <p className="text-[13px] text-white/55">
+              <span className="font-display text-xl tabular-nums leading-none text-white">{stats.count}</span>
+              <span className="ml-1.5">cobrados</span>
               {stats.ticket > 0 && (
-                <span className="ml-2 text-white/35">ticket ${stats.ticket.toFixed(2)}</span>
+                <span className="ml-2 text-white/55">ticket ${stats.ticket.toFixed(2)}</span>
               )}
             </p>
-            <p className="mt-1 text-[12px] text-white/35">
-              7 días · {stats.weekCount} pedidos · ${stats.weekUsd.toFixed(2)}
+            <p className="mt-1 text-[12px] text-white/55">
+              {windowRange.label} · ${stats.usd.toFixed(2)}
               <span className="ml-2">{pedidos.length} en muestra</span>
             </p>
+            {pedidos.length >= SAMPLE_CAP && (
+              <p className="mt-1 text-[12px] text-amber-200" role="status">
+                Se muestran los {SAMPLE_CAP} cobros más recientes de este período. El total puede quedar corto.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <StaffTotal
-              usdAmount={stats.todayUsd}
-              tasa={stats.todayBs ? usdVes : null}
-              storedBs={stats.todayBs || null}
+              usdAmount={stats.usd}
+              tasa={stats.bs ? usdVes : null}
+              storedBs={stats.bs || null}
               usdClassName="font-display text-lg leading-none text-[var(--color-orange)] tabular-nums"
               bsClassName="mt-0.5 text-[12px] font-semibold tabular-nums text-white/70"
             />
@@ -265,7 +260,7 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="text-white/40 uppercase tracking-wider">Período reporte:</span>
+          <span className="text-white/55 uppercase tracking-wider">Período:</span>
           {(
             [
               ["hoy", "Hoy"],
@@ -359,13 +354,13 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
           <section className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <h2 className="font-display text-[15px] uppercase leading-none tracking-tight">Top ítems</h2>
-              <Badge tone="neutral">7 días</Badge>
+              <Badge tone="neutral">{windowRange.label}</Badge>
             </div>
             {stats.top.length === 0 ? (
               <EmptyState
                 icon="bag"
                 title="Sin datos"
-                description="Los platos más pedidos de la semana se listan acá."
+                description="Los platos más pedidos del período se listan acá."
                 className="lg:min-h-0 lg:flex-1"
               />
             ) : (
@@ -450,8 +445,28 @@ export function SalesDashboard({ supabase }: { supabase: SupabaseClient<Database
         </div>
       )}
 
-      <p className="shrink-0 pt-2 text-[11px] text-white/35">
-        Totales en USD · zona America/Caracas · excluye cancelados / no disponibles.
+      {cobrados.length > 0 && (
+        <div className="shrink-0 border-t border-white/10 pt-2">
+          <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-white/55">Cobros del período</p>
+          <ul className="cari-scroll-ghost flex max-h-28 gap-2 overflow-x-auto pb-1">
+            {cobrados.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpenPedido?.(p.codigo)}
+                  className="min-h-11 border border-white/10 px-2.5 text-left text-[12px] text-white/80 hover:border-[var(--color-orange)]/50"
+                >
+                  <span className="font-semibold text-white">{p.codigo}</span>
+                  <span className="ml-2 tabular-nums text-[var(--color-orange)]">${Number(p.total_estimado).toFixed(2)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <p className="shrink-0 pt-2 text-[11px] text-white/55">
+        Totales por fecha de cobro · zona America/Caracas · excluye cancelados / no disponibles.
       </p>
     </div>
   );

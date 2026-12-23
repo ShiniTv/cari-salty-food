@@ -10,6 +10,8 @@ import {
 } from "react";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { useModalLock } from "../../lib/useModalLock";
+import { useBrand } from "../../lib/useBrand";
+import { resolveMediaSrc } from "../../lib/img";
 
 /**
  * Staff chrome that mirrors the public `Header.astro`: frosted hairline bar,
@@ -111,13 +113,22 @@ function CountBadge({ value }: { value: number }) {
   );
 }
 
-function ScriptMark({ className = "" }: { className?: string }) {
+function ScriptMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+  const src = logoUrl ? resolveMediaSrc(logoUrl) : "";
+  if (src) {
+    return <img src={src} alt="" className="h-7 w-auto max-h-7 max-w-[7.5rem] object-contain" />;
+  }
+  const custom = name.trim().toLowerCase() !== "cari salty food";
   return (
     <span
-      className={`font-script text-[1.4rem] leading-none text-[var(--color-orange)] transition-opacity duration-[var(--duration-base)] hover:opacity-70 ${className}`}
+      className={
+        custom
+          ? "max-w-[9.5rem] truncate font-display text-[0.92rem] uppercase leading-none tracking-tight text-[var(--color-orange)] transition-opacity duration-[var(--duration-base)] hover:opacity-70"
+          : "font-script text-[1.4rem] leading-none text-[var(--color-orange)] transition-opacity duration-[var(--duration-base)] hover:opacity-70"
+      }
       aria-hidden="true"
     >
-      cari
+      {custom ? name : "cari"}
     </span>
   );
 }
@@ -130,6 +141,7 @@ export function StaffHeader({
   onSelect,
   actions,
   user,
+  homeHref = "/",
 }: {
   /** Small caption next to the logo: "Caja", "Cocina", "GM". */
   eyebrow?: string;
@@ -141,10 +153,13 @@ export function StaffHeader({
   /** Right slot: sound, search, logout — prefer `StaffIconButton`s. */
   actions?: ReactNode;
   user?: StaffUser;
+  /** Staff screens send the logo back to the role home, not the public site. */
+  homeHref?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [height, setHeight] = useState(0);
+  const brand = useBrand();
   const [sheetOpen, setSheetOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -187,7 +202,21 @@ export function StaffHeader({
   useEffect(() => {
     if (!expanded) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") collapse();
+      if (e.key === "Escape") {
+        collapse();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const items = contentRef.current?.querySelectorAll<HTMLElement>("a, button");
+      if (!items || items.length === 0) return;
+      e.preventDefault();
+      const list = Array.from(items);
+      const index = list.indexOf(document.activeElement as HTMLElement);
+      const next =
+        e.key === "ArrowDown"
+          ? list[(index + 1 + list.length) % list.length]
+          : list[(index - 1 + list.length) % list.length];
+      next?.focus();
     };
     const onPointerDown = (e: PointerEvent) => {
       if (!(e.target instanceof Node)) return;
@@ -228,8 +257,8 @@ export function StaffHeader({
       <div className="staff-globalnav relative z-[60] border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
         <div className="relative mx-auto flex h-[var(--header-h)] w-[var(--container-wide)] items-center justify-between gap-3 overflow-hidden">
           <div className="flex min-w-0 items-center gap-2.5 md:flex-1">
-            <a href="/" className="inline-flex items-center gap-2.5" aria-label="Cari Salty Food">
-              <ScriptMark />
+            <a href={homeHref} className="inline-flex items-center gap-2.5" aria-label={brand.nombre}>
+              <ScriptMark name={brand.nombre} logoUrl={brand.logoUrl} />
               {eyebrow ? (
                 <span className="font-display text-[11px] uppercase tracking-[0.2em] text-white/65">
                   {eyebrow}
@@ -373,7 +402,7 @@ export function StaffHeader({
       {sheetOpen && (
         <div
           ref={sheetRef}
-          className="staff-sheet fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[55] flex flex-col overflow-y-auto overscroll-contain bg-[var(--color-bg)]/97 backdrop-blur-2xl md:hidden"
+          className="staff-sheet cari-scroll-ghost fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+env(safe-area-inset-top))] z-[55] flex flex-col overflow-y-auto overscroll-contain bg-[var(--color-bg)]/97 backdrop-blur-2xl md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Navegación"
@@ -395,11 +424,12 @@ export function StaffHeader({
                       {...(item.href ? { href: item.href } : { type: "button" as const })}
                       onClick={() => pick(item)}
                       aria-current={active ? "page" : undefined}
-                      className={`font-display flex min-h-12 w-full items-center gap-2.5 text-left text-[1.4rem] uppercase leading-none tracking-tight transition ${
+                      title={item.description}
+                      className={`font-display flex min-h-11 w-full items-center gap-2.5 text-left text-[1.25rem] uppercase leading-none tracking-tight transition ${
                         active ? "text-[var(--color-orange)]" : "text-white/90 hover:text-white"
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate">{item.description || item.label}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {item.badge ? <CountBadge value={item.badge} /> : null}
                       {item.href && (
                         <span aria-hidden="true" className="text-[1rem] text-white/45">
@@ -448,7 +478,7 @@ function FlyoutItem({
           {item.badge ? <CountBadge value={item.badge} /> : null}
         </span>
         {item.description && (
-          <span className="mt-0.5 block text-[13px] leading-snug text-white/40">{item.description}</span>
+          <span className="mt-0.5 block text-[13px] leading-snug text-white/65">{item.description}</span>
         )}
       </span>
       <span
@@ -501,11 +531,11 @@ export function StaffHero({
       <div className="cari-aura-card pointer-events-none absolute inset-0 -z-10 opacity-80" aria-hidden="true" />
       <div className="mx-auto flex w-[var(--container)] flex-wrap items-end justify-between gap-x-6 gap-y-4 py-6 sm:py-7">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/40">{eyebrow}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/65">{eyebrow}</p>
           <h1 className="font-display mt-2 text-[clamp(1.6rem,1.1rem+2vw,2.4rem)] uppercase leading-[0.95] tracking-tight text-white">
             {title}
           </h1>
-          {subtitle && <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-white/45">{subtitle}</p>}
+          {subtitle && <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-white/65">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       </div>

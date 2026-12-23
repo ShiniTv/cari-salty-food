@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PedidoEstado } from "../../lib/orders";
-import { isCuentaAbierta, deleteStaffPedido, type MetodoPago } from "../../lib/pos";
+import { cobrarStaffPedidos, isCuentaAbierta, isDespachoCaja, deleteStaffPedido, type MetodoPago } from "../../lib/pos";
 import type { MesaRow } from "../../lib/mesas";
 import { ROLE_LABELS, ROUTE_LABELS, routesForRole } from "../../lib/roles";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
@@ -264,6 +264,11 @@ function Desk({ session }: { session: StaffSession }) {
       setBusyId(pedido.id);
       const patch: { estado: PedidoEstado; motivo?: string } = { estado };
       if (motivo) patch.motivo = motivo;
+      if (estado === "en_camino" && !pedido.repartidor_id) {
+        setError("Asigná un repartidor antes de marcar En camino.");
+        setBusyId(null);
+        return;
+      }
       const { error: err } = await supabase.from("pedidos").update(patch).eq("id", pedido.id);
       if (err) setError("No pudimos actualizar el pedido. Reintentá.");
       else {
@@ -339,18 +344,34 @@ function Desk({ session }: { session: StaffSession }) {
   );
 
   const cobrar = useCallback(
-    async (pedido: PosPedidoRow, metodo: MetodoPago) => {
-      setBusyId(pedido.id);
-      const { error: err } = await supabase
-        .from("pedidos")
-        .update({ estado: "pagado", metodo_pago: metodo })
-        .eq("id", pedido.id);
-      if (err) setError("No pudimos registrar el cobro. Reintentá.");
+    async (rondas: PosPedidoRow[], metodo: MetodoPago) => {
+      const first = rondas[0];
+      if (!first) return;
+      setBusyId(first.id);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setError("Sesión expirada. Volvé a entrar.");
+        setBusyId(null);
+        return;
+      }
+      const result = await cobrarStaffPedidos(
+        token,
+        rondas.map((p) => p.id),
+        metodo,
+      );
+      if (!result.ok) setError(result.error);
       else {
+        const byId = new Map(result.cobrados.map((c) => [c.id, c]));
         setPedidos((prev) =>
-          prev.map((p) => (p.id === pedido.id ? { ...p, estado: "pagado", metodo_pago: metodo } : p)),
+          prev.map((p) => {
+            const cobrado = byId.get(p.id);
+            return cobrado
+              ? { ...p, estado: cobrado.estado, metodo_pago: cobrado.metodo_pago, pagado_at: cobrado.pagado_at }
+              : p;
+          }),
         );
-        setFlash(`${pedido.codigo} cobrado`);
+        setFlash(rondas.length > 1 ? `Mesa cobrada · ${rondas.length} rondas` : `${first.codigo} cobrado`);
       }
       setBusyId(null);
     },
@@ -430,14 +451,17 @@ function Desk({ session }: { session: StaffSession }) {
 
   /* ---- Derived lists ---- */
 
-  const webInbox = useMemo(
-    () =>
-      pedidos.filter(
-        (p) => p.canal !== "pos" && p.canal !== "salon" && WEB_INBOX_ESTADOS.includes(p.estado),
-      ),
+  const webInbox = useMemo(() => {
+    const rows = pedidos.filter(
+      (p) =>
+        (p.canal !== "pos" && p.canal !== "salon" && WEB_INBOX_ESTADOS.includes(p.estado)) || isDespachoCaja(p),
+    );
+    return rows.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  }, [pedidos]);
+  const cuentas = useMemo(
+    () => pedidos.filter((p) => isCuentaAbierta(p.estado, p.canal, p.pagado_at)),
     [pedidos],
   );
-  const cuentas = useMemo(() => pedidos.filter((p) => isCuentaAbierta(p.estado, p.canal)), [pedidos]);
 
   const counts: Record<View, number | null> = {
     caja: null,
@@ -473,6 +497,7 @@ function Desk({ session }: { session: StaffSession }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
+        homeHref="/pos"
         eyebrow="Caja"
         nav={navEntries}
         activeId={view}
@@ -582,6 +607,7 @@ function Desk({ session }: { session: StaffSession }) {
                 metodoNames={metodoNames}
                 repartidores={repartidores}
                 onEstado={setEstado}
+                onCobrar={cobrar}
                 onAjuste={pedirAjuste}
                 onAssign={asignarRepartidor}
                 onProof={signProof}

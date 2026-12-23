@@ -18,6 +18,8 @@ import dmSans400Url from "@fontsource/dm-sans/files/dm-sans-latin-400-normal.wof
 
 interface Props {
   title?: string;
+  /** Staff screens: `GM · {marca}` instead of the public tagline title. */
+  staffTitle?: string;
   description?: string;
   image?: string;
   imageAlt?: string;
@@ -41,7 +43,8 @@ const brand = resolveBrand(siteContent);
 const brandCss = buildBrandCssOverride(brand.colorPrimario);
 
 const {
-  title = `${brand.nombre} — ${brand.tagline}`,
+  staffTitle,
+  title = staffTitle ? `${staffTitle} · ${brand.nombre}` : `${brand.nombre} — ${brand.tagline}`,
   description = `${brand.tagline}. Burgers, hot dogs y street food en ${brand.ciudad}, ${brand.estado}. Delivery y pick-up directo por WhatsApp.`,
   image = "/media/burger-bacon.jpg",
   imageAlt = `${brand.nombre} — Burgers #1 en ${brand.ciudad}`,

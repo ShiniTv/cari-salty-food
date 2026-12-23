@@ -107,6 +107,7 @@ function Board({ session }: { session: StaffSession }) {
   soundOnRef.current = soundOn;
   const knownIds = useRef<Set<string>>(new Set());
   const firstLoad = useRef(true);
+  const [avisoNuevo, setAvisoNuevo] = useState("");
 
   const playPing = useCallback(() => {
     if (!soundOnRef.current) return;
@@ -144,7 +145,13 @@ function Board({ session }: { session: StaffSession }) {
     const rows = (data ?? []) as unknown as KitchenPedido[];
     const fresh = rows.filter((p) => !knownIds.current.has(p.id));
     knownIds.current = new Set(rows.map((p) => p.id));
-    if (!firstLoad.current && fresh.some((p) => KITCHEN_QUEUE_ESTADOS.includes(p.estado))) playPing();
+    const nuevos = fresh.filter((p) => KITCHEN_QUEUE_ESTADOS.includes(p.estado));
+    if (!firstLoad.current && nuevos.length > 0) {
+      playPing();
+      setAvisoNuevo(
+        nuevos.length === 1 ? `Nuevo pedido ${nuevos[0]!.codigo}` : `${nuevos.length} pedidos nuevos`,
+      );
+    }
     firstLoad.current = false;
 
     setError(null);
@@ -264,6 +271,7 @@ function Board({ session }: { session: StaffSession }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
+        homeHref="/cocina"
         eyebrow="Cocina"
         nav={navEntries}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
@@ -283,8 +291,11 @@ function Board({ session }: { session: StaffSession }) {
         }
       />
 
-      <div className="mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden px-3 md:px-4">
         <h1 className="sr-only">Cocina en vivo, {activeCount} en curso</h1>
+        <p className="sr-only" aria-live="polite">
+          {avisoNuevo}
+        </p>
 
         {error && (
           <div className="flex shrink-0 items-center justify-between gap-3 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
@@ -416,7 +427,7 @@ function Ticket({
     <article className={`border ${urgency.border} bg-[var(--color-panel)] p-2.5`}>
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-display text-[1.15rem] uppercase leading-none tracking-tight">{pedido.codigo}</p>
+          <p className="font-display text-[1.45rem] uppercase leading-none tracking-tight">{pedido.codigo}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-white/45">
             {pedido.tipo && (
               <Badge tone="neutral">
@@ -437,7 +448,7 @@ function Ticket({
 
       <ul className="mt-2 space-y-0.5">
         {items.map((line, i) => (
-          <li key={`${pedido.id}-${i}`} className="flex gap-2 text-[14px] leading-snug">
+          <li key={`${pedido.id}-${i}`} className="flex gap-2 text-[16px] leading-snug">
             <span className="min-w-6 font-semibold text-[var(--color-orange)] tabular-nums">
               {line.qty ?? 1}×
             </span>
@@ -455,7 +466,13 @@ function Ticket({
       </ul>
 
       {pedido.notas && (
-        <p className="mt-2 bg-amber-400/[0.07] px-2.5 py-1.5 text-[13px] leading-snug text-amber-100/90">
+        <p
+          className={`mt-2 whitespace-pre-wrap px-2.5 py-1.5 text-[13px] leading-snug ${
+            pedido.notas.includes("Cambio pedido:")
+              ? "bg-[var(--color-orange)]/12 text-orange-100"
+              : "bg-amber-400/[0.07] text-amber-100/90"
+          }`}
+        >
           {pedido.notas}
         </p>
       )}
@@ -466,7 +483,7 @@ function Ticket({
           disabled={busy}
           aria-label={`${action} ${pedido.codigo}`}
           onClick={() => void onAdvance(pedido, next)}
-          className="mt-2.5 flex min-h-10 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[13px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+          className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--color-orange)] text-[15px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
         >
           {busy ? <Spinner /> : <CariIcon name="check" size={15} />}
           {action}

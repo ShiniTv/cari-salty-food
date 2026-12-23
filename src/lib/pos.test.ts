@@ -36,6 +36,11 @@ describe("isCuentaAbierta", () => {
     expect(isCuentaAbierta("en_preparacion", "mesa")).toBe(true);
   });
 
+  it("closes a tab that was paid at the start even after the kitchen moves it", () => {
+    expect(isCuentaAbierta("en_preparacion", "pos", "2026-12-23T15:00:00.000Z")).toBe(false);
+    expect(isCuentaAbierta("listo", "salon", "2026-12-23T15:00:00.000Z")).toBe(false);
+  });
+
   it("closes the tab once it is paid or cancelled", () => {
     expect(isCuentaAbierta("pagado", "pos")).toBe(false);
     expect(isCuentaAbierta("pagado", "salon")).toBe(false);
@@ -104,6 +109,18 @@ describe("posPedidoRequestSchema", () => {
         metodo_pago: "bitcoin",
       }).success,
     ).toBe(false);
+  });
+
+  it("accepts Binance and Zelle at the register", () => {
+    for (const metodo_pago of ["binance", "zelle"] as const) {
+      const parsed = posPedidoRequestSchema.safeParse({
+        items_json: [line],
+        tipo: "local",
+        cobrado: true,
+        metodo_pago,
+      });
+      expect(parsed.success).toBe(true);
+    }
   });
 
   it("accepts cash in dollars or bolívares", () => {

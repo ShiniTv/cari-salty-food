@@ -59,13 +59,28 @@ export const GET: APIRoute = async ({ request }) => {
       });
     }
 
+    const url = new URL(request.url);
+    const desde = url.searchParams.get("desde")?.trim() || "";
+    const hasta = url.searchParams.get("hasta")?.trim() || "";
+    const dateOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if ((desde && !dateOk(desde)) || (hasta && !dateOk(hasta)) || (desde && hasta && desde > hasta)) {
+      return new Response(JSON.stringify({ ok: false, error: "Rango de fechas inválido" }), {
+        status: 400,
+        headers: HEADERS,
+      });
+    }
+
+    let gastosQuery = supabase
+      .from("gastos")
+      .select("*")
+      .order("fecha", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(300);
+    if (desde) gastosQuery = gastosQuery.gte("fecha", desde);
+    if (hasta) gastosQuery = gastosQuery.lte("fecha", hasta);
+
     const [gastosRes, catsRes] = await Promise.all([
-      supabase
-        .from("gastos")
-        .select("*")
-        .order("fecha", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(300),
+      gastosQuery,
       supabase
         .from("categorias_gasto")
         .select("*")

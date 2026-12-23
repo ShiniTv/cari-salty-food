@@ -172,5 +172,5 @@ export function buildBrandCssOverride(hexInput: string | null | undefined): stri
   const hot = mixHex(hex, [255, 255, 255], 0.08);
   const deep = mixHex(hex, [0, 0, 0], 0.28);
 
-  return `:root{--color-orange:${hex};--color-orange-hot:${hot};--color-orange-soft:${soft};--color-orange-deep:${deep};--color-link:${hex};--aura-orange:rgba(${r},${g},${b},0.16);--aura-orange-strong:rgba(${r},${g},${b},0.32);}`;
+  return `:root{--color-orange:${hex};--color-orange-hot:${hot};--color-orange-soft:${soft};--color-orange-deep:${deep};--color-link:${hex};--aura-orange:rgba(${r},${g},${b},0.16);--aura-orange-strong:rgba(${r},${g},${b},0.32);--shadow-cta:0 2px 8px rgba(${r},${g},${b},0.22);--shadow-glow:0 0 0 1px rgba(${r},${g},${b},0.3), 0 8px 34px -8px rgba(${r},${g},${b},0.55);}`;
 }

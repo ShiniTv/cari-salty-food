@@ -391,7 +391,7 @@ export function Register({
                             type="button"
                             onClick={() => setQty(i, -1)}
                             aria-label={`Quitar uno de ${line.title}`}
-                            className="inline-flex h-9 w-9 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white sm:h-8 sm:w-8"
+                            className="inline-flex h-11 w-11 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white sm:h-8 sm:w-8"
                           >
                             <CariIcon name="minus" size={13} />
                           </button>
@@ -400,7 +400,7 @@ export function Register({
                             type="button"
                             onClick={() => setQty(i, 1)}
                             aria-label={`Agregar uno de ${line.title}`}
-                            className="inline-flex h-9 w-9 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white sm:h-8 sm:w-8"
+                            className="inline-flex h-11 w-11 items-center justify-center border border-white/10 text-white/70 transition hover:border-white/30 hover:text-white sm:h-8 sm:w-8"
                           >
                             <CariIcon name="plus" size={13} />
                           </button>

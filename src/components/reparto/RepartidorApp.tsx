@@ -446,6 +446,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
+        homeHref="/reparto"
         eyebrow="Reparto"
         nav={navEntries}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}

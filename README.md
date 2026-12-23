@@ -81,7 +81,8 @@ Para levantar el **panel GM** y el menú con datos reales, seguí `docs/SETUP.md
 | [`docs/ORDERS.md`](docs/ORDERS.md) | Ciclo del pedido, contrato de `/api/pedidos`, WhatsApp y pago |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Vercel, secrets, CI/CD, ISR y cache, dominios |
 | [`docs/TESTING.md`](docs/TESTING.md) | Matriz de tests y scripts de verificación |
-| [`docs/QA-SCORECARD.md`](docs/QA-SCORECARD.md) | Scorecard de calidad actual |
+| [`docs/QA-SCORECARD.md`](docs/QA-SCORECARD.md) | Scorecard de calidad del sitio público |
+| [`docs/STAFF-SCORECARD.md`](docs/STAFF-SCORECARD.md) | Scorecard del panel GM y las pantallas de staff |
 | [`docs/GAP-PLAN-10.md`](docs/GAP-PLAN-10.md) | Roadmap para llegar a ~10/10 |
 
 ## Testing

@@ -29,7 +29,7 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
     items: [
       { id: "pedidos", label: "Pedidos", short: "O", description: "Cola en vivo, estados y cobros" },
       { id: "reparto", label: "Reparto", short: "D", description: "Repartidores en vivo y entregas" },
-      { id: "salon", label: "Salón", short: "S", description: "Mesas, zonas y capacidad" },
+      { id: "salon", label: "Mesas", short: "S", description: "Mesas, zonas y capacidad" },
       { id: "ventas", label: "Ventas", short: "V", description: "Cierres, totales y métodos de pago" },
     ],
   },
@@ -63,6 +63,14 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
 ];
 
 export const TAB_ITEMS: TabItem[] = TAB_GROUPS.flatMap((g) => g.items);
+
+const TAB_IDS = new Set<string>(TAB_ITEMS.map((t) => t.id));
+
+/** `/gm` opens on Pedidos. An unknown `tab` falls back there too. */
+export function tabFromSearch(search: string): Tab {
+  const raw = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("tab");
+  return raw && TAB_IDS.has(raw) ? (raw as Tab) : "pedidos";
+}
 
 /** Other staff screens an admin can jump to, plus the public site. */
 export const STAFF_LINKS = [

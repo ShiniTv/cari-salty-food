@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { CATEGORIES, type MenuCategoryId, type MenuItem } from "../../data/menu";
+import { CATEGORIES, type MenuCategory, type MenuCategoryId, type MenuItem } from "../../data/menu";
 import type { ModifierGroup } from "../../lib/modificadores";
 import { useModalLock } from "../../lib/useModalLock";
 import { ModificadoresEditor } from "./ModificadoresEditor";
@@ -33,10 +33,12 @@ export function toEditable(item: MenuItem): EditableItem {
 
 export function ItemEditModal({
   item,
+  categories = CATEGORIES,
   onClose,
   onSave,
 }: {
   item: EditableItem;
+  categories?: MenuCategory[];
   onClose: () => void;
   onSave: (item: EditableItem) => Promise<void>;
 }) {
@@ -83,7 +85,7 @@ export function ItemEditModal({
         </div>
 
         <form
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 pb-8"
+          className="cari-scroll-ghost min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 pb-8"
           onSubmit={async (e) => {
             e.preventDefault();
             const price = Number(draft.price);
@@ -139,7 +141,7 @@ export function ItemEditModal({
                 value={draft.category}
                 onChange={(e) => set("category", e.target.value as MenuCategoryId)}
               >
-                {CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre}
                   </option>

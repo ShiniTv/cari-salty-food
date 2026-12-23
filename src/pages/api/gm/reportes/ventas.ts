@@ -61,9 +61,12 @@ export const GET: APIRoute = async ({ request }) => {
     db
       .from("pedidos")
       .select("*")
-      .gte("created_at", fromIso)
-      .lte("created_at", toIso)
-      .order("created_at", { ascending: false })
+      .not("pagado_at", "is", null)
+      .gte("pagado_at", fromIso)
+      .lte("pagado_at", toIso)
+      .neq("estado", "cancelado")
+      .neq("estado", "no_disponible")
+      .order("pagado_at", { ascending: false })
       .limit(5000),
     db
       .from("caja_turnos")

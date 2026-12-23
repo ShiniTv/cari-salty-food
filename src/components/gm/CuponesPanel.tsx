@@ -8,16 +8,17 @@ import { SkeletonBlock } from "../ui/Skeletons";
 
 type Props = {
   supabase: SupabaseClient<Database>;
+  success: (msg: string, action?: { label: string; onAction: () => void }) => void;
+  error: (msg: string) => void;
 };
 
-export function CuponesPanel({ supabase }: Props) {
+export function CuponesPanel({ supabase, success, error: toastError }: Props) {
   const [cupones, setCupones] = useState<CuponRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [pane, setPane] = useState<MobileSplitPane>("list");
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  const [editing, setEditing] = useState<CuponRow | null>(null);
 
   const [codigo, setCodigo] = useState("");
   const [descripcion, setDescripcion] = useState("");
@@ -35,26 +36,25 @@ export function CuponesPanel({ supabase }: Props) {
   }, [supabase]);
 
   const load = useCallback(async () => {
-    setError(null);
     try {
       const headers = await authHeaders();
       if (!headers) {
-        setError("Sesión expirada. Recargá la página.");
+        toastError("Sesión expirada. Recargá la página.");
         return;
       }
       const res = await fetch("/api/gm/cupones", { headers });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.ok) {
-        setError(body?.error || "No se pudieron cargar los cupones");
+        toastError(body?.error || "No se pudieron cargar los cupones");
       } else {
         setCupones(body.cupones ?? []);
       }
     } catch {
-      setError("Error de red al cargar los cupones");
+      toastError("Error de red al cargar los cupones");
     } finally {
       setLoading(false);
     }
-  }, [authHeaders]);
+  }, [authHeaders, toastError]);
 
   useEffect(() => {
     void load();
@@ -63,12 +63,10 @@ export function CuponesPanel({ supabase }: Props) {
   async function crear(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       const headers = await authHeaders();
       if (!headers) {
-        setError("Sesión expirada");
+        toastError("Sesión expirada");
         return;
       }
       const res = await fetch("/api/gm/cupones", {
@@ -87,7 +85,7 @@ export function CuponesPanel({ supabase }: Props) {
       });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.ok) {
-        setError(body?.error || "No se pudo crear el cupón");
+        toastError(body?.error || "No se pudo crear el cupón");
         return;
       }
       setCodigo("");
@@ -96,17 +94,16 @@ export function CuponesPanel({ supabase }: Props) {
       setMinimoUsd("0");
       setMaxUsos("");
       setEndsAt("");
-      setNotice(`Cupón ${body.cupon.codigo} creado`);
+      success(`Cupón ${body.cupon.codigo} creado`);
       await load();
     } catch {
-      setError("Error de red al crear el cupón");
+      toastError("Error de red al crear el cupón");
     } finally {
       setBusy(false);
     }
   }
 
   async function toggleActivo(c: CuponRow) {
-    setError(null);
     try {
       const headers = await authHeaders();
       if (!headers) return;
@@ -118,17 +115,92 @@ export function CuponesPanel({ supabase }: Props) {
       if (res.ok) {
         setCupones((prev) => prev.map((x) => (x.id === c.id ? { ...x, activo: !c.activo } : x)));
       } else {
-        setError("No se pudo actualizar el cupón");
+        toastError("No se pudo actualizar el cupón");
       }
     } catch {
-      setError("Error de red al actualizar el cupón");
+      toastError("Error de red al actualizar el cupón");
+    }
+  }
+
+  async function guardarEdicion(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editing) return;
+    setBusy(true);
+    try {
+      const headers = await authHeaders();
+      if (!headers) {
+        toastError("Sesión expirada");
+        return;
+      }
+      const res = await fetch("/api/gm/cupones", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          id: editing.id,
+          codigo: editing.codigo,
+          descripcion: editing.descripcion,
+          tipo: editing.tipo,
+          valor: Number(editing.valor),
+          minimo_usd: Number(editing.minimo_usd) || 0,
+          max_usos: editing.max_usos,
+          ends_at: editing.ends_at,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        toastError(body?.error || "No se pudo guardar el cupón");
+        return;
+      }
+      setCupones((prev) => prev.map((x) => (x.id === editing.id ? body.cupon : x)));
+      setEditing(null);
+      success(`Cupón ${body.cupon.codigo} actualizado`);
+    } catch {
+      toastError("Error de red al guardar el cupón");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restaurar(c: CuponRow) {
+    try {
+      const headers = await authHeaders();
+      if (!headers) {
+        toastError("Sesión expirada");
+        return;
+      }
+      const res = await fetch("/api/gm/cupones", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          id: c.id,
+          usos_actuales: c.usos_actuales,
+          codigo: c.codigo,
+          descripcion: c.descripcion,
+          tipo: c.tipo,
+          valor: Number(c.valor),
+          minimo_usd: Number(c.minimo_usd) || 0,
+          max_usos: c.max_usos,
+          activo: c.activo,
+          starts_at: c.starts_at,
+          ends_at: c.ends_at,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        toastError(body?.error || "No se pudo restaurar el cupón");
+        return;
+      }
+      success(`Cupón ${c.codigo} restaurado`);
+      await load();
+    } catch {
+      toastError("Error de red al restaurar el cupón");
     }
   }
 
   function askEliminar(c: CuponRow) {
     setConfirmReq({
       title: "Eliminar cupón",
-      message: `¿Eliminar el cupón ${c.codigo}? Esta acción no se puede deshacer.`,
+      message: `¿Eliminar el cupón ${c.codigo}? Podés deshacerlo desde el aviso.`,
       confirmLabel: "Eliminar",
       danger: true,
       onConfirm: () => eliminar(c),
@@ -136,11 +208,10 @@ export function CuponesPanel({ supabase }: Props) {
   }
 
   async function eliminar(c: CuponRow) {
-    setError(null);
     try {
       const headers = await authHeaders();
       if (!headers) {
-        setError("Sesión expirada. Recargá la página.");
+        toastError("Sesión expirada. Recargá la página.");
         throw new Error("confirm-failed");
       }
       const res = await fetch("/api/gm/cupones", {
@@ -150,14 +221,17 @@ export function CuponesPanel({ supabase }: Props) {
       });
       if (res.ok) {
         setCupones((prev) => prev.filter((x) => x.id !== c.id));
-        setNotice(`Cupón ${c.codigo} eliminado`);
+        success(`Cupón ${c.codigo} eliminado`, {
+          label: "Deshacer",
+          onAction: () => void restaurar(c),
+        });
       } else {
-        setError("No se pudo eliminar el cupón");
+        toastError("No se pudo eliminar el cupón");
         throw new Error("confirm-failed");
       }
     } catch (err) {
       if (err instanceof Error && err.message === "confirm-failed") throw err;
-      setError("Error de red al eliminar el cupón");
+      toastError("Error de red al eliminar el cupón");
       throw new Error("confirm-failed");
     }
   }
@@ -181,17 +255,6 @@ export function CuponesPanel({ supabase }: Props) {
                 Códigos aplicables por el cliente en el carrito
               </p>
             </div>
-
-            {error && (
-              <p className="mb-2 border border-red-400/40 bg-red-500/10 px-2.5 py-1.5 text-[12px] text-red-200">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p className="mb-2 border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1.5 text-[12px] text-emerald-200">
-                {notice}
-              </p>
-            )}
 
             <form onSubmit={crear} className="grid grid-cols-2 gap-2">
               <div className="col-span-2">
@@ -326,6 +389,13 @@ export function CuponesPanel({ supabase }: Props) {
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(c)}
+                        className="inline-flex min-h-10 items-center px-2 text-[12px] text-white/70 transition hover:text-white"
+                      >
+                        Editar
+                      </button>
                       <Toggle
                         checked={c.activo}
                         label={`Activar cupón ${c.codigo}`}
@@ -348,6 +418,64 @@ export function CuponesPanel({ supabase }: Props) {
         </div>
       }
     />
+    {editing && (
+      <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={`Editar cupón ${editing.codigo}`}>
+        <form onSubmit={(e) => void guardarEdicion(e)} className="w-full max-w-md border border-white/10 bg-[var(--color-panel)] p-4">
+          <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Editar {editing.codigo}</h2>
+          <label className="mt-3 block">
+            <span className="text-[11px] uppercase tracking-wider text-white/65">Código</span>
+            <input
+              required
+              maxLength={32}
+              value={editing.codigo}
+              onChange={(e) => setEditing({ ...editing, codigo: e.target.value.toUpperCase() })}
+              className={`${inputClass} mt-1 font-mono uppercase`}
+            />
+          </label>
+          <label className="mt-2 block">
+            <span className="text-[11px] uppercase tracking-wider text-white/65">Descripción</span>
+            <input
+              maxLength={200}
+              value={editing.descripcion ?? ""}
+              onChange={(e) => setEditing({ ...editing, descripcion: e.target.value })}
+              className={`${inputClass} mt-1`}
+            />
+          </label>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="text-[11px] uppercase tracking-wider text-white/65">Tipo</span>
+              <select
+                value={editing.tipo}
+                onChange={(e) => setEditing({ ...editing, tipo: e.target.value as CuponTipo })}
+                className={`${inputClass} mt-1`}
+              >
+                <option value="pct">Porcentaje</option>
+                <option value="fijo">Monto fijo</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[11px] uppercase tracking-wider text-white/65">Valor</span>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={editing.valor}
+                onChange={(e) => setEditing({ ...editing, valor: Number(e.target.value) })}
+                className={`${inputClass} mt-1`}
+              />
+            </label>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setEditing(null)} className="min-h-11 px-3 text-[13px] text-white/70">
+              Cancelar
+            </button>
+            <button type="submit" disabled={busy} className="min-h-11 bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black disabled:opacity-45">
+              Guardar
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
     <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
   </>
   );

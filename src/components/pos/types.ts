@@ -49,6 +49,7 @@ export type PosPedidoRow = {
   canal: string;
   estado: PedidoEstado;
   metodo_pago: string | null;
+  pagado_at?: string | null;
   metodo_pago_id?: string | null;
   tasa_usdt_ves?: number | null;
   comprobante_url: string | null;
@@ -60,7 +61,7 @@ export type PosPedidoRow = {
 };
 
 export const PEDIDO_COLUMNS =
-  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, telefono, direccion, notas, tipo, mesa, mesa_id, canal, estado, metodo_pago, metodo_pago_id, tasa_usdt_ves, comprobante_url, pago_referencia, motivo, ajuste_json, repartidor_id, created_at";
+  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, telefono, direccion, notas, tipo, mesa, mesa_id, canal, estado, metodo_pago, metodo_pago_id, tasa_usdt_ves, comprobante_url, pago_referencia, motivo, ajuste_json, repartidor_id, pagado_at, created_at";
 
 /** Exact USDT amount expected when a customer chose Binance/USDT and a USDT/VES rate was recorded. */
 export function orderUsdtAmount(

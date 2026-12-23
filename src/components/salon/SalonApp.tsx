@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isCuentaAbierta } from "../../lib/pos";
 import {
   MESA_STATUS_LABELS,
@@ -38,7 +38,7 @@ const POLL_MS = 20_000;
 
 /* El mesero no necesita datos de cobro ni comprobantes: se piden solo las columnas del salón. */
 const SALON_PEDIDO_COLUMNS =
-  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, notas, tipo, mesa, mesa_id, canal, estado, created_at";
+  "id, codigo, items_json, total_estimado, subtotal, descuento, costo_envio, total_bs, nombre_cliente, notas, tipo, mesa, mesa_id, canal, estado, pagado_at, created_at";
 
 const SCREEN_HINTS: Partial<Record<string, string>> = {
   "/gm": "Menú, precios, ventas y equipo",
@@ -79,6 +79,15 @@ function SalonDesk({ session }: { session: StaffSession }) {
   const [flash, setFlash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [soundOn, setSoundOn] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("cari-salon-sound") !== "0";
+  });
+  const soundOnRef = useRef(soundOn);
+  soundOnRef.current = soundOn;
+  const knownReady = useRef<Set<string>>(new Set());
+  const firstSalonLoad = useRef(true);
+  const [avisoListo, setAvisoListo] = useState("");
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -160,6 +169,33 @@ function SalonDesk({ session }: { session: StaffSession }) {
       setPedidos((pedidosRes.data ?? []) as PosPedidoRow[]);
     }
     setLoading(false);
+    if (!pedidosRes.error) {
+      const ready = ((pedidosRes.data ?? []) as PosPedidoRow[]).filter((p) => p.mesa_id && p.estado === "listo");
+      const fresh = ready.filter((p) => !knownReady.current.has(p.id));
+      knownReady.current = new Set(ready.map((p) => p.id));
+      if (!firstSalonLoad.current && fresh.length > 0) {
+        if (soundOnRef.current) {
+          try {
+            const ctx = new AudioContext();
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = "sine";
+            o.frequency.value = 880;
+            g.gain.value = 0.06;
+            o.connect(g);
+            g.connect(ctx.destination);
+            o.start();
+            o.stop(ctx.currentTime + 0.16);
+            window.setTimeout(() => void ctx.close(), 400);
+          } catch {
+            /* autoplay blocked until the screen is touched once */
+          }
+        }
+        setAvisoListo(fresh.length === 1 ? `${fresh[0]!.codigo} está listo` : `${fresh.length} pedidos listos`);
+        setFlash(fresh.length === 1 ? `${fresh[0]!.codigo} está listo` : `${fresh.length} pedidos listos`);
+      }
+      firstSalonLoad.current = false;
+    }
   }, [supabase]);
 
   useEffect(() => {
@@ -189,12 +225,25 @@ function SalonDesk({ session }: { session: StaffSession }) {
     };
   }, [loadData, supabase]);
 
-  /* ---- Open orders grouped by mesa_id ---- */
+  /* ---- Tickets still on the floor, and unpaid tabs for the bill ---- */
+  const ticketsByMesa = useMemo(() => {
+    const map = new Map<string, PosPedidoRow[]>();
+    for (const p of pedidos) {
+      if (!p.mesa_id) continue;
+      if (p.estado === "cancelado" || p.estado === "no_disponible") continue;
+      if (p.pagado_at && p.estado === "entregado") continue;
+      const list = map.get(p.mesa_id) ?? [];
+      list.push(p);
+      map.set(p.mesa_id, list);
+    }
+    return map;
+  }, [pedidos]);
+
   const openByMesa = useMemo(() => {
     const map = new Map<string, PosPedidoRow[]>();
     for (const p of pedidos) {
       if (!p.mesa_id) continue;
-      if (!isCuentaAbierta(p.estado, p.canal)) continue;
+      if (!isCuentaAbierta(p.estado, p.canal, p.pagado_at)) continue;
       const list = map.get(p.mesa_id) ?? [];
       list.push(p);
       map.set(p.mesa_id, list);
@@ -222,7 +271,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
     () => mesas.find((m) => m.id === selectedMesaId) ?? null,
     [mesas, selectedMesaId],
   );
-  const selectedOrders = selectedMesa ? openByMesa.get(selectedMesa.id) ?? [] : [];
+  const selectedOrders = selectedMesa ? ticketsByMesa.get(selectedMesa.id) ?? [] : [];
 
   async function markEntregado(pedido: PosPedidoRow) {
     if (!canSetEstado(role, pedido.estado, "entregado")) return;
@@ -271,13 +320,14 @@ function SalonDesk({ session }: { session: StaffSession }) {
 
   function openMesa(mesa: MesaRow) {
     setSelectedMesaId(mesa.id);
-    const open = openByMesa.get(mesa.id) ?? [];
+    const open = ticketsByMesa.get(mesa.id) ?? [];
     setComposing(open.length === 0);
   }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader
+        homeHref="/salon"
         eyebrow="Salón"
         nav={navEntries}
         activeId="mesas"
@@ -288,6 +338,17 @@ function SalonDesk({ session }: { session: StaffSession }) {
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
           <>
+            <StaffIconButton
+              label={soundOn ? "Silenciar avisos" : "Activar avisos"}
+              pressed={soundOn}
+              onClick={() => {
+                const next = !soundOn;
+                setSoundOn(next);
+                localStorage.setItem("cari-salon-sound", next ? "1" : "0");
+              }}
+            >
+              <CariIcon name={soundOn ? "volume" : "volumeOff"} size={16} />
+            </StaffIconButton>
             <StaffIconButton
               label="Actualizar salón"
               onClick={() => {
@@ -306,6 +367,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
 
       <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">Salón · Mesas</h1>
+        <p className="sr-only" aria-live="polite">{avisoListo}</p>
 
         {(error || flash) && (
           <div className="shrink-0 pt-2">
@@ -505,15 +567,16 @@ function SalonDesk({ session }: { session: StaffSession }) {
                   </div>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
                     {list.map((mesa) => {
+                      const tickets = ticketsByMesa.get(mesa.id) ?? [];
                       const open = openByMesa.get(mesa.id) ?? [];
-                      const status = mesaStatusFromEstados(open.map((o) => o.estado));
+                      const status = mesaStatusFromEstados(tickets.map((o) => o.estado));
                       const totalMesa = open.reduce((acc, o) => acc + o.total_estimado, 0);
                       return (
                         <button
                           key={mesa.id}
                           type="button"
                           onClick={() => openMesa(mesa)}
-                          className={`flex flex-col justify-between border p-3 text-left transition sm:p-4 ${STATUS_CARD_STYLES[status]}`}
+                          className={`flex flex-col justify-between border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:p-4 ${STATUS_CARD_STYLES[status]}`}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2">
                             <div>
@@ -530,10 +593,10 @@ function SalonDesk({ session }: { session: StaffSession }) {
                           </div>
 
                           <div className="mt-5 flex items-baseline justify-between gap-2 border-t border-white/8 pt-2.5">
-                            {open.length > 0 ? (
+                            {tickets.length > 0 ? (
                               <>
                                 <span className="text-[12px] text-white/55">
-                                  {open.length} {open.length === 1 ? "ronda" : "rondas"}
+                                  {tickets.length} {tickets.length === 1 ? "ronda" : "rondas"}
                                 </span>
                                 <span className="font-display text-[15px] tabular-nums text-white">
                                   {usd(totalMesa)}

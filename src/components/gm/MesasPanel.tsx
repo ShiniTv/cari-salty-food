@@ -246,45 +246,51 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
             </p>
 
             <form onSubmit={(e) => void createMesa(e)} className="mt-3 grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                min={1}
-                max={999}
-                required
-                aria-label="Número de mesa"
-                value={numero}
-                onChange={(e) => setNumero(e.target.value)}
-                placeholder="Número (ej. 6)"
-                className={compactField}
-              />
-              <input
-                type="number"
-                min={1}
-                max={50}
-                aria-label="Capacidad"
-                value={capacidad}
-                onChange={(e) => setCapacidad(e.target.value)}
-                placeholder="Capacidad"
-                className={compactField}
-              />
-              <input
-                type="text"
-                maxLength={40}
-                aria-label="Etiqueta"
-                value={etiqueta}
-                onChange={(e) => setEtiqueta(e.target.value)}
-                placeholder="Etiqueta (ej. Ventana)"
-                className={`${compactField} col-span-2`}
-              />
-              <input
-                type="text"
-                maxLength={40}
-                aria-label="Zona"
-                value={zona}
-                onChange={(e) => setZona(e.target.value)}
-                placeholder="Zona (salon, terraza)"
-                className={`${compactField} col-span-2`}
-              />
+              <label className="block">
+                <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Número</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  required
+                  value={numero}
+                  onChange={(e) => setNumero(e.target.value)}
+                  placeholder="6"
+                  className={compactField}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Capacidad</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={capacidad}
+                  onChange={(e) => setCapacidad(e.target.value)}
+                  className={compactField}
+                />
+              </label>
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Etiqueta</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={etiqueta}
+                  onChange={(e) => setEtiqueta(e.target.value)}
+                  placeholder="Ventana"
+                  className={compactField}
+                />
+              </label>
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Zona</span>
+                <select value={zona} onChange={(e) => setZona(e.target.value)} className={compactField}>
+                  {[...new Set(["salon", ...mesas.map((m) => m.zona || "salon")])].map((z) => (
+                    <option key={z} value={z}>
+                      {z}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               {error && (
                 <p
@@ -319,7 +325,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
         <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
           <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
             <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
-              Salón
+              Mesas
               {loading && <Spinner className="ml-2 align-middle" />}
             </h2>
             <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">

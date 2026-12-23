@@ -40,10 +40,17 @@ type BrandDraft = {
   pie_ticket: string;
 };
 
-export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props) {
+export function MarcaPanel({
+  supabase,
+  mediaImages = [],
+  success,
+  error,
+  onDirtyChange,
+}: Props & { onDirtyChange?: (dirty: boolean) => void }) {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<BrandDraft | null>(null);
   const [draft, setDraft] = useState<BrandDraft>(() => {
     const b = resolveBrand();
     return {
@@ -88,7 +95,7 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
           if (r.value_text != null) map[`${r.section_key}.${r.field_key}`] = r.value_text;
         }
         const b = resolveBrand(map);
-        setDraft({
+        const next = {
           nombre: b.nombre,
           razon_social: b.razonSocial,
           rif: b.rif,
@@ -107,13 +114,32 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
           igtf_pct: String(b.igtfPct),
           ancho_ticket: b.anchoTicket,
           pie_ticket: b.pieTicket,
-        });
+        };
+        setDraft(next);
+        setSaved(next);
         setLoading(false);
       });
     return () => {
       alive = false;
     };
   }, [supabase, error]);
+
+  const dirty = Boolean(saved && JSON.stringify(saved) !== JSON.stringify(draft));
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
 
   const set = <K extends keyof BrandDraft>(k: K, v: BrandDraft[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
@@ -174,7 +200,9 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
         existingTag.remove();
       }
 
-      setDraft((d) => ({ ...d, color_primario: color, prefijo_pedido: prefijo }));
+      const next = { ...draft, color_primario: color, prefijo_pedido: prefijo };
+      setDraft(next);
+      setSaved(next);
       success("Identidad de marca guardada en vivo");
     } finally {
       setSaving(false);
@@ -206,19 +234,18 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
   const previewPrefix = normalizeOrderPrefix(draft.prefijo_pedido, "CARI");
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
     <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 pb-6">
       <div className="grid gap-4 lg:grid-cols-[1.35fr_0.9fr]">
         <Card className="min-w-0 p-4 sm:p-5">
-          <div className="mb-4 border-b border-white/10 pb-3">
-            <h2 className="font-display text-[15px] uppercase tracking-tight text-white">
-              Identidad white-label del local
-            </h2>
-            <p className="mt-1 text-[12px] text-white/45">
-              Cambiá nombre, color principal, logo, contacto y prefijo de pedidos sin tocar código.
+          <form id="marca-form" onSubmit={save} className="space-y-4">
+            <section>
+            <div className="mb-4 border-b border-white/10 pb-3">
+            <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Identidad</h2>
+            <p className="mt-1 text-[12px] text-white/55">
+              Nombre, color principal, logo y prefijo de pedidos.
             </p>
           </div>
-
-          <form onSubmit={save} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className={labelClass}>Nombre del negocio</span>
@@ -324,7 +351,7 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
                 />
               </label>
               {mediaImages.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <div className="cari-scroll-ghost flex items-center gap-1.5 overflow-x-auto pb-1">
                   <button
                     type="button"
                     onClick={() => set("logo_url", "")}
@@ -342,15 +369,20 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
                       }`}
                       title={m.alt || "Usar como logo"}
                     >
-                      <img src={m.public_url} alt="" className="h-full w-full object-cover" />
+                      <img src={m.public_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Contact & location */}
-            <div className="grid gap-3 border-t border-white/10 pt-3 sm:grid-cols-2">
+            </section>
+
+            <section>
+            <div className="mb-3 border-b border-white/10 pb-2">
+              <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Contacto</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className={labelClass}>WhatsApp del local</span>
                 <input
@@ -400,10 +432,12 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
               </label>
             </div>
 
-            {/* Datos fiscales & ticket térmico Venezuela */}
-            <div className="space-y-3 border-t border-white/10 pt-3">
-              <div>
-                <p className="font-display text-[13px] uppercase tracking-tight text-white">
+            </section>
+
+            <section className="space-y-3">
+              <div className="border-b border-white/10 pb-2">
+                <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Ticket</h2>
+                <p className="mt-0.5 text-[11px] text-white/55">
                   Datos fiscales y ticket térmico (Venezuela)
                 </p>
                 <p className="mt-0.5 text-[11px] text-white/45">
@@ -475,18 +509,7 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
                   />
                 </label>
               </div>
-            </div>
-
-            <div className="flex justify-end border-t border-white/10 pt-3">
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex min-h-10 items-center justify-center gap-2 bg-[var(--color-orange)] px-5 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45"
-              >
-                {saving && <Spinner />}
-                {saving ? "Guardando…" : "Guardar marca"}
-              </button>
-            </div>
+            </section>
           </form>
         </Card>
 
@@ -547,6 +570,19 @@ export function MarcaPanel({ supabase, mediaImages = [], success, error }: Props
           </Card>
         </div>
       </div>
+    </div>
+    <div className="sticky bottom-0 flex shrink-0 items-center justify-between gap-3 border-t border-white/10 bg-[var(--color-bg)]/95 px-1 py-2.5 backdrop-blur">
+      <p className="text-[12px] text-white/65">{dirty ? "Hay cambios sin guardar" : "Marca al día"}</p>
+      <button
+        type="submit"
+        form="marca-form"
+        disabled={saving || !dirty}
+        className="inline-flex h-9 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45"
+      >
+        {saving && <Spinner />}
+        {saving ? "Guardando…" : "Guardar marca"}
+      </button>
+    </div>
     </div>
   );
 }

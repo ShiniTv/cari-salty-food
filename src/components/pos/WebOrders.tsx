@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
-import { labelMetodoPago, nextPosStep, TIPO_LABELS } from "../../lib/pos";
+import { labelMetodoPago, nextPosStep, TIPO_LABELS, type MetodoPago } from "../../lib/pos";
+import { CobroPanel } from "./CobroPanel";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
 import type { BrandConfig } from "../../lib/brand";
@@ -40,6 +41,7 @@ export function WebOrders({
   metodoNames,
   repartidores,
   onEstado,
+  onCobrar,
   onAjuste,
   onAssign,
   onProof,
@@ -52,6 +54,7 @@ export function WebOrders({
   metodoNames?: Record<string, string>;
   repartidores: { user_id: string; display_name: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
   onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
   onAjuste: (
     pedido: PosPedidoRow,
@@ -91,6 +94,7 @@ export function WebOrders({
             metodoNames={metodoNames}
             repartidores={repartidores}
             onEstado={onEstado}
+            onCobrar={onCobrar}
             onAjuste={onAjuste}
             onAssign={onAssign}
             onProof={onProof}
@@ -113,6 +117,7 @@ function WebCard({
   metodoNames,
   repartidores,
   onEstado,
+  onCobrar,
   onAjuste,
   onAssign,
   onProof,
@@ -127,6 +132,7 @@ function WebCard({
   metodoNames?: Record<string, string>;
   repartidores: { user_id: string; display_name: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
   onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
   onAjuste: (
     pedido: PosPedidoRow,
@@ -146,6 +152,7 @@ function WebCard({
   const [waUrl, setWaUrl] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [loadingProof, setLoadingProof] = useState(false);
+  const [cobrando, setCobrando] = useState(false);
   const lines = pedidoLines(pedido);
   const minutes = minutesAgo(pedido.created_at, now);
   const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
@@ -239,12 +246,18 @@ function WebCard({
       </ul>
 
       {pedido.notas && (
-        <p className="mt-3 border-l-2 border-amber-400/60 bg-amber-400/[0.07] px-3 py-2 text-[13px] text-amber-100/90">
+        <p
+          className={`mt-3 whitespace-pre-wrap border-l-2 px-3 py-2 text-[13px] ${
+            pedido.notas.includes("Cambio pedido:")
+              ? "border-[var(--color-orange)] bg-[var(--color-orange)]/10 text-orange-100"
+              : "border-amber-400/60 bg-amber-400/[0.07] text-amber-100/90"
+          }`}
+        >
           {pedido.notas}
         </p>
       )}
 
-      {pedido.tipo === "delivery" && (
+      {pedido.tipo === "delivery" && pedido.pagado_at && (
         <label className="mt-3 block">
           <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--color-muted)]">Repartidor</span>
           <select
@@ -479,16 +492,33 @@ function WebCard({
           </div>
         ) : (
           <div className="mt-3 space-y-2">
+            {cobrando ? (
+              <CobroPanel
+                totalUsd={Number(pedido.total_estimado)}
+                totalBs={pedido.total_bs}
+                tasa={usdVes}
+                busy={busy}
+                ariaPrefix={`Cobrar ${pedido.codigo} con`}
+                onConfirm={(metodo) => {
+                  void onCobrar([pedido], metodo).finally(() => setCobrando(false));
+                }}
+                onCancel={() => setCobrando(false)}
+              />
+            ) : (
+            <>
             <div className="flex gap-2">
               {primary && (
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void onEstado(pedido, primary.estado)}
+                  disabled={busy || (primary.estado === "en_camino" && !pedido.repartidor_id)}
+                  onClick={() => {
+                    if (primary.estado === "pagado") setCobrando(true);
+                    else void onEstado(pedido, primary.estado);
+                  }}
                   className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                 >
                   {busy ? <Spinner /> : <CariIcon name="check" size={16} />}
-                  {primary.label}
+                  {primary.estado === "en_camino" && !pedido.repartidor_id ? "Asigná repartidor" : primary.label}
                 </button>
               )}
               {pedido.estado === "nuevo" && (
@@ -514,6 +544,8 @@ function WebCard({
               >
                 Pedir cambio al cliente
               </button>
+            )}
+            </>
             )}
           </div>
         )}

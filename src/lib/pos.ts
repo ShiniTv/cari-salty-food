@@ -12,6 +12,8 @@ export const METODOS_PAGO = [
   "pago_movil",
   "transferencia",
   "tarjeta",
+  "binance",
+  "zelle",
   "otro",
 ] as const;
 export type MetodoPago = (typeof METODOS_PAGO)[number];
@@ -21,6 +23,8 @@ export const METODOS_PAGO_PICKER = [
   "pago_movil",
   "transferencia",
   "tarjeta",
+  "binance",
+  "zelle",
   "otro",
 ] as const;
 
@@ -31,6 +35,8 @@ export const METODO_PAGO_LABELS: Record<MetodoPago, string> = {
   pago_movil: "Pago Móvil",
   transferencia: "Transferencia",
   tarjeta: "Tarjeta",
+  binance: "Binance Pay",
+  zelle: "Zelle",
   otro: "Otro",
 };
 
@@ -40,8 +46,6 @@ export function isMetodoEfectivo(metodo: string | null | undefined): boolean {
 
 export function labelMetodoPago(metodo: string | null | undefined): string {
   if (!metodo) return "";
-  if (metodo === "binance") return "Binance Pay";
-  if (metodo === "zelle") return "Zelle";
   if (metodo in METODO_PAGO_LABELS) return METODO_PAGO_LABELS[metodo as MetodoPago];
   return metodo;
 }
@@ -136,15 +140,70 @@ export function initialEstadoForPos(tipo: PosTipo, cobrado: boolean): PedidoEsta
   return "esperando_pago";
 }
 
-/** An order the cashier still has to collect on. */
-export function isCuentaAbierta(estado: PedidoEstado, canal: string): boolean {
+const CUENTA_ABIERTA_ESTADOS: readonly PedidoEstado[] = [
+  "en_preparacion",
+  "listo",
+  "entregado",
+  "esperando_pago",
+];
+
+/** An order the cashier still has to collect on. A stamped `pagado_at` closes the tab. */
+export function isCuentaAbierta(
+  estado: PedidoEstado,
+  canal: string,
+  pagadoAt?: string | null,
+): boolean {
+  if (pagadoAt) return false;
   if (canal !== "pos" && canal !== "salon" && canal !== "mesa") return false;
+  return CUENTA_ABIERTA_ESTADOS.includes(estado);
+}
+
+/** Counter delivery that caja still has to dispatch. */
+export const DESPACHO_CAJA_ESTADOS: readonly PedidoEstado[] = ["pagado", "en_preparacion", "listo"];
+
+export function isDespachoCaja(pedido: {
+  canal: string;
+  tipo: string | null;
+  estado: PedidoEstado;
+  pagado_at?: string | null;
+}): boolean {
   return (
-    estado === "en_preparacion" ||
-    estado === "listo" ||
-    estado === "entregado" ||
-    estado === "esperando_pago"
+    pedido.canal === "pos" &&
+    pedido.tipo === "delivery" &&
+    Boolean(pedido.pagado_at) &&
+    DESPACHO_CAJA_ESTADOS.includes(pedido.estado)
   );
+}
+
+export async function cobrarStaffPedidos(
+  token: string,
+  pedidoIds: string[],
+  metodo: MetodoPago,
+): Promise<
+  | { ok: true; cobrados: { id: string; estado: PedidoEstado; metodo_pago: string; pagado_at: string }[] }
+  | { ok: false; error: string }
+> {
+  try {
+    const res = await fetch("/api/pos/cobrar", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ pedido_ids: pedidoIds, metodo_pago: metodo }),
+    });
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      cobrados?: { id: string; estado: PedidoEstado; metodo_pago: string; pagado_at: string }[];
+    } | null;
+    if (!res.ok || !json?.ok || !Array.isArray(json.cobrados)) {
+      return { ok: false, error: json?.error || `Error ${res.status}` };
+    }
+    return { ok: true, cobrados: json.cobrados };
+  } catch {
+    return { ok: false, error: "Sin conexión con el servidor" };
+  }
 }
 
 export async function deleteStaffPedido(

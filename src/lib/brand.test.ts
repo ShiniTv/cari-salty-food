@@ -51,5 +51,7 @@ describe("brand white-label helpers", () => {
     expect(css).toContain("--color-orange:#16a34a");
     expect(css).toContain("--color-link:#16a34a");
     expect(css).toContain("rgba(22,163,74,0.16)");
+    expect(css).toContain("--shadow-cta:0 2px 8px rgba(22,163,74,0.22)");
+    expect(css).toContain("--shadow-glow:0 0 0 1px rgba(22,163,74,0.3)");
   });
 });

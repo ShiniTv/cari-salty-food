@@ -59,7 +59,14 @@ const STATUS_ORDER: Record<DriverStatus, number> = { en_linea: 0, sin_senal: 1, 
  * read every row) and orders from `pedidos`. Realtime keeps it moving; a short poll is
  * the safety net if the socket drops.
  */
-export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
+export function RepartoPanel({
+  supabase,
+  onOpenPedido,
+}: {
+  supabase: SupabaseClient<Database>;
+  onOpenPedido?: (codigo: string) => void;
+}) {
+  const [assigningId, setAssigningId] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
   const [entregas, setEntregas] = useState<Entrega[]>([]);
@@ -98,6 +105,7 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
         .select("id, codigo, estado, tipo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
         .eq("tipo", "delivery")
         .is("repartidor_id", null)
+        .not("pagado_at", "is", null)
         .in("estado", ["pagado", "en_preparacion", "listo"])
         .order("created_at", { ascending: true })
         .limit(100),
@@ -107,6 +115,7 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
       setFail(firstError.message);
       return;
     }
+    setFail("");
     setEntregas([...((assigned.data as Entrega[]) ?? []), ...((unassigned.data as Entrega[]) ?? [])]);
   }, [supabase]);
 
@@ -209,6 +218,30 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
   const enCurso = entregas.filter((e) => e.repartidor_id).length;
   const sinAsignar = entregas.filter((e) => !e.repartidor_id).length;
 
+  async function asignar(pedidoId: string, repartidorId: string | null) {
+    setAssigningId(pedidoId);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setFail("Sesión expirada. Volvé a entrar.");
+      setAssigningId(null);
+      return;
+    }
+    try {
+      const res = await fetch("/api/pos/repartidores", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ pedido_id: pedidoId, repartidor_id: repartidorId }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) setFail(json?.error || "No pudimos asignar el repartidor");
+      else await loadEntregas();
+    } catch {
+      setFail("Sin conexión al asignar el repartidor");
+    }
+    setAssigningId(null);
+  }
+
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
     setFail("");
@@ -243,7 +276,10 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
 
       {fail && (
         <p className="shrink-0 border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
-          {fail}
+          {fail}{" "}
+          <button type="button" onClick={() => void refreshAll()} className="font-semibold text-white underline underline-offset-4">
+            Reintentar
+          </button>
         </p>
       )}
 
@@ -252,7 +288,7 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
           <LiveMap
             markers={markers}
             label="Mapa de repartidores y entregas en vivo"
-            className="h-[240px] sm:h-[320px] lg:h-full lg:min-h-[380px]"
+            className="h-[320px] sm:h-[380px] lg:h-full lg:min-h-[380px]"
           />
         </div>
 
@@ -295,18 +331,50 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
                                 </p>
                                 <p className="truncate text-white/45">{p.direccion || "Sin dirección"}</p>
                               </div>
-                              {hasDestinoPin(p) && (
-                                <a
-                                  href={mapsDirectionsUrl({ lat: p.lat as number, lng: p.lng as number })}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="shrink-0 text-sky-300 underline underline-offset-4 hover:opacity-70"
-                                >
-                                  Pin
-                                </a>
-                              )}
+                              <span className="flex shrink-0 items-center gap-2">
+                                {onOpenPedido && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenPedido(p.codigo)}
+                                    className="text-white/70 underline underline-offset-4 hover:text-white"
+                                  >
+                                    Abrir
+                                  </button>
+                                )}
+                                {hasDestinoPin(p) && (
+                                  <a
+                                    href={mapsDirectionsUrl({ lat: p.lat as number, lng: p.lng as number })}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sky-300 underline underline-offset-4 hover:opacity-70"
+                                  >
+                                    Pin
+                                  </a>
+                                )}
+                              </span>
                             </li>
                           ))}
+                        <li className="py-2">
+                          <select
+                            aria-label={`Reasignar entregas de ${d.display_name || "repartidor"}`}
+                            defaultValue=""
+                            disabled={assigningId != null}
+                            onChange={(e) => {
+                              const pedidoId = e.target.value;
+                              if (pedidoId) void asignar(pedidoId, d.user_id);
+                            }}
+                            className="h-10 w-full border border-white/15 bg-black/40 px-2 text-[12px] text-white"
+                          >
+                            <option value="">Reasignar un pedido a esta cuenta</option>
+                            {entregas
+                              .filter((e) => e.repartidor_id && e.repartidor_id !== d.user_id)
+                              .map((e) => (
+                                <option key={e.id} value={e.id}>
+                                  {e.codigo}
+                                </option>
+                              ))}
+                          </select>
+                        </li>
                         </ul>
                       )}
                     </Card>
@@ -323,14 +391,43 @@ export function RepartoPanel({ supabase }: { supabase: SupabaseClient<Database> 
                 {entregas
                   .filter((e) => !e.repartidor_id)
                   .map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12px]">
-                      <span className="font-semibold text-white/80">{p.codigo}</span>
-                      <span className="truncate text-white/45">{p.direccion || "Sin dirección"}</span>
-                      <Badge tone="orange">{ESTADO_LABELS[p.estado]}</Badge>
+                    <li key={p.id} className="space-y-2 px-3 py-2 text-[12px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-white/80">{p.codigo}</span>
+                        <span className="truncate text-white/45">{p.direccion || "Sin dirección"}</span>
+                        <Badge tone="orange">{ESTADO_LABELS[p.estado]}</Badge>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <select
+                          aria-label={`Asignar repartidor a ${p.codigo}`}
+                          defaultValue=""
+                          disabled={assigningId === p.id || profiles.length === 0}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            if (id) void asignar(p.id, id);
+                          }}
+                          className="h-11 min-w-0 flex-1 border border-white/15 bg-black/40 px-2 text-[13px] text-white"
+                        >
+                          <option value="">Asignar repartidor</option>
+                          {profiles.map((r) => (
+                            <option key={r.user_id} value={r.user_id}>
+                              {r.display_name || "Repartidor"}
+                            </option>
+                          ))}
+                        </select>
+                        {onOpenPedido && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPedido(p.codigo)}
+                            className="min-h-11 px-2 text-white/70 underline underline-offset-4"
+                          >
+                            Abrir
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
               </ul>
-              <p className="text-[11px] text-white/35">Asignalos desde la pestaña Pedidos.</p>
             </div>
           )}
         </div>

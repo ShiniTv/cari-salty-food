@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MenuItem } from "../../data/menu";
-import { CATEGORIES } from "../../data/menu";
+import type { MenuCategory, MenuItem } from "../../data/menu";
 import { useModalLock } from "../../lib/useModalLock";
 import { TAB_ITEMS, type Tab } from "./tabs";
 import { Icon } from "./ui";
@@ -9,6 +8,7 @@ export type PaletteAction =
   | { kind: "item"; item: MenuItem }
   | { kind: "category"; category: string }
   | { kind: "promo"; promoId: string }
+  | { kind: "pedido"; codigo: string }
   | { kind: "tab"; tab: Tab };
 
 type FlatEntry = {
@@ -22,21 +22,27 @@ type FlatEntry = {
 
 export function CommandPalette({
   items,
+  categories,
   promoTitles,
   open,
   onClose,
   onAction,
+  lookupPedido,
 }: {
   items: MenuItem[];
+  categories: MenuCategory[];
   promoTitles: { id: string; titulo: string }[];
   open: boolean;
   onClose: () => void;
   onAction: (a: PaletteAction) => void;
+  lookupPedido?: (codigo: string) => Promise<{ codigo: string; nombre: string | null } | null>;
 }) {
   const [q, setQ] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
+  const [pedidoHit, setPedidoHit] = useState<{ codigo: string; nombre: string | null } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const listId = "gm-palette-list";
 
   useModalLock({ open, containerRef: panelRef, onClose, autoFocus: false });
 
@@ -44,16 +50,35 @@ export function CommandPalette({
     if (open) {
       setQ("");
       setActiveIdx(0);
+      setPedidoHit(null);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
+
+  useEffect(() => {
+    const raw = q.trim().toUpperCase();
+    if (!lookupPedido || raw.length < 4) {
+      setPedidoHit(null);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void lookupPedido(raw).then((hit) => {
+        if (alive) setPedidoHit(hit);
+      });
+    }, 180);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [q, lookupPedido]);
 
   const flat = useMemo<FlatEntry[]>(() => {
     const query = q.trim().toLowerCase();
     const match = (s: string) => !query || s.toLowerCase().includes(query);
     const entries: FlatEntry[] = [];
 
-    for (const t of TAB_ITEMS.filter((x) => match(x.label)).slice(0, 6)) {
+    for (const t of TAB_ITEMS.filter((x) => match(x.label) || match(x.description))) {
       entries.push({
         key: `tab:${t.id}`,
         group: "Secciones",
@@ -62,7 +87,16 @@ export function CommandPalette({
         action: { kind: "tab", tab: t.id },
       });
     }
-    for (const c of CATEGORIES.filter((x) => match(x.nombre)).slice(0, 6)) {
+    if (pedidoHit) {
+      entries.push({
+        key: `pedido:${pedidoHit.codigo}`,
+        group: "Pedidos",
+        label: pedidoHit.codigo,
+        sublabel: pedidoHit.nombre || "Abrir en Pedidos",
+        action: { kind: "pedido", codigo: pedidoHit.codigo },
+      });
+    }
+    for (const c of categories.filter((x) => match(x.nombre)).slice(0, 6)) {
       entries.push({
         key: `cat:${c.id}`,
         group: "Categorías",
@@ -75,7 +109,7 @@ export function CommandPalette({
         key: `item:${i.id}`,
         group: "Ítems",
         label: i.title,
-        sublabel: CATEGORIES.find((c) => c.id === i.category)?.nombre || i.category,
+        sublabel: categories.find((c) => c.id === i.category)?.nombre || i.category,
         badge: `$${i.price}`,
         action: { kind: "item", item: i },
       });
@@ -89,11 +123,11 @@ export function CommandPalette({
       });
     }
     return entries;
-  }, [q, items, promoTitles]);
+  }, [q, items, categories, promoTitles, pedidoHit]);
 
   useEffect(() => {
     setActiveIdx(0);
-  }, [q]);
+  }, [q, pedidoHit]);
 
   if (!open) return null;
 
@@ -118,6 +152,7 @@ export function CommandPalette({
   }
 
   let lastGroup = "";
+  const activeId = flat[activeIdx] ? `gm-palette-${flat[activeIdx].key}` : undefined;
 
   return (
     <div className="fixed inset-0 z-[80] flex items-start justify-center pt-[10vh] sm:pt-[12vh]">
@@ -130,24 +165,34 @@ export function CommandPalette({
         className="relative w-[min(34rem,calc(100vw-2rem))] overflow-hidden border border-white/10 bg-[var(--color-panel)] shadow-2xl"
       >
         <div className="flex items-center gap-3 border-b border-white/10 px-4">
-          <Icon name="search" className="h-4 w-4 text-white/40" />
+          <Icon name="search" className="h-4 w-4 text-white/55" />
           <input
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onInputKeyDown}
-            placeholder="Buscá ítems, promos o categorías…"
+            placeholder="Buscá secciones, pedidos, ítems o promos…"
             aria-label="Buscar en el panel"
-            className="min-w-0 flex-1 bg-transparent py-3.5 text-base text-white placeholder:text-white/35 focus:outline-none sm:py-4 sm:text-[15px]"
+            aria-controls={listId}
+            aria-activedescendant={activeId}
+            role="combobox"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            className="min-w-0 flex-1 bg-transparent py-3.5 text-base text-white placeholder:text-white/55 focus:outline-none sm:py-4 sm:text-[15px]"
           />
-          <kbd className="hidden rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-white/45 sm:block">
+          <kbd className="hidden rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-white/55 sm:block">
             esc
           </kbd>
         </div>
 
-        <div className="max-h-[55dvh] overflow-y-auto overscroll-contain py-2">
+        <div
+          id={listId}
+          role="listbox"
+          aria-label="Resultados"
+          className="cari-scroll-ghost max-h-[55dvh] overflow-y-auto overscroll-contain py-2"
+        >
           {flat.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-white/50">
+            <p className="px-4 py-8 text-center text-sm text-white/55">
               Sin resultados para «{q.trim() || "…"}»
             </p>
           ) : (
@@ -158,12 +203,15 @@ export function CommandPalette({
               return (
                 <div key={entry.key}>
                   {showHeader && (
-                    <p className="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/45">
+                    <p className="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">
                       {entry.group}
                     </p>
                   )}
                   <button
                     type="button"
+                    id={`gm-palette-${entry.key}`}
+                    role="option"
+                    aria-selected={isSelected}
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => trigger(entry)}
                     className={`flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition ${
@@ -173,7 +221,7 @@ export function CommandPalette({
                     <span className="min-w-0">
                       <span className="block truncate text-[14px] font-medium">{entry.label}</span>
                       {entry.sublabel && (
-                        <span className="block truncate text-[11px] text-white/45">{entry.sublabel}</span>
+                        <span className="block truncate text-[11px] text-white/55">{entry.sublabel}</span>
                       )}
                     </span>
                     {entry.badge && (

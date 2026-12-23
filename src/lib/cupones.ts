@@ -27,6 +27,9 @@ export const cuponCreateSchema = z
     activo: z.boolean().default(true),
     starts_at: z.string().nullable().optional(),
     ends_at: z.string().nullable().optional(),
+    /** Restores a deleted coupon, including its use count. Normal creates omit both. */
+    id: z.uuid().optional(),
+    usos_actuales: z.number().int().min(0).max(1_000_000).optional(),
   })
   .refine((d) => d.tipo !== "pct" || d.valor <= 100, {
     message: "Un cupón porcentual no puede superar 100%",

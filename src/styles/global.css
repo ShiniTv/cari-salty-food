@@ -145,6 +145,8 @@ select {
   overscroll-behavior: contain;
   padding-block: 0.5rem;
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-white) 18%, transparent) transparent;
 }
 .staff-split > * {
   min-width: 0;
@@ -268,10 +270,10 @@ html.cari-motion-ready [data-animate="img-reveal"] {
   clip-path: inset(0 0 100% 0);
 }
 
-/* Ghost scrollbar — almost invisible, no chrome, for staff lists */
+/* Ghost scrollbar — system chrome for staff lists and inner panes */
 .cari-scroll-ghost {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-white) 18%, transparent) transparent;
 }
 .cari-scroll-ghost::-webkit-scrollbar {
   width: 3px;

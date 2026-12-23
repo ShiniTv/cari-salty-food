@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
-import { deleteStaffPedido, labelMetodoPago } from "../../lib/pos";
+import { cobrarStaffPedidos, deleteStaffPedido, labelMetodoPago, nextPosStep, type MetodoPago } from "../../lib/pos";
+import { isValidPedidoCodigo } from "../../lib/portalPrivacy";
+import { CobroPanel } from "../pos/CobroPanel";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { orderUsdtAmount } from "../pos/types";
 import { mapsDirectionsUrl } from "../../lib/geo";
@@ -36,6 +38,8 @@ type PedidoRow = {
   comprobante_at: string | null;
   pago_referencia: string | null;
   metodo_pago?: string | null;
+  pagado_at?: string | null;
+  canal?: string | null;
   metodo_pago_id?: string | null;
   tasa_usdt_ves?: number | null;
   motivo: string | null;
@@ -161,10 +165,12 @@ export function PedidosDesk({
   supabase,
   success,
   error,
+  focusCodigo,
 }: {
   supabase: SupabaseClient<Database>;
   success: (msg: string) => void;
   error: (msg: string) => void;
+  focusCodigo?: string | null;
 }) {
   const [pedidos, setPedidos] = useState<PedidoRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -174,6 +180,10 @@ export function PedidosDesk({
   const [soloHoy, setSoloHoy] = useState(false);
   const [onlyPending, setOnlyPending] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [limitPedidos, setLimitPedidos] = useState(250);
+  const [capped, setCapped] = useState(false);
+  const [cobrandoId, setCobrandoId] = useState<string | null>(null);
   const [changingId, setChangingId] = useState<string | null>(null);
   const [motivoDraft, setMotivoDraft] = useState<Record<string, string>>({});
   const [filterOpen, setFilterOpen] = useState(false);
@@ -233,7 +243,7 @@ export function PedidosDesk({
         .from("pedidos")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(250);
+        .limit(limitPedidos);
       setRefreshing(false);
       setLoading(false);
       if (err) {
@@ -242,10 +252,11 @@ export function PedidosDesk({
       }
       setFail("");
       const fresh = (data as PedidoRow[]) || [];
+      setCapped(fresh.length >= limitPedidos);
       announceNew(fresh);
       setPedidos(fresh);
     },
-    [supabase, announceNew],
+    [supabase, announceNew, limitPedidos],
   );
 
   useEffect(() => {
@@ -343,9 +354,14 @@ export function PedidosDesk({
       if (estadoFilter !== "todos" && p.estado !== estadoFilter) return false;
       if (onlyPending && !["nuevo", "disponible", "no_disponible", "esperando_pago", "pago_en_revision", "en_preparacion", "listo", "en_camino"].includes(p.estado)) return false;
       if (soloHoy && !todayCaracasEquals(p.created_at)) return false;
+      const q = query.trim().toLowerCase();
+      if (q) {
+        const hay = `${p.codigo} ${p.nombre_cliente ?? ""} ${p.telefono ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [pedidos, estadoFilter, soloHoy, onlyPending]);
+  }, [pedidos, estadoFilter, soloHoy, onlyPending, query]);
 
   const totals = useMemo(() => {
     let usd = 0;
@@ -357,6 +373,35 @@ export function PedidosDesk({
     }
     return { usd: Math.round(usd * 100) / 100, vef: Math.round(vef * 100) / 100, count };
   }, [filtered]);
+
+  useEffect(() => {
+    if (focusCodigo) setQuery(focusCodigo);
+  }, [focusCodigo]);
+
+  useEffect(() => {
+    const codigo = query.trim().toUpperCase();
+    if (!isValidPedidoCodigo(codigo)) return;
+    const local = pedidos.find((p) => p.codigo === codigo);
+    if (local) {
+      setOpenId(local.id);
+      return;
+    }
+    let cancelled = false;
+    void supabase
+      .from("pedidos")
+      .select("*")
+      .eq("codigo", codigo)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const row = data as PedidoRow;
+        setPedidos((prev) => (prev.some((p) => p.id === row.id) ? prev : [row, ...prev]));
+        setOpenId(row.id);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [query, pedidos, supabase]);
 
   const nuevos = counts.get("nuevo") || 0;
   const filtersActive = estadoFilter !== "todos" || soloHoy || onlyPending;
@@ -377,6 +422,15 @@ export function PedidosDesk({
       setOpenId(p.id);
       return;
     }
+    if (estado === "en_camino" && !p.repartidor_id) {
+      error("Asigná un repartidor antes de marcar En camino.");
+      return;
+    }
+    if (estado === "pagado" && !p.pagado_at) {
+      setOpenId(p.id);
+      setCobrandoId(p.id);
+      return;
+    }
     setChangingId(p.id);
     const patch: { estado: PedidoEstado; motivo?: string | null } = { estado };
     if (needsMotivo) patch.motivo = motivo;
@@ -394,19 +448,61 @@ export function PedidosDesk({
 
   async function asignarRepartidor(p: PedidoRow, repartidorId: string | null) {
     setChangingId(p.id);
-    const patch = {
-      repartidor_id: repartidorId,
-      asignado_at: repartidorId ? new Date().toISOString() : null,
-    };
-    const { error: err } = await supabase.from("pedidos").update(patch).eq("id", p.id);
-    setChangingId(null);
-    if (err) {
-      error(`No se pudo asignar ${p.codigo}. Reintentá.`);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setChangingId(null);
+      error("Sesión expirada. Volvé a entrar.");
       return;
     }
-    setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
-    const nombre = repartidores.find((r) => r.user_id === repartidorId)?.display_name || "repartidor";
-    success(repartidorId ? `${p.codigo} asignado a ${nombre}` : `${p.codigo} sin repartidor`);
+    try {
+      const res = await fetch("/api/pos/repartidores", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ pedido_id: p.id, repartidor_id: repartidorId }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) {
+        error(json?.error || `No se pudo asignar ${p.codigo}.`);
+        return;
+      }
+      setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, repartidor_id: repartidorId } : x)));
+      const nombre = repartidores.find((r) => r.user_id === repartidorId)?.display_name || "repartidor";
+      success(repartidorId ? `${p.codigo} asignado a ${nombre}` : `${p.codigo} sin repartidor`);
+    } catch {
+      error("Sin conexión al asignar el repartidor");
+    } finally {
+      setChangingId(null);
+    }
+  }
+
+  async function cobrar(p: PedidoRow, metodo: MetodoPago) {
+    setChangingId(p.id);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setChangingId(null);
+      error("Sesión expirada. Volvé a entrar.");
+      return;
+    }
+    const result = await cobrarStaffPedidos(token, [p.id], metodo);
+    setChangingId(null);
+    setCobrandoId(null);
+    if (!result.ok) {
+      error(result.error);
+      return;
+    }
+    const cobrado = result.cobrados[0];
+    if (cobrado) {
+      setPedidos((prev) =>
+        prev.map((x) =>
+          x.id === p.id
+            ? { ...x, estado: cobrado.estado, metodo_pago: cobrado.metodo_pago, pagado_at: cobrado.pagado_at }
+            : x,
+        ),
+      );
+    }
+    success(`${p.codigo} cobrado`);
   }
 
   async function borrar(p: PedidoRow) {
@@ -509,6 +605,30 @@ export function PedidosDesk({
           </div>
         </div>
 
+        <label className="mt-2 block">
+          <span className="sr-only">Buscar pedido</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Código, nombre o teléfono"
+            aria-label="Buscar pedido por código, nombre o teléfono"
+            className="h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/60 focus:outline-none sm:h-9 sm:text-[13px]"
+          />
+        </label>
+        {capped && (
+          <p className="mt-2 text-[12px] text-amber-200">
+            Se muestran los {limitPedidos} pedidos más recientes.{" "}
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-4"
+              onClick={() => setLimitPedidos((n) => n + 250)}
+            >
+              Ver más
+            </button>
+          </p>
+        )}
+
         {fail && (
           <div className="mt-2.5 border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
             {fail} ·{" "}
@@ -523,7 +643,8 @@ export function PedidosDesk({
         )}
       </header>
 
-      <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+      <div className="cari-scroll-ghost min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pr-1">
         {loading ? (
           <GmPedidosSkeleton />
         ) : filtered.length === 0 ? (
@@ -555,6 +676,7 @@ export function PedidosDesk({
                         type="button"
                         onClick={() => setOpenId(open ? null : p.id)}
                         aria-expanded={open}
+                        aria-controls={`pedido-${p.id}`}
                         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                       >
                         <span className="font-display text-[15px] uppercase leading-none tracking-tight text-white">
@@ -590,6 +712,26 @@ export function PedidosDesk({
                           </a>
                         )}
                         {changingId === p.id && <Spinner />}
+                        {(() => {
+                          const step = nextPosStep(p.estado as PedidoEstado, p.tipo);
+                          if (!step) return null;
+                          const blocked = step.estado === "en_camino" && !p.repartidor_id;
+                          return (
+                            <button
+                              type="button"
+                              disabled={changingId === p.id || blocked}
+                              onClick={() => {
+                                if (step.estado === "pagado") {
+                                  setOpenId(p.id);
+                                  setCobrandoId(p.id);
+                                } else void setEstado(p, step.estado);
+                              }}
+                              className="min-h-10 bg-[var(--color-orange)] px-2.5 text-[12px] font-bold text-black disabled:opacity-40"
+                            >
+                              {blocked ? "Asigná repartidor" : step.label}
+                            </button>
+                          );
+                        })()}
                         <select
                           aria-label={`Estado de ${p.codigo}`}
                           value={p.estado}
@@ -606,7 +748,20 @@ export function PedidosDesk({
                     </div>
 
                     {open && (
-                      <div className="border-t border-white/10 bg-black/20 p-3.5">
+                      <div className="border-t border-white/10 bg-black/20 p-3.5 md:hidden">
+                        {cobrandoId === p.id && (
+                          <div className="mb-3">
+                            <CobroPanel
+                              totalUsd={Number(p.total_estimado)}
+                              totalBs={p.total_bs}
+                              tasa={usdVes}
+                              busy={changingId === p.id}
+                              ariaPrefix={`Cobrar ${p.codigo} con`}
+                              onConfirm={(metodo) => void cobrar(p, metodo)}
+                              onCancel={() => setCobrandoId(null)}
+                            />
+                          </div>
+                        )}
                         {p.nombre_cliente && (
                           <p className="text-[14px] text-white">
                             {p.nombre_cliente}
@@ -665,7 +820,7 @@ export function PedidosDesk({
                               Ver pin en Google Maps
                             </a>
                           )}
-                          {p.notas && <p>Notas: {p.notas}</p>}
+                          {p.notas && <p className="whitespace-pre-wrap">Notas: {p.notas}</p>}
                           {p.pago_referencia && <p>Referencia: {p.pago_referencia}</p>}
                           {p.motivo && <p className="text-amber-300">Motivo: {p.motivo}</p>}
                           {bsTotal != null && (
@@ -684,7 +839,12 @@ export function PedidosDesk({
                             <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">Repartidor</span>
                             <select
                               value={p.repartidor_id ?? ""}
-                              disabled={changingId === p.id || p.estado === "entregado" || p.estado === "cancelado"}
+                              disabled={
+                                changingId === p.id ||
+                                !p.pagado_at ||
+                                p.estado === "entregado" ||
+                                p.estado === "cancelado"
+                              }
                               onChange={(e) => void asignarRepartidor(p, e.target.value || null)}
                               className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-40 sm:h-9 sm:text-[13px]"
                             >
@@ -803,6 +963,78 @@ export function PedidosDesk({
             })}
           </ul>
         )}
+      </div>
+      {(() => {
+        const abierto = filtered.find((p) => p.id === openId) ?? pedidos.find((p) => p.id === openId);
+        if (!abierto) return null;
+        const step = nextPosStep(abierto.estado as PedidoEstado, abierto.tipo);
+        return (
+          <aside id={`pedido-${abierto.id}`} className="cari-scroll-ghost hidden min-h-0 w-[min(28rem,46%)] shrink-0 overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-3.5 md:block">
+            <p className="font-display text-lg uppercase tracking-tight">{abierto.codigo}</p>
+            <p className="mt-1 text-[13px] text-white/55">
+              {ESTADO_LABELS[abierto.estado as PedidoEstado] ?? abierto.estado}
+              {abierto.nombre_cliente ? ` · ${abierto.nombre_cliente}` : ""}
+            </p>
+            {abierto.telefono && <p className="text-[13px] text-white/45">{abierto.telefono}</p>}
+            <ul className="mt-3 space-y-1 text-[13px]">
+              {parseLines(abierto).map((l, i) => (
+                <li key={`${abierto.id}-${i}`} className="flex justify-between gap-3 text-white/75">
+                  <span>
+                    <span className="text-[var(--color-orange)]">{l.qty ?? 1}×</span> {l.title || l.id}
+                  </span>
+                  <span className="tabular-nums text-white/45">${((l.price || 0) * (l.qty || 0)).toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+            {abierto.notas && <p className="mt-2 whitespace-pre-wrap text-[13px] text-amber-100/90">{abierto.notas}</p>}
+            {cobrandoId === abierto.id ? (
+              <div className="mt-3">
+                <CobroPanel
+                  totalUsd={Number(abierto.total_estimado)}
+                  totalBs={abierto.total_bs}
+                  tasa={usdVes}
+                  busy={changingId === abierto.id}
+                  ariaPrefix={`Cobrar ${abierto.codigo} con`}
+                  onConfirm={(metodo) => void cobrar(abierto, metodo)}
+                  onCancel={() => setCobrandoId(null)}
+                />
+              </div>
+            ) : (
+              step && (
+                <button
+                  type="button"
+                  disabled={changingId === abierto.id || (step.estado === "en_camino" && !abierto.repartidor_id)}
+                  onClick={() => {
+                    if (step.estado === "pagado") setCobrandoId(abierto.id);
+                    else void setEstado(abierto, step.estado);
+                  }}
+                  className="mt-3 min-h-11 w-full bg-[var(--color-orange)] text-[14px] font-bold text-black disabled:opacity-40"
+                >
+                  {step.estado === "en_camino" && !abierto.repartidor_id ? "Asigná repartidor" : step.label}
+                </button>
+              )
+            )}
+            {abierto.tipo === "delivery" && abierto.pagado_at && (
+              <label className="mt-3 block">
+                <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">Repartidor</span>
+                <select
+                  value={abierto.repartidor_id ?? ""}
+                  disabled={changingId === abierto.id || abierto.estado === "entregado" || abierto.estado === "cancelado"}
+                  onChange={(e) => void asignarRepartidor(abierto, e.target.value || null)}
+                  className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-[13px] text-white"
+                >
+                  <option value="">Sin asignar</option>
+                  {repartidores.map((r) => (
+                    <option key={r.user_id} value={r.user_id}>
+                      {r.display_name || "Repartidor"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </aside>
+        );
+      })()}
       </div>
 
       {filterOpen && (

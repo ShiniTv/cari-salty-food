@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
 import type { BrandConfig } from "../../lib/brand";
-import { MetodoPagoPicker } from "./MetodoPagoPicker";
+import { CobroPanel } from "./CobroPanel";
 import { ESTADO_LABELS } from "../../lib/orders";
 import { Badge, Card, EmptyState, Spinner } from "../gm/ui";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
@@ -27,7 +27,7 @@ export function OpenTabs({
   now: number;
   usdVes: number | null;
   busyId: string | null;
-  onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const brand = useBrand();
@@ -60,18 +60,13 @@ export function OpenTabs({
   return (
     <div className="cari-scroll-ghost h-full min-h-0 space-y-5 overflow-y-auto overscroll-contain md:pr-3">
       {groups.map(([key, group]) => (
-        <section key={key} className="space-y-2.5">
-          <header className="flex items-center justify-between border-b border-white/10 pb-1.5">
-            <h2 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/70">
-              {group.label}
-              <span className="ml-2 text-white/40">
-                ({group.items.length} {group.items.length === 1 ? "ronda" : "rondas"})
-              </span>
-            </h2>
-            <span className="text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">
-              {usd(group.total)}
-            </span>
-          </header>
+        <MesaGroup
+          key={key}
+          group={group}
+          usdVes={usdVes}
+          busyId={busyId}
+          onCobrar={onCobrar}
+        >
           <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {group.items.map((pedido) => (
               <TabCard
@@ -86,9 +81,71 @@ export function OpenTabs({
               />
             ))}
           </div>
-        </section>
+        </MesaGroup>
       ))}
     </div>
+  );
+}
+
+function MesaGroup({
+  group,
+  usdVes,
+  busyId,
+  onCobrar,
+  children,
+}: {
+  group: { label: string; items: PosPedidoRow[]; total: number };
+  usdVes: number | null;
+  busyId: string | null;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
+  children: ReactNode;
+}) {
+  const [picking, setPicking] = useState(false);
+  const busy = group.items.some((p) => p.id === busyId);
+  const totalBs = group.items.every((p) => p.total_bs != null)
+    ? group.items.reduce((acc, p) => acc + Number(p.total_bs), 0)
+    : null;
+
+  return (
+    <section className="space-y-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+        <h2 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/70">
+          {group.label}
+          <span className="ml-2 text-white/40">
+            ({group.items.length} {group.items.length === 1 ? "ronda" : "rondas"})
+          </span>
+        </h2>
+        <span className="text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">{usd(group.total)}</span>
+      </header>
+      {group.items.length > 1 && group.items.every((p) => p.mesa_id) && (
+        <div>
+          {picking ? (
+            <CobroPanel
+              totalUsd={group.total}
+              totalBs={totalBs}
+              tasa={usdVes}
+              busy={busy}
+              ariaPrefix={`Cobrar ${group.label} con`}
+              confirmLabel="Confirmar cobro de la mesa"
+              onConfirm={(metodo) => {
+                void onCobrar(group.items, metodo).finally(() => setPicking(false));
+              }}
+              onCancel={() => setPicking(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setPicking(true)}
+              className="min-h-11 w-full border border-[var(--color-orange)]/50 text-[13px] font-semibold text-[var(--color-orange)] transition hover:bg-[var(--color-orange)]/10 disabled:opacity-40"
+            >
+              Cobrar mesa
+            </button>
+          )}
+        </div>
+      )}
+      {children}
+    </section>
   );
 }
 
@@ -106,7 +163,7 @@ function TabCard({
   now: number;
   usdVes: number | null;
   busy: boolean;
-  onCobrar: (pedido: PosPedidoRow, metodo: MetodoPago) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
   onDelete: (pedido: PosPedidoRow) => Promise<void>;
 }) {
   const [picking, setPicking] = useState(false);
@@ -158,24 +215,18 @@ function TabCard({
         </div>
 
         {picking ? (
-          <div className="mt-3 space-y-2">
-            <MetodoPagoPicker
-              value={null}
-              size="settle"
-              disabled={busy}
+          <div className="mt-3">
+            <CobroPanel
+              totalUsd={total}
+              totalBs={pedido.total_bs}
+              tasa={usdVes}
+              busy={busy}
               ariaPrefix={`Cobrar ${pedido.codigo} con`}
-              onChange={(metodo) => {
-                void onCobrar(pedido, metodo).finally(() => setPicking(false));
+              onConfirm={(metodo) => {
+                void onCobrar([pedido], metodo).finally(() => setPicking(false));
               }}
+              onCancel={() => setPicking(false)}
             />
-            <button
-              type="button"
-              aria-label={`Cancelar el cobro de ${pedido.codigo}`}
-              onClick={() => setPicking(false)}
-              className="min-h-10 w-full text-[13px] text-white/40 transition hover:text-white"
-            >
-              Cancelar
-            </button>
           </div>
         ) : (
           <div className="mt-3 space-y-2">

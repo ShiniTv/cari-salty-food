@@ -45,6 +45,11 @@ export const GET: APIRoute = async () => {
           igtfPct: brand.igtfPct,
           anchoTicket: brand.anchoTicket,
           pieTicket: brand.pieTicket,
+          subtitulo: brand.subtitulo,
+          slogan: brand.slogan,
+          tagline: brand.tagline,
+          logoUrl: brand.logoUrl,
+          colorPrimario: brand.colorPrimario,
         },
         items: catalog.items.map((i) => ({
           id: i.id,

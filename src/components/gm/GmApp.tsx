@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLE_LABELS } from "../../lib/roles";
-import { CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from "../../data/menu";
+import { type MenuCategory, type MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { validateMediaFile } from "../../lib/mediaUpload";
 import {
@@ -35,7 +35,7 @@ import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { useModalLock } from "../../lib/useModalLock";
 import type { EditableItem } from "./ItemEditModal";
 import type { PaletteAction } from "./CommandPalette";
-import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, type Tab } from "./tabs";
+import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, tabFromSearch, type Tab } from "./tabs";
 import { parseModifierGroups } from "../../lib/modificadores";
 
 const ItemEditModal = lazy(() => import("./ItemEditModal").then((m) => ({ default: m.ItemEditModal })));
@@ -305,14 +305,38 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   const { supabase, user, role, displayName, logout } = session;
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [tab, setTab] = useState<Tab>("menu");
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window === "undefined" ? "pedidos" : tabFromSearch(window.location.search),
+  );
+  const [pedidoFocus, setPedidoFocus] = useState<string | null>(null);
+  const [marcaDirty, setMarcaDirty] = useState(false);
+  const [atajosOpen, setAtajosOpen] = useState(false);
+  const selectTab = useCallback((next: Tab) => {
+    if (marcaDirty && next !== "marca") {
+      const ok = window.confirm("Hay cambios de marca sin guardar. ¿Salir igual?");
+      if (!ok) return;
+      setMarcaDirty(false);
+    }
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") === next) return;
+    url.searchParams.set("tab", next);
+    window.history.pushState({ tab: next }, "", url);
+  }, [marcaDirty]);
+
+  useEffect(() => {
+    const onPop = () => setTab(tabFromSearch(window.location.search));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [pedidosPendientes, setPedidosPendientes] = useState(0);
-  const [items, setItems] = useState<MenuItem[]>(MENU_ITEMS);
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [media, setMedia] = useState<MediaRow[]>([]);
   const [promos, setPromos] = useState<PromoRow[]>([]);
   const [promosView, setPromosView] = useState<"promos" | "cupones">("promos");
   const [resenas, setResenas] = useState<ResenaRow[]>([]);
-  const [categories, setCategories] = useState<MenuCategory[]>(CATEGORIES);
+  const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [pendingCatPhotos, setPendingCatPhotos] = useState<
     Record<string, { file: File; previewUrl: string } | null>
   >({});
@@ -326,14 +350,6 @@ function GmWorkspace({ session }: { session: StaffSession }) {
     { section_key: "ops", field_key: "cerrado", value_text: "0" },
     { section_key: "home", field_key: "tagline", value_text: "Creadores de las burgers #1 de la ciudad" },
     { section_key: "home", field_key: "slogan", value_text: "Aquí serás un poco FELIZ" },
-    { section_key: "pago", field_key: "titular", value_text: "Cari Salty Food" },
-    { section_key: "pago", field_key: "pago_movil", value_text: "0426-0478368" },
-    { section_key: "pago", field_key: "banco", value_text: "Consultar por el panel" },
-    {
-      section_key: "pago",
-      field_key: "instrucciones",
-      value_text: "Realizá el pago por Pago Móvil o transferencia y subí el comprobante en tu enlace de pedido.",
-    },
   ]);
   const [newItem, setNewItem] = useState({
     id: "",
@@ -376,7 +392,10 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   const [catalogCategory, setCatalogCategory] = useState("burgers");
   const [catalogCatOpen, setCatalogCatOpen] = useState(false);
   const [mediaSearch, setMediaSearch] = useState("");
+  const [mediaAlt, setMediaAlt] = useState("");
+  const [mediaHasMore, setMediaHasMore] = useState(false);
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [accionesItemId, setAccionesItemId] = useState<string | null>(null);
   const [mediaDragOver, setMediaDragOver] = useState(false);
   const newTitleRef = useRef<HTMLInputElement>(null);
   const catalogCatTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -407,7 +426,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       const [itemsRes, contentRes, mediaRes, promosRes, catsRes, resenasRes] = await Promise.all([
         supabase.from("items").select("*, media_assets(public_url)").order("orden"),
         supabase.from("site_content").select("section_key, field_key, value_text"),
-        supabase.from("media_assets").select("*").order("created_at", { ascending: false }).limit(100),
+        supabase.from("media_assets").select("*").order("created_at", { ascending: false }).range(0, 59),
         supabase.from("promotions").select("*").order("orden"),
         supabase.from("categorias").select("id, nombre, orden").order("orden"),
         supabase
@@ -425,34 +444,20 @@ function GmWorkspace({ session }: { session: StaffSession }) {
         catsRes.error ||
         resenasRes.error;
 
-      if (itemsRes.data?.length) {
+      if (itemsRes.data) {
         const mediaUrlById = new Map((mediaRes.data || []).map((m) => [m.id, m.public_url]));
         setItems(toLocalItems(itemsRes.data, mediaUrlById));
       }
       if (contentRes.data?.length) {
-        const pagoDefaults: ContentRow[] = [
-          { section_key: "pago", field_key: "titular", value_text: "Cari Salty Food" },
-          { section_key: "pago", field_key: "pago_movil", value_text: "0426-0478368" },
-          { section_key: "pago", field_key: "banco", value_text: "Consultar por el panel" },
-          {
-            section_key: "pago",
-            field_key: "instrucciones",
-            value_text:
-              "Realizá el pago por Pago Móvil o transferencia y subí el comprobante en tu enlace de pedido.",
-          },
-        ];
-        const merged = [...(contentRes.data as ContentRow[])];
-        for (const d of pagoDefaults) {
-          if (!merged.some((r) => r.section_key === d.section_key && r.field_key === d.field_key)) {
-            merged.push(d);
-          }
-        }
-        setContent(merged);
+        setContent(contentRes.data as ContentRow[]);
       }
-      if (mediaRes.data) setMedia(mediaRes.data as MediaRow[]);
+      if (mediaRes.data) {
+        setMedia(mediaRes.data as MediaRow[]);
+        setMediaHasMore(mediaRes.data.length === 60);
+      }
       if (promosRes.data) setPromos(promosRes.data as PromoRow[]);
       if (resenasRes.data) setResenas(resenasRes.data as ResenaRow[]);
-      if (catsRes.data?.length) {
+      if (catsRes.data) {
         setCategories(
           catsRes.data.map((c) => ({ id: c.id as MenuCategory["id"], nombre: c.nombre, orden: c.orden })),
         );
@@ -462,6 +467,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       setLoadError(e instanceof Error ? e.message : "Error cargando datos.");
     } finally {
       setRefreshing(false);
+      setCatalogLoaded(true);
     }
   }, [supabase]);
 
@@ -507,22 +513,24 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "m") setTab("menu");
-      else if (k === "o") setTab("pedidos");
-      else if (k === "d") setTab("reparto");
-      else if (k === "s") setTab("salon");
-      else if (k === "v") setTab("ventas");
-      else if (k === "p") setTab("promos");
-      else if (k === "b") setTab("marca");
-      else if (k === "i") setTab("media");
-      else if (k === "r") setTab("reseñas");
-      else if (k === "c") setTab("contenido");
-      else if (k === "e") setTab("equipo");
-      else if (k === "k") setTab("contabilidad");
-      else if (k === "g") setTab("pagos");
+      if (k === "m") selectTab("menu");
+      else if (k === "o") selectTab("pedidos");
+      else if (k === "d") selectTab("reparto");
+      else if (k === "s") selectTab("salon");
+      else if (k === "v") selectTab("ventas");
+      else if (k === "p") selectTab("promos");
+      else if (k === "b") selectTab("marca");
+      else if (k === "i") selectTab("media");
+      else if (k === "r") selectTab("reseñas");
+      else if (k === "c") selectTab("contenido");
+      else if (k === "e") selectTab("equipo");
+      else if (k === "k") selectTab("contabilidad");
+      else if (k === "g") selectTab("pagos");
       else if (k === "n") {
-        setTab("menu");
+        selectTab("menu");
         requestAnimationFrame(() => newTitleRef.current?.focus());
+      } else if (e.key === "?") {
+        setAtajosOpen(true);
       }
     };
     const onCmdK = (e: KeyboardEvent) => {
@@ -537,7 +545,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keydown", onCmdK);
     };
-  }, []);
+  }, [selectTab]);
 
   useEffect(() => {
     return () => {
@@ -568,7 +576,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
   const catalogSections = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    return CATEGORIES.map((cat) => {
+    return categories.map((cat) => {
       const list = items
         .filter((i) => i.category === cat.id)
         .filter((i) => (q ? i.title.toLowerCase().includes(q) : true))
@@ -578,9 +586,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       if (q) return section.list.length > 0;
       return section.cat.id === catalogCategory;
     });
-  }, [items, catalogSearch, catalogCategory]);
+  }, [items, categories, catalogSearch, catalogCategory]);
 
-  const activeCatalogCategory = CATEGORIES.find((c) => c.id === catalogCategory) ?? CATEGORIES[0];
+  const activeCatalogCategory = categories.find((c) => c.id === catalogCategory) ?? categories[0] ?? {
+    id: catalogCategory as MenuCategory["id"],
+    nombre: "Categoría",
+    orden: 0,
+  };
 
   const mediaVisible = useMemo(() => {
     const q = mediaSearch.trim().toLowerCase();
@@ -771,24 +783,44 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   /* ---- Command palette actions ---- */
   function handlePaletteAction(action: PaletteAction) {
     if (action.kind === "item") {
-      setTab("menu");
+      selectTab("menu");
       setEditItem(toEditable(action.item));
     } else if (action.kind === "promo") {
-      setTab("promos");
+      selectTab("promos");
       const p = promos.find((x) => x.id === action.promoId);
       if (p) setEditPromo(p);
     } else if (action.kind === "category") {
-      setTab("menu");
+      selectTab("menu");
       requestAnimationFrame(() => {
         document.getElementById(action.category)?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
+    } else if (action.kind === "pedido") {
+      setPedidoFocus(action.codigo);
+      selectTab("pedidos");
     } else {
-      setTab(action.tab);
+      selectTab(action.tab);
     }
   }
 
+  const lookupPedido = useCallback(
+    async (codigo: string) => {
+      const { data } = await supabase
+        .from("pedidos")
+        .select("codigo, nombre_cliente")
+        .eq("codigo", codigo)
+        .maybeSingle();
+      if (!data?.codigo) return null;
+      return { codigo: data.codigo, nombre: data.nombre_cliente };
+    },
+    [supabase],
+  );
+
   /* ---- Media ---- */
   async function uploadMedia(file: File, alt = "") {
+    if (!alt.trim()) {
+      error("Escribí un texto alternativo antes de subir.");
+      return;
+    }
     if (!supabase || !user) return;
     const check = validateMediaFile(file);
     if (!check.ok) {
@@ -824,12 +856,29 @@ function GmWorkspace({ session }: { session: StaffSession }) {
     await loadAll();
   }
 
+  async function loadMoreMedia() {
+    if (!supabase) return;
+    const from = media.length;
+    const { data, error: err } = await supabase
+      .from("media_assets")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .range(from, from + 59);
+    if (err) {
+      error("No se pudieron cargar más archivos");
+      return;
+    }
+    const rows = (data ?? []) as MediaRow[];
+    setMedia((prev) => [...prev, ...rows]);
+    setMediaHasMore(rows.length === 60);
+  }
+
   async function handleMediaFiles(files: FileList | File[]) {
     const list = Array.from(files);
     if (!list.length) return;
     setMediaUploading(true);
     try {
-      for (const file of list) await uploadMedia(file);
+      for (const file of list) await uploadMedia(file, mediaAlt.trim());
     } finally {
       setMediaUploading(false);
     }
@@ -1287,10 +1336,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }
 
   /* ---- Content ---- */
-  async function saveContent() {
+  async function saveContent(keys: { section: string; field: string }[], okMsg: string) {
     if (!supabase) return;
     const errors: string[] = [];
-    for (const row of content) {
+    for (const key of keys) {
+      const row = content.find((r) => r.section_key === key.section && r.field_key === key.field);
+      if (!row) continue;
+      if (row.section_key === "pago" || row.section_key === "brand") continue;
       const { error: err } = await supabase.from("site_content").upsert(
         {
           section_key: row.section_key,
@@ -1302,8 +1354,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       );
       if (err) errors.push(err.message);
     }
-    if (errors.length) error(`Errores guardando textos: ${errors.join(" · ")}`);
-    else success("Textos guardados");
+    if (errors.length) error(`Errores guardando: ${errors.join(" · ")}`);
+    else success(okMsg);
   }
 
   function setContentValue(section: string, field: string, value: string) {
@@ -1353,7 +1405,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
         eyebrow="GM"
         nav={navEntries}
         activeId={tab}
-        onSelect={(id) => setTab(id as Tab)}
+        homeHref="/gm"
+        onSelect={(id) => selectTab(id as Tab)}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
         actions={
           <>
@@ -1416,7 +1469,9 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 </div>
                 <form onSubmit={createItem} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
+                      <label className="mb-1 block text-[11px] uppercase tracking-wider text-white/65" htmlFor="nuevo-titulo">Título</label>
                       <input
+                        id="nuevo-titulo"
                         ref={newTitleRef}
                         placeholder="Título"
                         required
@@ -1430,13 +1485,17 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       />
                       {itemErrors.titulo && <p className="mt-1 text-xs text-red-300">{itemErrors.titulo}</p>}
                     </div>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">ID</span>
                     <input
                       placeholder="ID (slug)"
                       value={newItem.id}
                       onChange={(e) => setNewItem({ ...newItem, id: e.target.value })}
                       className={compactField}
                     />
-                    <div>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Precio ($)</span>
                       <input
                         type="number"
                         step="0.1"
@@ -1450,18 +1509,23 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                         className={compactField}
                       />
                       {itemErrors.precio && <p className="mt-1 text-xs text-red-300">{itemErrors.precio}</p>}
-                    </div>
+                    </label>
+                    <label className="col-span-2 block">
+                      <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Categoría</span>
                     <select
                       value={newItem.categoria}
                       onChange={(e) => setNewItem({ ...newItem, categoria: e.target.value })}
                       className={`${compactField} col-span-2`}
                     >
-                      {CATEGORIES.map((c) => (
+                      {categories.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.nombre}
                         </option>
                       ))}
                     </select>
+                    </label>
+                    <label className="col-span-2 block">
+                      <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Descripción</span>
                     <textarea
                       placeholder="Descripción"
                       value={newItem.descripcion}
@@ -1469,6 +1533,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       className={`${compactField} col-span-2`}
                       rows={2}
                     />
+                    </label>
                     <button
                       type="submit"
                       aria-label="Crear ítem"
@@ -1507,7 +1572,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                           {newItem.titulo || "Nombre del ítem"}
                         </p>
                         <p className="mt-0.5 truncate text-[10px] uppercase tracking-wider text-[var(--color-muted)]">
-                          {CATEGORIES.find((c) => c.id === newItem.categoria)?.nombre || "Categoría"}
+                          {categories.find((c) => c.id === newItem.categoria)?.nombre || "Categoría"}
                         </p>
                         <div className="mt-1.5 flex items-center justify-between">
                           <span className="text-[13px] font-semibold text-[var(--color-orange)]">${newItem.precio}</span>
@@ -1559,7 +1624,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 </button>
               </div>
 
-              {catalogSections.length === 0 || catalogSections.every((s) => s.list.length === 0) ? (
+              {!catalogLoaded ? (
+                <div className="mt-2">
+                  <GmSplitPanelSkeleton />
+                </div>
+              ) : catalogSections.length === 0 || catalogSections.every((s) => s.list.length === 0) ? (
                 <div className="mt-2 min-h-0 flex-1">
                   <EmptyState
                     icon="search"
@@ -1575,9 +1644,39 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <section key={cat.id}>
                     <div className="mb-1.5 flex items-baseline justify-between gap-3">
                       <h2 className="font-display text-[13px] uppercase tracking-tight text-white">{cat.nombre}</h2>
+                      <div className="flex items-center gap-2">
                       <span className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         {catalogSearch.trim() ? `${list.length} de ${total}` : `${total} ítems`}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmReq({
+                            title: "Agotar categoría",
+                            message: `¿Marcar como no disponibles todos los ítems de ${cat.nombre}?`,
+                            confirmLabel: "Agotar",
+                            danger: true,
+                            onConfirm: async () => {
+                              const { error: err } = await supabase
+                                .from("items")
+                                .update({ disponible: false, updated_at: new Date().toISOString() })
+                                .eq("categoria", cat.id);
+                              if (err) {
+                                error("No se pudo agotar la categoría");
+                                throw new Error("confirm-failed");
+                              }
+                              setItems((prev) =>
+                                prev.map((i) => (i.category === cat.id ? { ...i, disponible: false } : i)),
+                              );
+                              success(`${cat.nombre} quedó agotada`);
+                            },
+                          })
+                        }
+                        className="text-[11px] font-semibold text-amber-200 underline underline-offset-4"
+                      >
+                        Agotar
+                      </button>
+                      </div>
                     </div>
                     <ul className="border border-white/10">
                       {list.map((item) => (
@@ -1643,14 +1742,15 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                             onChange={() => saveItemPatch(item, { disponible: item.disponible === false })}
                           />
                           <div className="flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
+                            <IconButton size="sm" label="Editar ítem" onClick={() => setEditItem(toEditable(item))}>
+                              <Icon name="edit" className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <div className={`${accionesItemId === item.id ? "flex" : "hidden"} items-center gap-0.5 sm:flex`}>
                             <IconButton size="sm" label="Mover arriba" onClick={() => void moveItem(item, "up")}>
                               <Icon name="up" className="h-3.5 w-3.5" />
                             </IconButton>
                             <IconButton size="sm" label="Mover abajo" onClick={() => void moveItem(item, "down")}>
                               <Icon name="down" className="h-3.5 w-3.5" />
-                            </IconButton>
-                            <IconButton size="sm" label="Editar ítem" onClick={() => setEditItem(toEditable(item))}>
-                              <Icon name="edit" className="h-3.5 w-3.5" />
                             </IconButton>
                             <IconButton size="sm" label="Duplicar ítem" onClick={() => void duplicateItem(item)}>
                               <Icon name="copy" className="h-3.5 w-3.5" />
@@ -1666,6 +1766,15 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                             <IconButton size="sm" label="Eliminar ítem" variant="danger" onClick={() => askDeleteItem(item)}>
                               <Icon name="trash" className="h-3.5 w-3.5" />
                             </IconButton>
+                            </div>
+                            <button
+                              type="button"
+                              className="inline-flex h-8 items-center px-2 text-[11px] font-semibold text-white/70 sm:hidden"
+                              aria-expanded={accionesItemId === item.id}
+                              onClick={() => setAccionesItemId((id) => (id === item.id ? null : item.id))}
+                            >
+                              Más
+                            </button>
                           </div>
                         </li>
                       ))}
@@ -1704,7 +1813,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       </button>
                     </header>
                     <ul className="cari-scroll-ghost max-h-[min(28rem,70svh)] overflow-y-auto overscroll-contain">
-                      {CATEGORIES.map((c) => {
+                      {categories.map((c) => {
                         const selected = c.id === catalogCategory;
                         const count = catalogCategoryCounts[c.id] ?? 0;
                         return (
@@ -1753,7 +1862,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               {promosView === "cupones" && supabase ? (
                 <Suspense fallback={<GmSplitPanelSkeleton />}>
-                  <CuponesPanel supabase={supabase} />
+                  <CuponesPanel supabase={supabase} success={success} error={error} />
                 </Suspense>
               ) : (
             <MobileSplitView
@@ -1958,7 +2067,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           {tab === "contabilidad" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmContabilidadSkeleton />}>
-                <ContabilidadPanel supabase={supabase} />
+                <ContabilidadPanel supabase={supabase} success={success} error={error} />
               </Suspense>
             </div>
           )}
@@ -1981,6 +2090,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     .map((m) => ({ id: m.id, public_url: m.public_url, alt: m.alt }))}
                   success={success}
                   error={error}
+                  onDirtyChange={setMarcaDirty}
                 />
               </Suspense>
             </div>
@@ -1999,6 +2109,16 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Subir archivo</h2>
                     <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">JPG, PNG, WebP, AVIF o MP4 · máx 50MB</p>
                   </div>
+                  <label className="mb-2 block">
+                    <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Texto alternativo</span>
+                    <input
+                      value={mediaAlt}
+                      onChange={(e) => setMediaAlt(e.target.value)}
+                      required
+                      placeholder="Qué se ve en la foto"
+                      className={compactField}
+                    />
+                  </label>
                   <button
                     type="button"
                     disabled={mediaUploading}
@@ -2106,7 +2226,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                               aria-label={`Ver en grande: ${label}`}
                               title="Ver en grande"
                             >
-                              <img src={m.public_url} alt={m.alt || ""} className="aspect-square w-full object-cover" />
+                              <img src={m.public_url} alt={m.alt || ""} loading="lazy" className="aspect-square w-full object-cover" />
                             </button>
                           ) : (
                             <video src={m.public_url} className="aspect-square w-full object-cover" muted playsInline />
@@ -2126,6 +2246,15 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       );
                     })}
                   </div>
+                )}
+                {mediaHasMore && (
+                  <button
+                    type="button"
+                    onClick={() => void loadMoreMedia()}
+                    className="mt-2 min-h-11 w-full border border-white/15 text-[13px] font-semibold text-white/80"
+                  >
+                    Cargar más
+                  </button>
                 )}
               </div>
               }
@@ -2307,7 +2436,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               setContentValue("ops", "horario", formatOpeningHours(next));
             };
             const textRows = content.filter(
-              (row) => row.section_key !== "media" && row.section_key !== "ops",
+              (row) => row.section_key === "home" || row.section_key === "contacto",
             );
             return (
             <MobileSplitView
@@ -2324,7 +2453,15 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => void saveContent()}
+                      onClick={() =>
+                        void saveContent(
+                          [
+                            { section: "ops", field: "horario" },
+                            { section: "ops", field: "cerrado" },
+                          ],
+                          "Horario guardado",
+                        )
+                      }
                       aria-label="Guardar horario y operación"
                       title="Guardar horario y operación"
                       className="inline-flex h-9 items-center justify-center gap-1.5 bg-[var(--color-orange)] px-3 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
@@ -2417,11 +2554,18 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                     <div>
                       <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Textos</h2>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Home, contacto y pago</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Home y contacto. El pago se edita en Métodos de pago.</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void saveContent()}
+                      onClick={() =>
+                        void saveContent(
+                          content
+                            .filter((row) => row.section_key === "home" || row.section_key === "contacto")
+                            .map((row) => ({ section: row.section_key, field: row.field_key })),
+                          "Textos guardados",
+                        )
+                      }
                       aria-label="Guardar textos"
                       title="Guardar textos"
                       className="inline-flex h-9 items-center justify-center gap-1.5 bg-[var(--color-orange)] px-3 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
@@ -2506,7 +2650,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                               aria-label={`Cambiar foto de ${cat.nombre}`}
                             >
                               {display && (
-                                <img src={display} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                                <img src={display} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
                               )}
                               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
                               <span className="absolute inset-x-0 bottom-0 p-2">
@@ -2575,21 +2719,38 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           {tab === "pedidos" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmPedidosSkeleton />}>
-                <PedidosDesk supabase={supabase} success={success} error={error} />
+                <PedidosDesk
+                  supabase={supabase}
+                  success={success}
+                  error={error}
+                  focusCodigo={pedidoFocus}
+                />
               </Suspense>
             </div>
           )}
           {tab === "reparto" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmRepartoSkeleton />}>
-                <RepartoPanel supabase={supabase} />
+                <RepartoPanel
+                  supabase={supabase}
+                  onOpenPedido={(codigo) => {
+                    setPedidoFocus(codigo);
+                    selectTab("pedidos");
+                  }}
+                />
               </Suspense>
             </div>
           )}
           {tab === "ventas" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmSalesSkeleton />}>
-                <SalesDashboard supabase={supabase} />
+                <SalesDashboard
+                  supabase={supabase}
+                  onOpenPedido={(codigo) => {
+                    setPedidoFocus(codigo);
+                    selectTab("pedidos");
+                  }}
+                />
               </Suspense>
             </div>
           )}
@@ -2598,14 +2759,38 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
       {/* Overlays */}
       <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
+      {atajosOpen && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Atajos del panel">
+          <div className="w-full max-w-sm border border-white/10 bg-[var(--color-panel)] p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-display text-[15px] uppercase tracking-tight">Atajos</h2>
+              <button type="button" onClick={() => setAtajosOpen(false)} className="min-h-11 px-2 text-[13px] text-white/70">
+                Cerrar
+              </button>
+            </div>
+            <ul className="space-y-1.5 text-[13px] text-white/80">
+              {TAB_ITEMS.map((t) => (
+                <li key={t.id} className="flex justify-between gap-3">
+                  <span>{t.label}</span>
+                  <kbd className="text-[var(--color-orange)]">{t.short}</kbd>
+                </li>
+              ))}
+              <li className="flex justify-between gap-3"><span>Nuevo ítem</span><kbd className="text-[var(--color-orange)]">N</kbd></li>
+              <li className="flex justify-between gap-3"><span>Búsqueda</span><kbd className="text-[var(--color-orange)]">Ctrl K</kbd></li>
+            </ul>
+          </div>
+        </div>
+      )}
       {paletteOpen && (
         <Suspense fallback={null}>
           <CommandPalette
             items={items}
+            categories={categories}
             promoTitles={promos.map((p) => ({ id: p.id, titulo: p.titulo }))}
             open={paletteOpen}
             onClose={() => setPaletteOpen(false)}
             onAction={handlePaletteAction}
+            lookupPedido={lookupPedido}
           />
         </Suspense>
       )}
@@ -2617,7 +2802,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
       {editItem && (
         <Suspense fallback={null}>
-          <ItemEditModal item={editItem} onClose={() => setEditItem(null)} onSave={saveItemFull} />
+          <ItemEditModal item={editItem} categories={categories} onClose={() => setEditItem(null)} onSave={saveItemFull} />
         </Suspense>
       )}
 

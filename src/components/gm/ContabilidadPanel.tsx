@@ -55,10 +55,20 @@ function estadoTone(estado: FacturaEstado): "green" | "orange" | "red" | "neutra
   return "red";
 }
 
-export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Database> }) {
+export function ContabilidadPanel({
+  supabase,
+  success,
+  error: toastError,
+}: {
+  supabase: SupabaseClient<Database>;
+  success: (msg: string) => void;
+  error: (msg: string) => void;
+}) {
   const [segment, setSegment] = useState<Segment>("resumen");
   const [vista, setVista] = useState<VistaPeriodo>("mes");
   const [fecha, setFecha] = useState<string>(() => caracasToday());
+  const [libroDesde, setLibroDesde] = useState<string>(() => `${caracasToday().slice(0, 7)}-01`);
+  const [libroHasta, setLibroHasta] = useState<string>(() => caracasToday());
 
   const [resumen, setResumen] = useState<ResumenContable | null>(null);
   const [gastos, setGastos] = useState<GastoRow[]>([]);
@@ -69,7 +79,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
 
   const usdVes = useUsdVesRate();
@@ -150,8 +159,14 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
       const headers = { Authorization: `Bearer ${token}` };
       const [rRes, gRes, fRes, pRes] = await Promise.all([
         fetch(`/api/gm/contabilidad/resumen?vista=${vista}&fecha=${fecha}`, { headers }),
-        fetch("/api/gm/contabilidad/gastos", { headers }),
-        fetch("/api/gm/contabilidad/facturas", { headers }),
+        fetch(
+          `/api/gm/contabilidad/gastos?desde=${encodeURIComponent(libroDesde)}&hasta=${encodeURIComponent(libroHasta)}`,
+          { headers },
+        ),
+        fetch(
+          `/api/gm/contabilidad/facturas?desde=${encodeURIComponent(libroDesde)}&hasta=${encodeURIComponent(libroHasta)}`,
+          { headers },
+        ),
         fetch("/api/gm/contabilidad/proveedores", { headers }),
       ]);
 
@@ -175,7 +190,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     } finally {
       setLoading(false);
     }
-  }, [getToken, vista, fecha]);
+  }, [getToken, vista, fecha, libroDesde, libroHasta]);
 
   useEffect(() => {
     void loadAll();
@@ -289,7 +304,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     }
     setBusy(true);
     setError(null);
-    setFlash(null);
     const token = await getToken();
     if (!token) {
       setError("Sesión expirada");
@@ -316,13 +330,14 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos registrar el gasto");
+      toastError(json?.error || "No pudimos registrar el gasto");
       return;
     }
     setGConcepto("");
     setGMonto("");
     setGReferencia("");
     setGFacturaId("");
-    setFlash("Gasto registrado");
+    success("Gasto registrado");
     await loadAll();
   }
 
@@ -339,7 +354,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
   async function anularGasto(id: string) {
     setBusy(true);
     setError(null);
-    setFlash(null);
     const token = await getToken();
     if (!token) {
       setBusy(false);
@@ -355,9 +369,10 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos anular el gasto");
+      toastError(json?.error || "No pudimos anular el gasto");
       throw new Error("confirm-failed");
     }
-    setFlash("Gasto anulado");
+    success("Gasto anulado");
     await loadAll();
   }
 
@@ -375,7 +390,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     }
     setBusy(true);
     setError(null);
-    setFlash(null);
     const token = await getToken();
     if (!token) {
       setError("Sesión expirada");
@@ -401,13 +415,14 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos registrar la factura");
+      toastError(json?.error || "No pudimos registrar la factura");
       return;
     }
     setFNumero("");
     setFMonto("");
     setFVencimiento("");
     setFNotas("");
-    setFlash("Factura registrada");
+    success("Factura registrada");
     await loadAll();
   }
 
@@ -424,7 +439,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
   async function anularFactura(id: string) {
     setBusy(true);
     setError(null);
-    setFlash(null);
     const token = await getToken();
     if (!token) {
       setBusy(false);
@@ -440,9 +454,10 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos anular la factura");
+      toastError(json?.error || "No pudimos anular la factura");
       throw new Error("confirm-failed");
     }
-    setFlash("Factura anulada");
+    success("Factura anulada");
     await loadAll();
   }
 
@@ -454,7 +469,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     }
     setBusy(true);
     setError(null);
-    setFlash(null);
     const token = await getToken();
     if (!token) {
       setError("Sesión expirada");
@@ -474,12 +488,13 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos crear el proveedor");
+      toastError(json?.error || "No pudimos crear el proveedor");
       return;
     }
     setPNombre("");
     setPTelefono("");
     setPNota("");
-    setFlash("Proveedor creado");
+    success("Proveedor creado");
     await loadAll();
   }
 
@@ -500,6 +515,7 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
     setBusy(false);
     if (!res.ok || !json?.ok) {
       setError(json?.error || "No pudimos actualizar el proveedor");
+      toastError(json?.error || "No pudimos actualizar el proveedor");
       return;
     }
     await loadAll();
@@ -523,7 +539,6 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
               onClick={() => {
                 setSegment(s.id);
                 setError(null);
-                setFlash(null);
               }}
               className={`inline-flex h-8 items-center gap-1.5 border px-3 text-[12px] font-medium transition-colors ${
                 segment === s.id
@@ -540,6 +555,25 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {(segment === "gastos" || segment === "facturas") && (
+            <>
+              <input
+                type="date"
+                value={libroDesde}
+                onChange={(e) => setLibroDesde(e.target.value)}
+                aria-label="Desde"
+                className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white"
+              />
+              <span className="text-white/55">a</span>
+              <input
+                type="date"
+                value={libroHasta}
+                onChange={(e) => setLibroHasta(e.target.value)}
+                aria-label="Hasta"
+                className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white"
+              />
+            </>
+          )}
           {segment === "resumen" && (
             <>
               <div className="flex border border-white/10 bg-black/30">
@@ -615,15 +649,9 @@ export function ContabilidadPanel({ supabase }: { supabase: SupabaseClient<Datab
         </div>
       </header>
 
-      {(error || flash) && (
-        <div
-          className={`mt-2 shrink-0 border px-3 py-1.5 text-[12px] ${
-            error
-              ? "border-red-500/40 bg-red-500/10 text-red-200"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-          }`}
-        >
-          {error || flash}
+      {error && (
+        <div className="mt-2 shrink-0 border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[12px] text-red-200" role="alert">
+          {error}
         </div>
       )}
 

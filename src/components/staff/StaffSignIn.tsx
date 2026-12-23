@@ -5,7 +5,7 @@ import { StaffHeader } from "./StaffHeader";
 import { STAFF_AUTH_LOCKED, nextStaffFailState, normalizeStaffEmail } from "../../lib/staffSignIn";
 
 const fieldClass =
-  "w-full border bg-black/50 px-4 py-3.5 text-[16px] text-white placeholder:text-white/45 transition [appearance:none] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-50";
+  "w-full border bg-black/50 px-4 py-3.5 text-[16px] text-white placeholder:text-white/60 transition [appearance:none] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-50";
 
 function fieldBorder(invalid: boolean) {
   return invalid
@@ -17,7 +17,7 @@ export function StaffChrome({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-white">
       <StaffHeader gateLabel="Acceso interno" />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="cari-scroll-ghost flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
         <div className="m-auto w-full flex justify-center">{children}</div>
       </div>
     </div>
@@ -157,7 +157,7 @@ export function StaffSignIn({
                   aria-pressed={showPass}
                   aria-label={showPass ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setShowPass((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-white/40 transition hover:text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-orange)]"
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-white/65 transition hover:text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-orange)]"
                 >
                   <CariIcon name={showPass ? "eyeOff" : "eye"} size={18} />
                 </button>

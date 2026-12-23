@@ -48,6 +48,8 @@ export const POST: APIRoute = async ({ request }) => {
   const { data, error } = await supabase
     .from("cupones")
     .insert({
+      ...(parsed.data.id ? { id: parsed.data.id } : {}),
+      ...(parsed.data.usos_actuales != null ? { usos_actuales: parsed.data.usos_actuales } : {}),
       codigo: parsed.data.codigo,
       descripcion: parsed.data.descripcion ?? null,
       tipo: parsed.data.tipo,
