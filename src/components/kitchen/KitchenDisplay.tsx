@@ -10,6 +10,7 @@ import {
   canSetEstado,
   routesForRole,
 } from "../../lib/roles";
+import { canKitchenRecall } from "../../lib/kitchenRecall";
 import { StaffAuthGate, type StaffSession } from "../staff/StaffAuthGate";
 import {
   CariIcon,
@@ -45,13 +46,23 @@ type KitchenPedido = {
   estado: PedidoEstado;
   preparacion_at: string | null;
   listo_at: string | null;
+  recall_at: string | null;
+  repartidor_id: string | null;
   created_at: string;
 };
 
-type Line = { title?: string; qty?: number; notes?: string; modificadoresLabels?: string[] };
+type Line = {
+  title?: string;
+  qty?: number;
+  notes?: string;
+  modificadoresLabels?: string[];
+  componentes?: { title?: string; qty?: number }[];
+};
 
 const SELECT_COLUMNS =
-  "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, created_at";
+  "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, recall_at, repartidor_id, created_at";
+const SELECT_COLUMNS_LEGACY =
+  "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, repartidor_id, created_at";
 
 const TIPO_LABELS: Record<string, string> = {
   delivery: "Delivery",
@@ -129,12 +140,20 @@ function Board({ session }: { session: StaffSession }) {
   }, []);
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase
-      .from("pedidos")
-      .select(SELECT_COLUMNS)
-      .in("estado", KITCHEN_ESTADOS as unknown as string[])
-      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
-      .order("created_at", { ascending: true });
+    const query = (columns: string) =>
+      supabase
+        .from("pedidos")
+        .select(columns)
+        .in("estado", KITCHEN_ESTADOS as unknown as string[])
+        .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+        .order("created_at", { ascending: true });
+
+    let { data, error: err } = await query(SELECT_COLUMNS);
+    if (err) {
+      const fallback = await query(SELECT_COLUMNS_LEGACY);
+      data = fallback.data;
+      err = fallback.error;
+    }
 
     if (err) {
       setError("No pudimos cargar la cocina. Reintentá.");
@@ -142,7 +161,10 @@ function Board({ session }: { session: StaffSession }) {
       return;
     }
 
-    const rows = (data ?? []) as unknown as KitchenPedido[];
+    const rows = ((data ?? []) as unknown as KitchenPedido[]).map((row) => ({
+      ...row,
+      recall_at: row.recall_at ?? null,
+    }));
     const fresh = rows.filter((p) => !knownIds.current.has(p.id));
     knownIds.current = new Set(rows.map((p) => p.id));
     const nuevos = fresh.filter((p) => KITCHEN_QUEUE_ESTADOS.includes(p.estado));
@@ -377,6 +399,15 @@ function Board({ session }: { session: StaffSession }) {
                               next={col.next}
                               busy={busyId === pedido.id}
                               onAdvance={advance}
+                              canRecall={
+                                (role === "cocina" || role === "gm") &&
+                                canKitchenRecall({
+                                  estado: pedido.estado,
+                                  listoAt: pedido.listo_at,
+                                  repartidorId: pedido.repartidor_id,
+                                  nowMs: now,
+                                })
+                              }
                             />
                           ))}
                         </div>
@@ -411,6 +442,7 @@ function Ticket({
   next,
   busy,
   onAdvance,
+  canRecall,
 }: {
   pedido: KitchenPedido;
   now: number;
@@ -418,6 +450,7 @@ function Ticket({
   next: PedidoEstado | null;
   busy: boolean;
   onAdvance: (pedido: KitchenPedido, to: PedidoEstado) => Promise<void>;
+  canRecall: boolean;
 }) {
   const minutes = minutesSince(referenceStamp(pedido), now);
   const urgency = urgencyClasses(pedido.estado === "listo" ? 0 : minutes);
@@ -437,6 +470,7 @@ function Ticket({
             )}
             {pedido.mesa && <Badge tone="orange">Mesa {pedido.mesa}</Badge>}
             {pedido.canal === "pos" && <Badge tone="neutral">Mostrador</Badge>}
+            {pedido.recall_at && <Badge tone="orange">Recall</Badge>}
             {pedido.nombre_cliente && <span className="truncate">{pedido.nombre_cliente}</span>}
           </p>
         </div>
@@ -460,6 +494,11 @@ function Ticket({
                 </span>
               )}
               {line.notes && <span className="mt-0.5 block text-[12px] text-amber-300/90">{line.notes}</span>}
+              {line.componentes && line.componentes.length > 0 && (
+                <span className="mt-0.5 block text-[12px] text-white/60">
+                  {line.componentes.map((c) => `${c.qty ?? 1}× ${c.title ?? "Ítem"}`).join(" · ")}
+                </span>
+              )}
             </span>
           </li>
         ))}
@@ -487,6 +526,19 @@ function Ticket({
         >
           {busy ? <Spinner /> : <CariIcon name="check" size={15} />}
           {action}
+        </button>
+      )}
+
+      {canRecall && (
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={`Recall ${pedido.codigo}`}
+          onClick={() => void onAdvance(pedido, "en_preparacion")}
+          className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 border border-white/20 text-[15px] font-bold text-white transition hover:border-[var(--color-orange)] disabled:opacity-50"
+        >
+          {busy ? <Spinner /> : <CariIcon name="refresh" size={15} />}
+          Recall
         </button>
       )}
     </article>

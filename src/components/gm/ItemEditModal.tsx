@@ -12,6 +12,7 @@ export type EditableItem = {
   price: number;
   category: MenuCategoryId;
   disponible: boolean;
+  stock: number | null;
   destacado: boolean;
   nuevo: boolean;
   modificadores: ModifierGroup[];
@@ -25,6 +26,7 @@ export function toEditable(item: MenuItem): EditableItem {
     price: item.price,
     category: item.category,
     disponible: item.disponible !== false,
+    stock: typeof item.stock === "number" ? item.stock : null,
     destacado: !!item.destacado,
     nuevo: !!item.nuevo,
     modificadores: item.modificadores ? structuredClone(item.modificadores) : [],
@@ -149,6 +151,22 @@ export function ItemEditModal({
               </select>
             </label>
           </div>
+
+          <label className="block">
+            <span className={labelClass}>Stock</span>
+            <input
+              className={`${inputClass} mt-1.5`}
+              inputMode="numeric"
+              value={draft.stock ?? ""}
+              placeholder="Sin control"
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                if (!raw) set("stock", null);
+                else if (/^\d+$/.test(raw)) set("stock", Number(raw));
+              }}
+            />
+            <span className="mt-1 block text-[11px] text-white/50">Vacío deja el ítem sin control de stock.</span>
+          </label>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="flex items-center justify-between gap-3 border border-white/10 bg-black/30 px-3.5 py-3">

@@ -59,6 +59,7 @@ export const GET: APIRoute = async () => {
           image: i.image || null,
           category: i.category,
           modificadores: i.modificadores ?? [],
+          stock: typeof i.stock === "number" ? i.stock : null,
         })),
         descuento_pct: descuentoPct,
         zonas,

@@ -61,13 +61,15 @@ describe("allowedEstadoTransitions", () => {
     expect(allowedEstadoTransitions("cocina", "pagado")).toEqual(["en_preparacion"]);
     expect(allowedEstadoTransitions("cocina", "disponible")).toEqual(["en_preparacion"]);
     expect(allowedEstadoTransitions("cocina", "en_preparacion")).toEqual(["listo"]);
-    expect(allowedEstadoTransitions("cocina", "listo")).toEqual([]);
+    expect(allowedEstadoTransitions("cocina", "listo")).toEqual(["en_preparacion"]);
   });
 
   it("never lets the kitchen cancel or take payment", () => {
     expect(canSetEstado("cocina", "en_preparacion", "cancelado")).toBe(false);
     expect(canSetEstado("cocina", "esperando_pago", "pagado")).toBe(false);
     expect(canSetEstado("cocina", "listo", "entregado")).toBe(false);
+    expect(canSetEstado("cocina", "listo", "en_preparacion")).toBe(true);
+    expect(canSetEstado("mesero", "listo", "en_preparacion")).toBe(false);
   });
 
   it("gives gm and recepcion the full board", () => {

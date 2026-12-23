@@ -16,8 +16,13 @@ import { PosCardsSkeleton, PosRegisterSkeleton } from "../ui/Skeletons";
 import { Register } from "./Register";
 import { OpenTabs } from "./OpenTabs";
 import { CajaArqueo } from "./CajaArqueo";
+import { StockPanel } from "./StockPanel";
+import { ClienteFicha } from "../staff/ClienteFicha";
 import { WEB_INBOX_ESTADOS, WebOrders } from "./WebOrders";
 import { PEDIDO_COLUMNS, type CatalogSnapshot, type PosPedidoRow } from "./types";
+import { CajaPinLock } from "./CajaPinLock";
+import { cajaAuthHeaders, clearCajaUnlockToken, saveCajaUnlockToken } from "../../lib/cajaPinClient";
+import { PIN_IDLE_MS } from "../../lib/cajaPinShared";
 
 const POLL_MS = 30_000;
 
@@ -54,6 +59,12 @@ function Desk({ session }: { session: StaffSession }) {
   const [loadingPedidos, setLoadingPedidos] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [pinRequired, setPinRequired] = useState(false);
+  const [pinLocked, setPinLocked] = useState(false);
+  const [pinBlocked, setPinBlocked] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const lastActive = useRef(Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const usdVes = useUsdVesRate();
@@ -105,13 +116,122 @@ function Desk({ session }: { session: StaffSession }) {
     void loadCatalog();
   }, [loadCatalog]);
 
+  const refreshPin = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    try {
+      const res = await fetch("/api/pos/pin", { headers: cajaAuthHeaders(token) });
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        required?: boolean;
+        locked?: boolean;
+        bloqueado?: boolean;
+      } | null;
+      if (!res.ok || !body?.ok) return;
+      setPinRequired(Boolean(body.required));
+      setPinLocked(Boolean(body.required && body.locked));
+      setPinBlocked(Boolean(body.bloqueado));
+      if (!body.locked) lastActive.current = Date.now();
+    } catch {
+      // Si el PIN no responde, la caja sigue usable hasta que el servidor rechace una escritura.
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    void refreshPin();
+  }, [refreshPin]);
+
+  const lockCaja = useCallback(async () => {
+    clearCajaUnlockToken();
+    setPinLocked(true);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch("/api/pos/pin", {
+      method: "POST",
+      headers: cajaAuthHeaders(token, true),
+      body: JSON.stringify({ action: "bloquear" }),
+    }).catch(() => {});
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!pinRequired || pinLocked) return;
+    const mark = () => {
+      lastActive.current = Date.now();
+    };
+    window.addEventListener("pointerdown", mark);
+    window.addEventListener("keydown", mark);
+    const idle = window.setInterval(() => {
+      if (Date.now() - lastActive.current >= PIN_IDLE_MS) void lockCaja();
+    }, 5_000);
+    const beat = window.setInterval(() => {
+      void supabase.auth.getSession().then(({ data }) => {
+        const token = data.session?.access_token;
+        if (!token) return;
+        return fetch("/api/pos/pin", {
+          method: "POST",
+          headers: cajaAuthHeaders(token, true),
+          body: JSON.stringify({ action: "actividad" }),
+        }).then((res) => {
+          if (res.status === 423) {
+            clearCajaUnlockToken();
+            setPinLocked(true);
+          }
+        });
+      });
+    }, 30_000);
+    return () => {
+      window.removeEventListener("pointerdown", mark);
+      window.removeEventListener("keydown", mark);
+      window.clearInterval(idle);
+      window.clearInterval(beat);
+    };
+  }, [pinRequired, pinLocked, lockCaja, supabase]);
+
+  const unlockCaja = useCallback(
+    async (pin: string) => {
+      setPinBusy(true);
+      setPinError(null);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setPinError("Sesión expirada. Volvé a entrar.");
+        setPinBusy(false);
+        return;
+      }
+      try {
+        const res = await fetch("/api/pos/pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action: "desbloquear", pin }),
+        });
+        const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; token?: string } | null;
+        if (!res.ok || !body?.ok || !body.token) {
+          setPinError(body?.error || "PIN incorrecto");
+          if (res.status === 423) setPinBlocked(true);
+          return;
+        }
+        saveCajaUnlockToken(body.token);
+        setPinLocked(false);
+        setPinBlocked(false);
+        lastActive.current = Date.now();
+      } catch {
+        setPinError("Sin conexión con el servidor");
+      } finally {
+        setPinBusy(false);
+      }
+    },
+    [supabase],
+  );
+
   /* ---- Payment method names (id -> nombre) for proof verification ---- */
   useEffect(() => {
     let alive = true;
     supabase.auth.getSession().then(({ data }) => {
       const token = data.session?.access_token;
       if (!token || !alive) return;
-      fetch("/api/pos/metodos-pago", { headers: { Authorization: `Bearer ${token}` } })
+      fetch("/api/pos/metodos-pago", { headers: cajaAuthHeaders(token) })
         .then((r) => r.json())
         .then((body) => {
           if (!alive || !body?.ok || !Array.isArray(body.metodos)) return;
@@ -122,7 +242,7 @@ function Desk({ session }: { session: StaffSession }) {
           setMetodoNames(map);
         })
         .catch(() => {});
-      fetch("/api/pos/repartidores", { headers: { Authorization: `Bearer ${token}` } })
+      fetch("/api/pos/repartidores", { headers: cajaAuthHeaders(token) })
         .then((r) => r.json())
         .then((body) => {
           if (!alive || !body?.ok || !Array.isArray(body.repartidores)) return;
@@ -243,7 +363,7 @@ function Desk({ session }: { session: StaffSession }) {
       try {
         const res = await fetch("/api/pos/pedidos", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: cajaAuthHeaders(token, true),
           body: JSON.stringify(payload),
         });
         const json = await res.json();
@@ -269,11 +389,29 @@ function Desk({ session }: { session: StaffSession }) {
         setBusyId(null);
         return;
       }
-      const { error: err } = await supabase.from("pedidos").update(patch).eq("id", pedido.id);
-      if (err) setError("No pudimos actualizar el pedido. Reintentá.");
-      else {
-        setPedidos((prev) => prev.map((p) => (p.id === pedido.id ? { ...p, estado } : p)));
-        setFlash(`${pedido.codigo} → ${estado.replace(/_/g, " ")}`);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setError("Sesión expirada. Volvé a entrar.");
+        setBusyId(null);
+        return;
+      }
+      try {
+        const res = await fetch("/api/pos/pedidos/estado", {
+          method: "PATCH",
+          headers: cajaAuthHeaders(token, true),
+          body: JSON.stringify({ id: pedido.id, ...patch }),
+        });
+        const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !json?.ok) {
+          setError(json?.error || "No pudimos actualizar el pedido. Reintentá.");
+          if (res.status === 423) setPinLocked(true);
+        } else {
+          setPedidos((prev) => prev.map((p) => (p.id === pedido.id ? { ...p, estado } : p)));
+          setFlash(`${pedido.codigo} → ${estado.replace(/_/g, " ")}`);
+        }
+      } catch {
+        setError("Sin conexión al actualizar el pedido");
       }
       setBusyId(null);
     },
@@ -293,10 +431,7 @@ function Desk({ session }: { session: StaffSession }) {
         if (!token) return { ok: false, error: "Sesión expirada" };
         const res = await fetch("/api/pos/pedidos/ajuste", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers: cajaAuthHeaders(token, true),
           body: JSON.stringify({
             id: pedido.id,
             lineas,
@@ -412,7 +547,7 @@ function Desk({ session }: { session: StaffSession }) {
       try {
         const res = await fetch("/api/pos/repartidores", {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: cajaAuthHeaders(token, true),
           body: JSON.stringify({ pedido_id: pedido.id, repartidor_id: repartidorId }),
         });
         const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
@@ -512,6 +647,11 @@ function Desk({ session }: { session: StaffSession }) {
             >
               <CariMorphIcon from="volume" to="volumeOff" active={!soundOn} size={17} />
             </StaffIconButton>
+            {pinRequired && (
+              <StaffIconButton label="Bloquear caja" onClick={() => void lockCaja()}>
+                <CariIcon name="lock" size={17} />
+              </StaffIconButton>
+            )}
             <StaffIconButton label="Salir" onClick={() => void logout()}>
               <CariIcon name="logout" size={17} />
             </StaffIconButton>
@@ -630,9 +770,16 @@ function Desk({ session }: { session: StaffSession }) {
         {view === "arqueo" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
             <CajaArqueo supabase={supabase} />
+            <StockPanel supabase={supabase} />
+            <div className="mt-3">
+              <ClienteFicha supabase={supabase} />
+            </div>
           </div>
         )}
       </div>
+      {pinRequired && pinLocked && (
+        <CajaPinLock bloqueado={pinBlocked} error={pinError} busy={pinBusy} onUnlock={(pin) => void unlockCaja(pin)} />
+      )}
     </div>
   );
 }

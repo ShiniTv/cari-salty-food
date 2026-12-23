@@ -51,8 +51,12 @@ describe("staff roles migration", () => {
     join(ROOT, "supabase", "migrations", "20261130000022_security_hardening.sql"),
     "utf8",
   );
+  const sqlRecall = readFileSync(
+    join(ROOT, "supabase", "migrations", "20261223000027_cocina_recall.sql"),
+    "utf8",
+  );
   // Latest definition wins for column-guard checks.
-  const sqlGuard = sqlV7;
+  const sqlGuard = sqlRecall;
 
   it("only guards columns that exist on pedidos", () => {
     const columns = pedidoColumns();
@@ -88,6 +92,7 @@ describe("staff roles migration", () => {
       "preparacion_at",
       "listo_at",
       "asignado_at",
+      "recall_at",
     ]) {
       expect(guarded, `falta blindar ${col}`).toContain(col);
     }
@@ -113,6 +118,28 @@ describe("staff roles migration", () => {
     expect(sqlGuard).toContain("Cocina solo puede avanzar la preparación");
     expect(sqlGuard).toContain("en_preparacion");
     expect(sqlGuard).toContain("metodo_pago");
+  });
+
+  it("lets cocina recall a fresh listo and clears the ready clock", () => {
+    expect(sqlGuard).toContain("old.estado = 'listo' and new.estado = 'en_preparacion'");
+    expect(sqlGuard).toContain("interval '10 minutes'");
+    expect(sqlRecall).toContain("new.listo_at := null");
+    expect(sqlRecall).toContain("function public.pedidos_recall_clock");
+  });
+
+  it("blocks browser cobro and locked caja writes", () => {
+    const sql = readFileSync(join(ROOT, "supabase", "migrations", "20261223000031_caja_pin_guard.sql"), "utf8");
+    expect(sql).toContain("El cobro pasa por caja");
+    expect(sql).toContain("Caja bloqueada. Ingresá el PIN.");
+    expect(sql).toContain("caja_desbloqueo");
+  });
+
+  it("reads staff_role from profiles only in the PIN migration", () => {
+    const sqlPin = readFileSync(join(ROOT, "supabase", "migrations", "20261223000026_caja_pin.sql"), "utf8");
+    const start = sqlPin.indexOf("function public.staff_role()");
+    const body = sqlPin.slice(start, sqlPin.indexOf("$$;", start));
+    expect(body).toContain("public.profiles");
+    expect(body).not.toContain("app_metadata");
   });
 
   it("restricts payment-proofs read to gm and recepcion only", () => {

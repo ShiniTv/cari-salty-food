@@ -57,6 +57,27 @@ export function formatOpeningHours(parts: OpeningHoursParts): string {
   return `${parts.startDay}-${parts.endDay} ${parts.openTime}-${parts.closeTime}`;
 }
 
+const DAY_LABEL: Record<DayCode, string> = {
+  Mo: "lun",
+  Tu: "mar",
+  We: "mié",
+  Th: "jue",
+  Fr: "vie",
+  Sa: "sáb",
+  Su: "dom",
+};
+
+/** Customer-facing hours, e.g. "todos los días, 17:00–23:00". */
+export function formatHoursForCustomer(raw: string): string {
+  const parts = parseOpeningHoursParts(raw);
+  if (!parts) return raw;
+  const days =
+    parts.startDay === "Mo" && parts.endDay === "Su"
+      ? "todos los días"
+      : `${DAY_LABEL[parts.startDay]} a ${DAY_LABEL[parts.endDay]}`;
+  return `${days}, ${parts.openTime}–${parts.closeTime}`;
+}
+
 export type HoursParsed = {
   days: Set<number>;
   openMin: number; // minutes from midnight

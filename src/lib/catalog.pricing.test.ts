@@ -50,6 +50,7 @@ describe("getAllItemsForPricing", () => {
         disponible: true,
         imagen_url: "/media/burger-duo.jpg",
         modificadores: [],
+        stock: null,
       },
     ]);
   });

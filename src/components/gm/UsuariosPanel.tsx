@@ -61,6 +61,62 @@ export function UsuariosPanel({
   const [createdNotice, setCreatedNotice] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState<"email" | "clave" | null>(null);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  const [pinIds, setPinIds] = useState<Set<string>>(new Set());
+  const [pinDraft, setPinDraft] = useState<Record<string, string>>({});
+
+  const loadPins = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    try {
+      const res = await fetch("/api/gm/caja-pin", { headers: { Authorization: `Bearer ${token}` } });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; user_ids?: string[] } | null;
+      if (res.ok && json?.ok && Array.isArray(json.user_ids)) setPinIds(new Set(json.user_ids));
+    } catch {
+      // El listado de cuentas sigue usable si el PIN todavía no está migrado.
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    void loadPins();
+  }, [loadPins]);
+
+  const savePin = useCallback(
+    async (userId: string, pin: string) => {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return notifyError("Sesión expirada. Volvé a entrar.");
+      const res = await fetch("/api/gm/caja-pin", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ user_id: userId, pin }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) return notifyError(json?.error || "No se pudo guardar el PIN");
+      setPinDraft((prev) => ({ ...prev, [userId]: "" }));
+      success("PIN de caja guardado");
+      void loadPins();
+    },
+    [supabase, notifyError, success, loadPins],
+  );
+
+  const clearPin = useCallback(
+    async (userId: string) => {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return notifyError("Sesión expirada. Volvé a entrar.");
+      const res = await fetch("/api/gm/caja-pin", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ user_id: userId }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) return notifyError(json?.error || "No se pudo quitar el PIN");
+      success("PIN de caja quitado");
+      void loadPins();
+    },
+    [supabase, notifyError, success, loadPins],
+  );
 
   const call = useCallback(
     async (method: string, body?: unknown) => {
@@ -368,6 +424,42 @@ export function UsuariosPanel({
                             ? new Date(user.last_sign_in_at).toLocaleDateString("es")
                             : "Nunca entró"}
                         </p>
+                        {(userRole === "gm" || userRole === "recepcion") && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="password"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              maxLength={6}
+                              value={pinDraft[user.user_id] ?? ""}
+                              onChange={(e) =>
+                                setPinDraft((prev) => ({
+                                  ...prev,
+                                  [user.user_id]: e.target.value.replace(/\D/g, "").slice(0, 6),
+                                }))
+                              }
+                              placeholder={pinIds.has(user.user_id) ? "Nuevo PIN" : "PIN de caja"}
+                              aria-label={`PIN de caja de ${user.email}`}
+                              className="h-8 w-28 border border-white/15 bg-black/40 px-2 text-[12px] text-white placeholder:text-white/40"
+                            />
+                            <button
+                              type="button"
+                              className="h-8 border border-white/15 px-2 text-[11px] text-white/80 hover:text-white"
+                              onClick={() => void savePin(user.user_id, pinDraft[user.user_id] ?? "")}
+                            >
+                              Guardar PIN
+                            </button>
+                            {pinIds.has(user.user_id) && (
+                              <button
+                                type="button"
+                                className="h-8 px-2 text-[11px] text-white/55 hover:text-white"
+                                onClick={() => void clearPin(user.user_id)}
+                              >
+                                Quitar PIN
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center justify-end gap-1.5">

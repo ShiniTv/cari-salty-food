@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuCategory, type MenuItem, type MenuCategoryId } from "../../data/menu";
-import { resolveMediaSrc } from "../../lib/img";
+import { resolveMediaKey, resolveMediaSrc } from "../../lib/img";
 import { CariIcon } from "../ui/CariIcon";
 
 /** Flyer-inspired panel skins — print menu energy, web proportions. */
@@ -23,7 +23,6 @@ const CAT_IMG: Record<string, string> = {
   hotdogs: "/media/food-4.jpg",
   especial: "/media/food-2.jpg",
   raciones: "/media/food-3.jpg",
-  extras: "/media/food-5.jpg",
   bebidas: "/media/food-6.jpg",
 };
 
@@ -237,7 +236,13 @@ function CategoryBlock({
       </div>
       <div className={`divide-y ${rowRule}`}>
         {list.map((item) => (
-          <MenuRow key={item.id} item={item} catId={cat.id} skin={skin} thumbUrl={thumbs?.[item.id]} />
+          <MenuRow
+            key={item.id}
+            item={item}
+            catId={cat.id}
+            skin={skin}
+            thumbUrl={thumbs?.[resolveMediaKey(item.image) ?? ""] ?? thumbs?.[item.id]}
+          />
         ))}
       </div>
     </section>
@@ -276,23 +281,62 @@ export function MenuCatalog({
     () => sorted.filter((cat) => items.some((i) => i.category === cat.id)),
     [sorted, items],
   );
+  const [activeCat, setActiveCat] = useState<string>(nonEmptyCats[0]?.id ?? "");
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const link = navRef.current?.querySelector<HTMLElement>(`a[href="#${activeCat}"]`);
+    link?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+  }, [activeCat]);
+
+  useEffect(() => {
+    if (nonEmptyCats.length < 2) return;
+    const syncActive = () => {
+      const offset = 128;
+      let current = nonEmptyCats[0]?.id ?? "";
+      for (const cat of nonEmptyCats) {
+        const el = document.getElementById(cat.id);
+        if (el && el.getBoundingClientRect().top <= offset) current = cat.id;
+      }
+      if (current) setActiveCat(current);
+    };
+    syncActive();
+    window.addEventListener("scroll", syncActive, { passive: true });
+    window.addEventListener("hashchange", syncActive);
+    return () => {
+      window.removeEventListener("scroll", syncActive);
+      window.removeEventListener("hashchange", syncActive);
+    };
+  }, [nonEmptyCats]);
 
   return (
     <div className="space-y-5 pb-[calc(var(--cart-bar-h)+1rem)] sm:space-y-7">
       {nonEmptyCats.length > 1 && (
         <nav
+          ref={navRef}
           aria-label="Saltar a categoría"
-          className="scrollbar-none sticky top-[calc(var(--header-h)+env(safe-area-inset-top))] z-30 -mx-4 flex items-center gap-1.5 overflow-x-auto border-y border-white/10 bg-[var(--color-header-solid)] px-4 py-2 backdrop-blur-xl sm:mx-0 sm:rounded-[var(--radius-md)] sm:border"
+          className="scrollbar-none sticky top-[calc(var(--header-h)+env(safe-area-inset-top))] z-30 -mx-4 overflow-x-auto border-y border-white/[0.08] bg-[var(--color-bg)]/92 px-4 py-1 backdrop-blur-xl sm:mx-0 sm:border-x-0 sm:px-0"
         >
-          {nonEmptyCats.map((cat) => (
-            <a
-              key={cat.id}
-              href={`#${cat.id}`}
-              className="inline-flex min-h-9 shrink-0 items-center rounded-[var(--radius-chip)] border border-white/12 bg-white/[0.05] px-3 text-[12px] font-semibold whitespace-nowrap text-white/85 transition hover:border-[var(--color-orange)] hover:text-white active:scale-[0.97]"
-            >
-              {cat.nombre}
-            </a>
-          ))}
+          <div className="flex min-w-max items-stretch gap-0 pr-8">
+            {nonEmptyCats.map((cat) => {
+              const active = cat.id === activeCat;
+              return (
+                <a
+                  key={cat.id}
+                  href={`#${cat.id}`}
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => setActiveCat(cat.id)}
+                  className={`inline-flex min-h-10 shrink-0 items-center border-b-2 px-3 text-[12px] font-semibold tracking-[0.04em] whitespace-nowrap transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] ${
+                    active
+                      ? "border-[var(--color-orange)] text-white"
+                      : "border-transparent text-white/55 hover:text-white"
+                  }`}
+                >
+                  {cat.nombre}
+                </a>
+              );
+            })}
+          </div>
         </nav>
       )}
       <div className="flex flex-col gap-6 sm:gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-10">

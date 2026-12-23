@@ -178,7 +178,7 @@ export function GlobalSearch() {
           </button>
         </div>
 
-        <div className="max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain px-2 py-2" data-lenis-prevent>
+        <div className="cari-scroll-ghost max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain px-2 py-2" data-lenis-prevent>
           {loading && !loaded ? (
             <GlobalSearchSkeleton />
           ) : loadError && !loaded ? (

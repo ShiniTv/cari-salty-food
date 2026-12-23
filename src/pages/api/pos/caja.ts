@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { authorizeStaff } from "../../../lib/staffAuth";
+import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import {
   abrirCajaSchema,
   cerrarCajaSchema,
@@ -130,6 +131,9 @@ export const POST: APIRoute = async ({ request }) => {
   const supabase = createServiceClient();
   if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);
 
+  const unlock = await requireCajaUnlock(request, auth, supabase);
+  if (!unlock.ok) return json({ ok: false, error: unlock.error }, unlock.status);
+
   const raw = await request.json().catch(() => null);
   const parsed = abrirCajaSchema.safeParse(raw);
   if (!parsed.success) {
@@ -188,6 +192,9 @@ export const PATCH: APIRoute = async ({ request }) => {
 
   const supabase = createServiceClient();
   if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);
+
+  const unlock = await requireCajaUnlock(request, auth, supabase);
+  if (!unlock.ok) return json({ ok: false, error: unlock.error }, unlock.status);
 
   const raw = await request.json().catch(() => null);
   const parsed = cerrarCajaSchema.safeParse(raw);

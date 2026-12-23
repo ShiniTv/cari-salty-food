@@ -22,6 +22,9 @@ import { PaymentSection, type LegacyPagoInfo, type UsdtRateInfo } from "./Paymen
 import { PedidoPortalSkeleton } from "../ui/Skeletons";
 import type { MetodoPagoPublic } from "../../lib/metodosPago";
 import type { SelectedModifier } from "../../lib/modificadores";
+import { canClientePedirCambio } from "../../lib/pedidoCambio";
+import { nextStepCopy } from "../../lib/pedidoEspera";
+import { reviewRepeatOrder, type RepeatReview } from "../../lib/repetirPedido";
 
 type PortalPedido = {
   codigo: string;
@@ -36,6 +39,8 @@ type PortalPedido = {
   nombre_cliente: string | null;
   telefono: string | null;
   tipo: string | null;
+  zona_id?: string | null;
+  espera?: { min: number; max: number; texto: string } | null;
   direccion: string | null;
   notas: string | null;
   items_json: {
@@ -70,7 +75,7 @@ function macroIndex(estado: PedidoEstado): number {
 }
 
 const calmCopy: Partial<Record<PedidoEstado, string>> = {
-  nuevo: "El local está revisando tu pedido. Te avisamos cuando confirmen disponibilidad.",
+  nuevo: "El local está revisando tu pedido. Guardá este enlace para ver cuando confirmen.",
   disponible: "Hay stock. En un momento te mostramos cómo pagar.",
   no_disponible: "No pudimos completar este pedido.",
   ajuste_pendiente: "Algunos productos no están disponibles. Elegí qué hacer con cada uno.",
@@ -104,6 +109,16 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
   const [justCreated, setJustCreated] = useState<JustCreatedOrder | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [ajuste, setAjuste] = useState<PortalAjuste | null>(null);
+  const [cambioOpen, setCambioOpen] = useState(false);
+  const [cambioMsg, setCambioMsg] = useState("");
+  const [cambioBusy, setCambioBusy] = useState(false);
+  const [cambioStatus, setCambioStatus] = useState("");
+  const [shareCopied, setShareCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkStatus, setLinkStatus] = useState("");
+  const [repeatBusy, setRepeatBusy] = useState(false);
+  const [repeatReview, setRepeatReview] = useState<RepeatReview | null>(null);
+  const [repeatError, setRepeatError] = useState("");
   const fileId = useId();
 
   useEffect(() => {
@@ -231,6 +246,93 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     }
   }
 
+  async function sharePedido(code: string, url: string) {
+    const payload = { title: `Pedido ${code}`, text: `Seguí el pedido ${code}`, url };
+    try {
+      if (navigator.share) {
+        await navigator.share(payload);
+        return;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 1800);
+    } catch {
+      window.open(buildWhatsAppUrl([], { codigo: code, portalUrl: url }), "_blank", "noopener,noreferrer");
+    }
+  }
+
+  async function copyPortalLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      setLinkStatus("");
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    } catch {
+      setLinkStatus("No se pudo copiar. Copiá el enlace desde la barra del navegador.");
+    }
+  }
+
+  function applyRepeat(lines: RepeatReview["lines"]) {
+    for (const line of lines) {
+      cartStore.add(line);
+    }
+    window.location.href = "/menu";
+  }
+
+  async function startRepeat() {
+    if (!pedido) return;
+    setRepeatBusy(true);
+    setRepeatError("");
+    try {
+      const res = await fetch("/api/catalog");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !Array.isArray(data.items)) {
+        setRepeatError("No pudimos revisar el menú. Reintentá.");
+        return;
+      }
+      const review = reviewRepeatOrder(pedido.items_json, data.items);
+      if (review.issues.length > 0 || review.lines.length === 0) {
+        setRepeatReview(review);
+        return;
+      }
+      applyRepeat(review.lines);
+    } catch {
+      setRepeatError("No pudimos revisar el menú. Revisá tu conexión.");
+    } finally {
+      setRepeatBusy(false);
+    }
+  }
+
+  async function submitCambio(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setCambioBusy(true);
+    setCambioStatus("");
+    try {
+      const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/cambio`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mensaje: cambioMsg }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setCambioStatus(data?.error || "No se pudo enviar el cambio");
+        setCambioBusy(false);
+        return;
+      }
+      setCambioMsg("");
+      setCambioOpen(false);
+      setCambioStatus("Pedido de cambio enviado. El local lo ve en caja y cocina.");
+      await load();
+    } catch {
+      setCambioStatus("Error de red. Reintentá.");
+    }
+    setCambioBusy(false);
+  }
+
   if (loading) {
     return <PedidoPortalSkeleton />;
   }
@@ -316,7 +418,62 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             ? pedido.motivo
             : calmCopy[estado] || pedido.estado_label}
         </p>
+        {pedido.espera && (
+          <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-white/70">
+            Tiempo orientativo: {pedido.espera.texto}
+            {pedido.tipo === "delivery" ? " de delivery" : pedido.tipo === "pickup" ? " para retirar" : ""}.
+            El local confirma disponibilidad primero.
+          </p>
+        )}
       </header>
+
+      {!isTerminal && estado !== "no_disponible" && (
+        <section className="mt-6 border border-white/10 bg-white/[0.03] px-4 py-3.5">
+          <p className="text-[13px] font-semibold text-white">Siguiente paso</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-white/70">{nextStepCopy(estado)}</p>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => void copyPortalLink(shareUrl)}
+              className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] border border-white/15 px-4 text-[13px] font-medium text-white/85 transition hover:border-white/30 hover:text-white"
+            >
+              {linkCopied ? "Enlace copiado" : "Copiar enlace"}
+            </button>
+            <a
+              href={buildWhatsAppUrl(
+                (Array.isArray(pedido.items_json) ? pedido.items_json : [])
+                  .filter((line) => line.id)
+                  .map((line) => ({
+                    id: line.id as string,
+                    title: line.title || (line.id as string),
+                    price: Number(line.price) || 0,
+                    qty: Math.max(1, Number(line.qty) || 1),
+                    notes: line.notes,
+                  })),
+                {
+                  codigo: pedido.codigo,
+                  portalUrl: shareUrl,
+                  nombre: pedido.nombre_cliente || undefined,
+                  tipo:
+                    pedido.tipo === "delivery" || pedido.tipo === "pickup" || pedido.tipo === "local"
+                      ? pedido.tipo
+                      : undefined,
+                },
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+            >
+              Escribir por WhatsApp
+            </a>
+          </div>
+          {linkStatus && (
+            <p className="mt-2 text-[12px] leading-relaxed text-white/65" role="status">
+              {linkStatus}
+            </p>
+          )}
+        </section>
+      )}
 
       {justCreated && (
         <section
@@ -327,7 +484,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-white">Pedido enviado y guardado</p>
               <p className="mt-1 text-[12px] leading-relaxed text-white/70">
-                Podés recargar o cambiar de app sin perderlo. Si querés, avisá al local por WhatsApp.
+                El local ya tiene el pedido. Seguí el estado acá; si hace falta cambiar algo, pedilo desde esta misma pantalla.
               </p>
             </div>
             <button
@@ -341,32 +498,6 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             >
               <CariIcon name="x" size={14} />
             </button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a
-              href={buildWhatsAppUrl(justCreated.items, {
-                nombre: justCreated.nombre || pedido.nombre_cliente || undefined,
-                telefono: justCreated.telefono || undefined,
-                notas: justCreated.notas,
-                tipo: justCreated.tipo,
-                codigo: pedido.codigo,
-                portalUrl: shareUrl,
-                usdVes: pedido.tasa_usd_ves ?? undefined,
-              })}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent("cari:analytics", {
-                    detail: { event: "pedido_aviso_whatsapp", codigo: pedido.codigo },
-                  }),
-                );
-              }}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
-            >
-              <CariIcon name="chat" size={14} />
-              Avisar por WhatsApp
-            </a>
           </div>
         </section>
       )}
@@ -478,6 +609,11 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
           {pedido.direccion && (
             <p className="mt-3 text-[13px] text-white/65">Dir: {pedido.direccion}</p>
           )}
+          {pedido.notas && (
+            <p className="mt-3 whitespace-pre-wrap border-l-2 border-white/15 bg-white/[0.03] px-3 py-2 text-[13px] leading-relaxed text-white/70">
+              {pedido.notas}
+            </p>
+          )}
         </section>
 
         {canPay && (metodosPago.length > 0 || pago) ? (
@@ -526,52 +662,131 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
           </section>
         ) : null}
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {Array.isArray(pedido.items_json) && pedido.items_json.some((i) => i.id) && (
+        {canClientePedirCambio(estado) && (
+          <section className="border border-white/10 bg-white/[0.03] px-4 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-white">¿Querés cambiar algo?</p>
+                <p className="mt-1 text-[12px] leading-relaxed text-white/55">
+                  Pedilo acá. Caja y cocina lo ven en el pedido, sin salir de la app.
+                </p>
+              </div>
+              {!cambioOpen && (
+                <button
+                  type="button"
+                  onClick={() => setCambioOpen(true)}
+                  className="inline-flex min-h-10 shrink-0 items-center rounded-[var(--radius-cta)] border border-white/15 px-3 text-[13px] font-medium text-white/80 transition hover:border-white/30 hover:text-white"
+                >
+                  Pedir cambio
+                </button>
+              )}
+            </div>
+            {cambioOpen && (
+              <form className="mt-3 space-y-3" onSubmit={(e) => void submitCambio(e)}>
+                <label className="block">
+                  <span className="sr-only">Qué querés cambiar</span>
+                  <textarea
+                    value={cambioMsg}
+                    onChange={(e) => setCambioMsg(e.target.value)}
+                    maxLength={280}
+                    rows={3}
+                    required
+                    placeholder="Ej. sin cebolla, agregar una bebida, cambiar la dirección…"
+                    className="w-full resize-y border border-white/12 bg-black/40 px-3 py-2.5 text-[14px] text-white placeholder:text-white/35 focus:border-[var(--color-orange)]/60 focus:outline-none"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="submit"
+                    disabled={cambioBusy || cambioMsg.trim().length < 4}
+                    className="flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-50"
+                  >
+                    {cambioBusy ? "Enviando…" : "Enviar cambio"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cambioBusy}
+                    onClick={() => {
+                      setCambioOpen(false);
+                      setCambioMsg("");
+                    }}
+                    className="flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] border border-white/15 text-[14px] font-medium text-white/70 transition hover:text-white disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            )}
+            {cambioStatus && (
+              <p className="mt-3 text-[12px] leading-relaxed text-white/65" role="status">
+                {cambioStatus}
+              </p>
+            )}
+          </section>
+        )}
+        {!canClientePedirCambio(estado) && cambioStatus && (
+          <p className="text-[12px] text-white/65" role="status">
+            {cambioStatus}
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-2">
+          {repeatReview && (
+            <section className="border border-white/10 bg-white/[0.03] px-4 py-3.5" aria-live="polite">
+              <p className="text-[13px] font-semibold text-white">Revisá el pedido antes de repetirlo</p>
+              {repeatReview.issues.length > 0 ? (
+                <ul className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-white/70">
+                  {repeatReview.issues.map((issue) => (
+                    <li key={`${issue.kind}-${issue.id}`}>{issue.detail}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-[12px] leading-relaxed text-white/70">
+                  Ninguno de estos productos está disponible ahora.
+                </p>
+              )}
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {repeatReview.lines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => applyRepeat(repeatReview.lines)}
+                    className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[13px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)]"
+                  >
+                    Agregar lo disponible
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRepeatReview(null)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-cta)] border border-white/15 px-4 text-[13px] font-medium text-white/80 transition hover:text-white"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </section>
+          )}
+          {repeatError && (
+            <p className="text-[12px] leading-relaxed text-red-300" role="alert">
+              {repeatError}
+            </p>
+          )}
+          {Array.isArray(pedido.items_json) && pedido.items_json.some((i) => i.id) && !repeatReview && (
             <button
               type="button"
-              onClick={() => {
-                for (const line of pedido.items_json) {
-                  if (!line.id) continue;
-                  cartStore.add({
-                    id: line.id,
-                    title: line.title || line.id,
-                    price: Number(line.price) || 0,
-                    qty: Math.max(1, Number(line.qty) || 1),
-                    notes: line.notes,
-                    image: line.image || undefined,
-                    modificadores: line.modificadores,
-                    modificadoresLabels: line.modificadoresLabels,
-                  });
-                }
-                window.location.href = "/menu";
-              }}
-              className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)]"
+              disabled={repeatBusy}
+              onClick={() => void startRepeat()}
+              className="flex min-h-11 w-full items-center justify-center rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-4 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-60"
             >
-              Repetir pedido
+              {repeatBusy ? "Revisando el menú…" : "Repetir pedido"}
             </button>
           )}
-          <a
-            href={buildWhatsAppUrl([], {
-              codigo: pedido.codigo,
-              portalUrl: shareUrl,
-              nombre: pedido.nombre_cliente || undefined,
-              telefono: pedido.telefono || undefined,
-            })}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] border border-white/12 text-[14px] font-medium text-white/70 transition hover:text-white"
+          <button
+            type="button"
+            onClick={() => void sharePedido(pedido.codigo, shareUrl)}
+            className="flex min-h-11 w-full items-center justify-center rounded-[var(--radius-cta)] border border-white/12 px-4 text-[14px] font-medium text-white/80 transition hover:border-white/25 hover:text-white"
           >
-            Compartir por WhatsApp
-          </a>
-          <a
-            href={SITE.whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-cta)] text-[14px] font-medium text-white/45 transition hover:text-white/70"
-          >
-            Hablar con el local
-          </a>
+            {shareCopied ? "Link copiado" : "Compartir pedido"}
+          </button>
         </div>
       </div>
     </div>

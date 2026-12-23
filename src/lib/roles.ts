@@ -97,8 +97,9 @@ const REPARTIDOR_TRANSITIONS: Partial<Record<PedidoEstado, PedidoEstado[]>> = {
 };
 
 /**
- * Estados a role may move an order to. The kitchen can only push an order forward
- * along the cooking line — it can never cancel, price or mark anything as paid.
+ * Estados a role may move an order to. The kitchen pushes the cooking line forward
+ * and may recall a fresh `listo` back to `en_preparacion`. It can never cancel,
+ * price or mark anything as paid. The recall window and courier lock live in the trigger.
  */
 export function allowedEstadoTransitions(role: StaffRole, from: PedidoEstado): PedidoEstado[] {
   if (role === "gm" || role === "recepcion") {
@@ -107,6 +108,7 @@ export function allowedEstadoTransitions(role: StaffRole, from: PedidoEstado): P
   if (role === "cocina") {
     if (KITCHEN_QUEUE_ESTADOS.includes(from)) return ["en_preparacion"];
     if (from === "en_preparacion") return ["listo"];
+    if (from === "listo") return ["en_preparacion"];
     return [];
   }
   if (role === "mesero") {

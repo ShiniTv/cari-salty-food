@@ -13,6 +13,7 @@ import {
 import { Badge, EmptyState, inputClass } from "../gm/ui";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
+import { cajaAuthHeaders } from "../../lib/cajaPinClient";
 import { CajaArqueoSkeleton } from "../ui/Skeletons";
 
 const btnPrimary =
@@ -85,7 +86,7 @@ export function CajaArqueo({ supabase }: Props) {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) return null;
-    return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    return cajaAuthHeaders(token, true);
   }, [supabase]);
 
   const load = useCallback(

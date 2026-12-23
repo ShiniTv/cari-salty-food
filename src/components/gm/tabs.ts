@@ -6,6 +6,7 @@ export type Tab =
   | "reparto"
   | "salon"
   | "ventas"
+  | "clientes"
   | "promos"
   | "media"
   | "contenido"
@@ -31,6 +32,7 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
       { id: "reparto", label: "Reparto", short: "D", description: "Repartidores en vivo y entregas" },
       { id: "salon", label: "Mesas", short: "S", description: "Mesas, zonas y capacidad" },
       { id: "ventas", label: "Ventas", short: "V", description: "Cierres, totales y métodos de pago" },
+      { id: "clientes", label: "Clientes", short: "L", description: "Fichas por teléfono e historial" },
     ],
   },
   {

@@ -20,6 +20,7 @@ export interface MenuItem {
   destacado?: boolean;
   nuevo?: boolean;
   disponible?: boolean;
+  stock?: number | null;
   orden: number;
   modificadores?: ModifierGroup[];
 }
@@ -364,7 +365,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Refresco 350ml",
     description: "Gaseosa personal.",
     price: 1.5,
-    image: "/media/bebida-refresco.png",
+    image: "/media/bebida-refresco-350.webp",
     orden: 1,
   },
   {
@@ -373,7 +374,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Refresco 1lt",
     description: "Gaseosa familiar mediana.",
     price: 2.5,
-    image: "/media/bebida-refresco.png",
+    image: "/media/bebida-refresco-1lt.webp",
     orden: 2,
   },
   {
@@ -382,7 +383,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Refresco 2lt",
     description: "Gaseosa familiar.",
     price: 3.5,
-    image: "/media/bebida-refresco.png",
+    image: "/media/bebida-refresco-2lt.webp",
     orden: 3,
   },
   {
@@ -391,7 +392,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Malta",
     description: "Malta fría.",
     price: 1.8,
-    image: "/media/bebida-malta-te.png",
+    image: "/media/bebida-malta.webp",
     orden: 4,
   },
   {
@@ -400,7 +401,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Nestea",
     description: "Té frío Nestea.",
     price: 1.8,
-    image: "/media/bebida-malta-te.png",
+    image: "/media/bebida-nestea.webp",
     orden: 5,
   },
   {
@@ -409,7 +410,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Cerveza",
     description: "Botella o lata.",
     price: 2.5,
-    image: "/media/bebida-cerveza.png",
+    image: "/media/bebida-cerveza-lata.webp",
     orden: 6,
   },
   {
@@ -418,7 +419,7 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Caroreña",
     description: "Cerveza Caroreña.",
     price: 2.5,
-    image: "/media/bebida-cerveza.png",
+    image: "/media/bebida-carorena.webp",
     orden: 7,
   },
 ];

@@ -2,6 +2,7 @@ import { createBrowserClient, createServiceClient, getSupabaseEnv } from "./supa
 import {
   CATEGORIES,
   MENU_ITEMS,
+  getItemById,
   type MenuCategory,
   type MenuItem,
   type MenuCategoryId,
@@ -9,6 +10,7 @@ import {
 import { SITE } from "../data/site";
 import { parseModifierGroups, type ModifierGroup } from "./modificadores";
 import { logError } from "./observability";
+import { comboCatalogId, comboDisponible, comboStock } from "./combos";
 
 export type Promotion = {
   id: string;
@@ -111,6 +113,7 @@ function rowToItem(r: {
   nuevo: boolean;
   alt_text?: string | null;
   modificadores?: unknown;
+  stock?: number | null;
 }): MenuItem {
   const mods = parseModifierGroups(r.modificadores);
   return {
@@ -119,9 +122,10 @@ function rowToItem(r: {
     title: r.titulo,
     description: r.descripcion || "",
     price: Number(r.precio),
-    image: resolveItemImage(r),
+    image: resolveItemImage(r) || getItemById(r.id)?.image,
     mediaId: r.media_id || undefined,
     disponible: r.disponible,
+    stock: typeof r.stock === "number" ? r.stock : null,
     orden: r.orden,
     destacado: r.destacado,
     nuevo: r.nuevo,
@@ -171,7 +175,7 @@ export async function getCatalog(): Promise<{ categories: MenuCategory[]; items:
           orden: c.orden,
           highlight: !!c.highlight,
         })),
-        items: (items ?? []).map(rowToItem),
+        items: [...(items ?? []).map(rowToItem), ...(await loadComboMenuItems(client))],
       };
     } catch {
       return { categories: [], items: [] };
@@ -187,6 +191,7 @@ export async function getAllItemsForPricing(): Promise<
     disponible: boolean;
     imagen_url?: string | null;
     modificadores?: ModifierGroup[];
+    stock?: number | null;
   }[]
 > {
   const { configured } = getSupabaseEnv();
@@ -198,6 +203,7 @@ export async function getAllItemsForPricing(): Promise<
       disponible: i.disponible !== false,
       imagen_url: i.image || null,
       modificadores: i.modificadores ?? [],
+      stock: null,
     }));
   }
 
@@ -215,15 +221,104 @@ export async function getAllItemsForPricing(): Promise<
     logError("catalog.getAllItemsForPricing", new Error(error.message), { code: error.code });
     return [];
   }
-  if (!data?.length) return [];
-  return data.map((r) => ({
+  const itemRows = (data ?? []).map((r) => ({
     id: r.id,
     titulo: r.titulo,
     precio: Number(r.precio),
     disponible: r.disponible,
-    imagen_url: resolveItemImage(r) || null,
+    imagen_url: resolveItemImage(r) || getItemById(r.id)?.image || null,
     modificadores: parseModifierGroups(r.modificadores),
+    stock: typeof (r as { stock?: number | null }).stock === "number" ? (r as { stock: number }).stock : null,
   }));
+  const combos = await loadComboPricingRows(client);
+  return [...itemRows, ...combos];
+}
+
+type ComboJoin = {
+  id: string;
+  titulo: string;
+  descripcion: string | null;
+  precio: number;
+  categoria: string;
+  imagen_url: string | null;
+  disponible: boolean;
+  combo_componentes?: {
+    item_id: string;
+    cantidad: number;
+    items?: { titulo: string; disponible: boolean; stock: number | null } | { titulo: string; disponible: boolean; stock: number | null }[] | null;
+  }[];
+};
+
+function comboParts(row: ComboJoin) {
+  return (row.combo_componentes ?? []).map((c) => {
+    const item = Array.isArray(c.items) ? c.items[0] : c.items;
+    return {
+      id: c.item_id,
+      qty: c.cantidad,
+      title: item?.titulo,
+      disponible: item?.disponible !== false,
+      stock: typeof item?.stock === "number" ? item.stock : null,
+    };
+  });
+}
+
+async function loadComboRows(client: NonNullable<ReturnType<typeof createServiceClient> | ReturnType<typeof createBrowserClient>>): Promise<ComboJoin[]> {
+  try {
+    const result = await client
+      .from("combos")
+      .select("id, titulo, descripcion, precio, categoria, imagen_url, disponible, combo_componentes(item_id, cantidad, items(titulo, disponible, stock))");
+    if (!result || result.error || !result.data) return [];
+    return result.data as unknown as ComboJoin[];
+  } catch {
+    return [];
+  }
+}
+
+async function loadComboMenuItems(
+  client: NonNullable<ReturnType<typeof createServiceClient> | ReturnType<typeof createBrowserClient>>,
+): Promise<MenuItem[]> {
+  const rows = await loadComboRows(client);
+  return rows.map((row) => {
+    const parts = comboParts(row);
+    const disponible = comboDisponible(
+      row.disponible,
+      parts.map((p) => ({ disponible: p.disponible, stock: p.stock, cantidad: p.qty })),
+    );
+    return {
+      id: comboCatalogId(row.id),
+      category: row.categoria as MenuCategoryId,
+      title: row.titulo,
+      description: row.descripcion || parts.map((p) => `${p.qty}× ${p.title ?? p.id}`).join(" · "),
+      price: Number(row.precio),
+      image: row.imagen_url || undefined,
+      disponible,
+      stock: comboStock(parts),
+      orden: 999,
+    };
+  });
+}
+
+async function loadComboPricingRows(
+  client: NonNullable<ReturnType<typeof createServiceClient> | ReturnType<typeof createBrowserClient>>,
+) {
+  const rows = await loadComboRows(client);
+  return rows.map((row) => {
+    const parts = comboParts(row);
+    return {
+      id: comboCatalogId(row.id),
+      titulo: row.titulo,
+      precio: Number(row.precio),
+      disponible: comboDisponible(
+        row.disponible,
+        parts.map((p) => ({ disponible: p.disponible, stock: p.stock, cantidad: p.qty })),
+      ),
+      imagen_url: row.imagen_url,
+      modificadores: [],
+      stock: comboStock(parts),
+      kind: "combo" as const,
+      componentes: parts,
+    };
+  });
 }
 
 /** Best active site-wide promo discount percentage (0 if none). */

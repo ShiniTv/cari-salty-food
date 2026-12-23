@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../../lib/supabase/client";
 import { authorizeStaff } from "../../../../lib/staffAuth";
+import { requireCajaUnlock } from "../../../../lib/cajaUnlock";
 import { buildAjusteJson, staffAjusteRequestSchema } from "../../../../lib/ajuste";
 import { isValidPedidoCodigo } from "../../../../lib/portalPrivacy";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
@@ -52,6 +53,14 @@ export const POST: APIRoute = async ({ request }) => {
     if (!supabase) {
       return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
         status: 503,
+        headers: HEADERS,
+      });
+    }
+
+    const unlock = await requireCajaUnlock(request, auth, supabase);
+    if (!unlock.ok) {
+      return new Response(JSON.stringify({ ok: false, error: unlock.error }), {
+        status: unlock.status,
         headers: HEADERS,
       });
     }

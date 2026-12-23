@@ -49,6 +49,8 @@ const ContabilidadPanel = lazy(() => import("./ContabilidadPanel").then((m) => (
 const MetodosPagoPanel = lazy(() => import("./MetodosPagoPanel").then((m) => ({ default: m.MetodosPagoPanel })));
 const CuponesPanel = lazy(() => import("./CuponesPanel").then((m) => ({ default: m.CuponesPanel })));
 const MarcaPanel = lazy(() => import("./MarcaPanel").then((m) => ({ default: m.MarcaPanel })));
+const CombosPanel = lazy(() => import("./CombosPanel").then((m) => ({ default: m.CombosPanel })));
+const ClientesPanel = lazy(() => import("./ClientesPanel").then((m) => ({ default: m.ClientesPanel })));
 
 function toEditable(item: MenuItem): EditableItem {
   return {
@@ -58,6 +60,7 @@ function toEditable(item: MenuItem): EditableItem {
     price: item.price,
     category: item.category,
     disponible: item.disponible !== false,
+    stock: typeof item.stock === "number" ? item.stock : null,
     destacado: !!item.destacado,
     nuevo: !!item.nuevo,
     modificadores: item.modificadores ? structuredClone(item.modificadores) : [],
@@ -118,6 +121,7 @@ function toLocalItems(
     media_id?: string | null;
     precio: number;
     disponible: boolean;
+    stock?: number | null;
     orden: number;
     destacado: boolean;
     nuevo: boolean;
@@ -142,6 +146,7 @@ function toLocalItems(
         undefined,
       mediaId: r.media_id || undefined,
       disponible: r.disponible,
+      stock: typeof r.stock === "number" ? r.stock : null,
       orden: r.orden,
       destacado: r.destacado,
       nuevo: r.nuevo,
@@ -614,6 +619,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
         descripcion: next.description,
         precio: next.price,
         disponible: next.disponible !== false,
+        disponible_manual: next.disponible !== false,
+        stock: next.stock ?? null,
         destacado: !!next.destacado,
         nuevo: !!next.nuevo,
         imagen_url: next.image || null,
@@ -642,7 +649,9 @@ function GmWorkspace({ session }: { session: StaffSession }) {
         descripcion: draft.description,
         precio: draft.price,
         categoria: draft.category,
-        disponible: draft.disponible,
+        disponible: draft.disponible && (draft.stock == null || draft.stock > 0),
+        disponible_manual: draft.disponible,
+        stock: draft.stock,
         destacado: draft.destacado,
         nuevo: draft.nuevo,
         ...(includeModificadores ? { modificadores: draft.modificadores } : {}),
@@ -1456,6 +1465,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
           {/* MENU */}
           {tab === "menu" && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <MobileSplitView
               listLabel="Catálogo"
               formLabel="+ Nuevo ítem"
@@ -1843,6 +1853,12 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
             />
+            {supabase && (
+              <Suspense fallback={null}>
+                <CombosPanel supabase={supabase} items={items} categories={categories} success={success} error={error} />
+              </Suspense>
+            )}
+            </div>
           )}
 
           {/* PROMOS */}
@@ -2048,6 +2064,12 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           {tab === "salon" && supabase && (
             <Suspense fallback={<GmSplitPanelSkeleton />}>
               <MesasPanel supabase={supabase} />
+            </Suspense>
+          )}
+
+          {tab === "clientes" && supabase && (
+            <Suspense fallback={<GmSplitPanelSkeleton />}>
+              <ClientesPanel supabase={supabase} />
             </Suspense>
           )}
 

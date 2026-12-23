@@ -7,6 +7,7 @@ import { logError } from "../../../lib/observability";
 import { isValidPedidoCodigo, maskPhoneLike } from "../../../lib/portalPrivacy";
 import { getUsdtVesRate } from "../../../lib/rates";
 import { parseAjusteJson } from "../../../lib/ajuste";
+import { estimatePedidoEspera, shouldShowPedidoEspera } from "../../../lib/pedidoEspera";
 
 /** Estados in which the client may see full address (post-payment ops). */
 const FULL_PII_ESTADOS = new Set<PedidoEstado>([
@@ -176,6 +177,10 @@ export const GET: APIRoute = async ({ params, request }) => {
           nombre_cliente: data.nombre_cliente,
           telefono: maskPhoneLike(data.telefono),
           tipo: data.tipo,
+          zona_id: data.zona_id ?? null,
+          espera: shouldShowPedidoEspera(estado)
+            ? estimatePedidoEspera(data.tipo, data.zona_id)
+            : null,
           mesa: data.mesa ?? null,
           direccion: maskAddress(data.direccion, fullPii),
           notas: data.notas,

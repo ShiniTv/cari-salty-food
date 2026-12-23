@@ -14,6 +14,7 @@ import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
+import { formatHoursForCustomer } from "../../lib/hours";
 import { formatVes, toVes } from "../../lib/money";
 import { modifiersKey, parseModifierGroups, type ModifierGroup } from "../../lib/modificadores";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
@@ -23,7 +24,9 @@ import {
   isTerminalPedidoEstado,
   readCheckoutDraft,
   readCheckoutWasOpen,
+  readCustomerProfile,
   saveCheckoutDraft,
+  saveCustomerProfile,
   saveJustCreatedOrder,
   setCheckoutWasOpen,
   useActiveOrder,
@@ -51,6 +54,7 @@ type CatalogItem = {
   category?: string;
   description?: string;
   modificadores?: ModifierGroup[];
+  stock?: number | null;
 };
 
 type DeliveryZona = { id: string; nombre: string; costo_usd: number };
@@ -73,7 +77,7 @@ const ctaClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
 
 export function CartTicket() {
-  const { lines, total, count, setQty, remove, clear, add, revalidate } = useCart();
+  const { lines, total, count, setQty, setNotes, replaceLine, remove, clear, add, revalidate } = useCart();
   const { order: activeOrder, dismissed: activeOrderDismissed } = useActiveOrder();
   const mesaSession = useSyncExternalStore(
     mesaSessionStore.subscribe,
@@ -90,10 +94,12 @@ export function CartTicket() {
   const [zonaId, setZonaId] = useState("");
   const [pin, setPin] = useState<LatLng | null>(null);
   const [referencia, setReferencia] = useState("");
+  const [mapOpen, setMapOpen] = useState(false);
   const [zonas, setZonas] = useState<DeliveryZona[]>([]);
   const [descuentoPct, setDescuentoPct] = useState(0);
   const [cuponInput, setCuponInput] = useState("");
   const [cuponApplied, setCuponApplied] = useState<CheckoutCouponDraft | null>(null);
+  const [cuponOpen, setCuponOpen] = useState(false);
   const [cuponBusy, setCuponBusy] = useState(false);
   const [cuponError, setCuponError] = useState("");
   const [shopOpen, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
@@ -108,9 +114,14 @@ export function CartTicket() {
     zona?: string;
   }>({});
   const [leaving, setLeaving] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [noteEditKey, setNoteEditKey] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
   const [justAdded, setJustAdded] = useState<string | null>(null);
+  const [addedFlash, setAddedFlash] = useState<string | null>(null);
   const [catalogStatus, setCatalogStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [suggestionModItem, setSuggestionModItem] = useState<MenuItem | null>(null);
+  const [editingLine, setEditingLine] = useState<CartLine | null>(null);
   const usdVes = useUsdVesRate(open || count > 0);
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -120,6 +131,8 @@ export function CartTicket() {
   const telefonoRef = useRef<HTMLInputElement>(null);
   const direccionRef = useRef<HTMLInputElement>(null);
   const justAddedRef = useRef<number | undefined>(undefined);
+  const addedFlashRef = useRef<number | undefined>(undefined);
+  const confirmClearRef = useRef<number | undefined>(undefined);
   const draftHydratedRef = useRef(false);
   const lastOrderRefreshRef = useRef(0);
   const titleId = useId();
@@ -150,6 +163,11 @@ export function CartTicket() {
           )
         : MENU_ITEMS,
     [liveItems],
+  );
+
+  const editingItem = useMemo(
+    () => (editingLine ? catalogPool.find((c) => c.id === editingLine.id) ?? null : null),
+    [catalogPool, editingLine],
   );
 
   /** Cross-sell: complementos fuera del carrito; preferimos ítems con foto. */
@@ -229,18 +247,28 @@ export function CartTicket() {
 
   useEffect(() => {
     const draft = readCheckoutDraft();
+    const profile = readCustomerProfile();
     if (draft) {
       setSheetView(draft.sheetView);
       if (!mesaSessionStore.getSnapshot()) setTipo(draft.tipo);
-      setZonaId(draft.zonaId);
-      setDireccion(draft.direccion);
-      setPin(draft.pin);
-      setReferencia(draft.referencia);
-      setNombre(draft.nombre);
-      setTelefono(draft.telefono);
+      setZonaId(draft.zonaId || profile?.zonaId || "");
+      setDireccion(draft.direccion || profile?.direccion || "");
+      setPin(draft.pin ?? profile?.pin ?? null);
+      setReferencia(draft.referencia || profile?.referencia || "");
+      setNombre(draft.nombre || profile?.nombre || "");
+      setTelefono(draft.telefono || profile?.telefono || "");
       setNotas(draft.notas);
       setCuponInput(draft.cuponInput);
       setCuponApplied(draft.cuponApplied);
+      if (draft.cuponApplied) setCuponOpen(true);
+    } else if (profile) {
+      if (!mesaSessionStore.getSnapshot()) setTipo(profile.tipo);
+      setZonaId(profile.zonaId);
+      setDireccion(profile.direccion);
+      setPin(profile.pin);
+      setReferencia(profile.referencia);
+      setNombre(profile.nombre);
+      setTelefono(profile.telefono);
     }
     if (readCheckoutWasOpen() && cartStore.getSnapshot().length > 0) {
       setOpen(true);
@@ -283,13 +311,59 @@ export function CartTicket() {
 
   useEffect(() => {
     if (!draftHydratedRef.current) return;
+    if (!nombre.trim() && !telefono.trim() && !direccion.trim()) return;
+    if (tipo === "local") {
+      const prev = readCustomerProfile();
+      saveCustomerProfile({
+        nombre,
+        telefono,
+        direccion: prev?.direccion || direccion,
+        zonaId: prev?.zonaId || zonaId,
+        referencia: prev?.referencia || referencia,
+        tipo: prev?.tipo || "delivery",
+        pin: prev?.pin ?? null,
+      });
+      return;
+    }
+    saveCustomerProfile({
+      nombre,
+      telefono,
+      direccion,
+      zonaId,
+      referencia,
+      tipo: tipo === "pickup" ? "pickup" : "delivery",
+      pin: tipo === "delivery" ? pin : null,
+    });
+  }, [nombre, telefono, direccion, zonaId, referencia, tipo, pin]);
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
     setCheckoutWasOpen(open && count > 0);
   }, [open, count]);
+
+  useEffect(() => {
+    if (!open) setEditingLine(null);
+  }, [open]);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener("cari:cart-open", onOpen);
     return () => window.removeEventListener("cari:cart-open", onOpen);
+  }, []);
+
+  useEffect(() => {
+    const onAdded = (event: Event) => {
+      const title = (event as CustomEvent<{ title?: string }>).detail?.title?.trim();
+      if (!title) return;
+      setAddedFlash(title);
+      window.clearTimeout(addedFlashRef.current);
+      addedFlashRef.current = window.setTimeout(() => setAddedFlash(null), 2200);
+    };
+    window.addEventListener("cari:cart-added", onAdded);
+    return () => {
+      window.removeEventListener("cari:cart-added", onAdded);
+      window.clearTimeout(addedFlashRef.current);
+    };
   }, []);
 
   // Persisted island: close the sheet on ClientRouter swaps (not initial reloads)
@@ -474,7 +548,47 @@ export function CartTicket() {
     setServerError("");
     setFieldErrors({});
     setLeaving(null);
+    setConfirmClear(false);
+    window.clearTimeout(confirmClearRef.current);
     window.setTimeout(() => openerRef.current?.focus(), 0);
+  }
+
+  function clearPedido() {
+    if (count === 0) return;
+    if (!confirmClear) {
+      setConfirmClear(true);
+      window.clearTimeout(confirmClearRef.current);
+      confirmClearRef.current = window.setTimeout(() => setConfirmClear(false), 6000);
+      return;
+    }
+    window.clearTimeout(confirmClearRef.current);
+    setConfirmClear(false);
+    const snapshot = lines.map((line) => ({ ...line }));
+    const couponSnap = cuponApplied;
+    const couponInputSnap = cuponInput;
+    clear();
+    setCuponApplied(null);
+    setCuponInput("");
+    setCuponError("");
+    setCuponOpen(false);
+    setSheetView(1);
+    window.dispatchEvent(
+      new CustomEvent("cari:toast", {
+        detail: {
+          label: "Pedido vaciado",
+          actionLabel: "Deshacer",
+          durationMs: 4500,
+          onAction: () => {
+            for (const line of snapshot) add(line);
+            if (couponSnap) {
+              setCuponApplied(couponSnap);
+              setCuponInput(couponInputSnap);
+              setCuponOpen(true);
+            }
+          },
+        },
+      }),
+    );
   }
 
   function removeLine(line: CartLine) {
@@ -513,7 +627,7 @@ export function CartTicket() {
     setServerError("");
     setFieldErrors({});
     if (shopOpen && !shopOpen.open) {
-      setServerError(`${shopOpen.label}. Horario: ${shopOpen.hours}.`);
+      setServerError(`${shopOpen.label}. Horario: ${formatHoursForCustomer(shopOpen.hours)}.`);
       return;
     }
     const errs: { nombre?: string; telefono?: string; direccion?: string; zona?: string } = {};
@@ -607,11 +721,21 @@ export function CartTicket() {
         notas: notas.trim() || undefined,
         items: snapshotRef.current,
       });
+      saveCustomerProfile({
+        nombre: nombre.trim(),
+        telefono: telefono.trim(),
+        direccion: tipo === "local" ? readCustomerProfile()?.direccion || direccion : direccion,
+        zonaId: tipo === "local" ? readCustomerProfile()?.zonaId || zonaId : zonaId,
+        referencia: tipo === "local" ? readCustomerProfile()?.referencia || referencia : referencia,
+        tipo: tipo === "pickup" ? "pickup" : tipo === "local" ? readCustomerProfile()?.tipo || "delivery" : "delivery",
+        pin: tipo === "delivery" ? pin : tipo === "local" ? readCustomerProfile()?.pin ?? null : null,
+      });
       clear();
       clearCheckoutDraft();
       setCuponApplied(null);
       setCuponInput("");
       setCuponError("");
+      setCuponOpen(false);
       setOpen(false);
       setSheetView(1);
       releaseScrollLock();
@@ -684,7 +808,11 @@ export function CartTicket() {
                 ref={openerRef}
                 type="button"
                 onClick={() => setOpen(true)}
-                aria-label={`Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`}
+                aria-label={
+                  addedFlash
+                    ? `Ver pedido, ${addedFlash} agregado, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`
+                    : `Ver pedido, ${count} ${count === 1 ? "ítem" : "ítems"}, ${formatPrice(total)}`
+                }
                 className="pointer-events-auto group cari-frost flex items-center gap-3.5 rounded-[var(--radius-lg)] py-2.5 pl-3 pr-4 shadow-[var(--shadow-raised)] ring-1 ring-white/10 transition duration-[var(--duration-fast)] hover:ring-white/18 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] active:scale-[0.98]"
               >
                 <span className="relative flex items-center justify-center">
@@ -701,8 +829,13 @@ export function CartTicket() {
 
                 <span className="flex min-w-0 flex-col items-start leading-none">
                   <span className="text-[13px] font-medium tracking-tight text-white">Ver pedido</span>
-                  <span className="mt-1 text-[11px] text-white/65">
-                    {count} {count === 1 ? "ítem" : "ítems"}
+                  <span
+                    key={addedFlash ?? `count-${count}`}
+                    className={`mt-1 max-w-[10.5rem] truncate text-[11px] ${
+                      addedFlash ? "cari-pop text-white/90" : "text-white/65"
+                    }`}
+                  >
+                    {addedFlash ?? `${count} ${count === 1 ? "ítem" : "ítems"}`}
                   </span>
                 </span>
 
@@ -747,9 +880,23 @@ export function CartTicket() {
                   </p>
                 )}
               </div>
-              <button ref={closeBtnRef} type="button" aria-label="Cerrar" className={iconBtn} onClick={closeSheet}>
-                <CariIcon name="x" size={17} />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                {count > 0 && sheetView === 1 && (
+                  <button
+                    type="button"
+                    onClick={clearPedido}
+                    aria-label={confirmClear ? "Confirmar vaciar pedido" : "Vaciar pedido"}
+                    className={`inline-flex min-h-11 items-center px-2 text-[12px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:min-h-8 ${
+                      confirmClear ? "text-red-300" : "text-white/60 hover:text-white"
+                    }`}
+                  >
+                    {confirmClear ? "¿Vaciar?" : "Vaciar pedido"}
+                  </button>
+                )}
+                <button ref={closeBtnRef} type="button" aria-label="Cerrar" className={iconBtn} onClick={closeSheet}>
+                  <CariIcon name="x" size={17} />
+                </button>
+              </div>
             </header>
 
             {count === 0 ? (
@@ -768,6 +915,11 @@ export function CartTicket() {
               </div>
             ) : (
               <>
+                {shopOpen && !shopOpen.open && (
+                  <p className="shrink-0 bg-amber-500/10 px-4 py-2 text-[13px] leading-relaxed text-amber-100 sm:px-5" role="status">
+                    {shopOpen.label}. Horario: {formatHoursForCustomer(shopOpen.hours)}. Los pedidos se reciben en ese horario.
+                  </p>
+                )}
                 <div
                   ref={scrollRef}
                   className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5"
@@ -782,44 +934,114 @@ export function CartTicket() {
                       const live = catalogPool.find((c) => c.id === line.id);
                       const rawImg = live?.image || line.image || getItemById(line.id)?.image;
                       const img = resolveMediaSrc(rawImg);
+                      const canEditMods = Boolean(live?.modificadores && live.modificadores.length > 0);
                       return (
                         <li
                           key={key}
-                          className={`cari-row ${leaving === key ? "cari-row-leave" : ""} border-b border-white/[0.06] py-2.5 last:border-0 sm:py-2`}
+                          className={`cari-row ${leaving === key ? "cari-row-leave" : ""} border-b border-white/[0.06] py-2 last:border-0`}
                         >
-                          <div className="flex items-start gap-2.5">
+                          <div className="flex items-center gap-2.5">
                             {img ? (
                               <img
                                 src={img}
                                 alt=""
                                 loading="lazy"
-                                className="h-11 w-11 shrink-0 object-cover bg-[var(--color-bg-elevated)] sm:h-10 sm:w-10"
+                                className="h-14 w-14 shrink-0 rounded-[var(--radius-sm)] object-cover bg-[var(--color-bg-elevated)]"
                               />
                             ) : (
-                              <span className="flex h-11 w-11 shrink-0 items-center justify-center bg-white/[0.05] text-white/50 sm:h-10 sm:w-10">
-                                <CariIcon name="bag" size={16} />
+                              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-white/[0.05] text-white/50">
+                                <CariIcon name="bag" size={18} />
                               </span>
                             )}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <p className="text-[14px] font-medium leading-snug text-white">
-                                  {line.title}
-                                  {line.notes ? <span className="text-white/60"> · {line.notes}</span> : null}
-                                </p>
-                                <span className="shrink-0 font-display text-[15px] leading-none tabular-nums text-white">
-                                  {formatPrice(line.price * line.qty)}
-                                </span>
+                            <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <p className="min-w-0 text-[14px] font-medium leading-snug text-white">
+                                    {line.title}
+                                  </p>
+                                  <span className="shrink-0 font-display text-[14px] leading-none tabular-nums text-white sm:hidden">
+                                    {formatPrice(line.price * line.qty)}
+                                  </span>
+                                </div>
+                                {(line.qty > 1 || (line.modificadoresLabels && line.modificadoresLabels.length > 0)) && (
+                                  <p className="mt-0.5 text-[11.5px] leading-snug text-white/60">
+                                    {line.qty > 1 ? (
+                                      <span className="tabular-nums">
+                                        {line.qty} × {formatPrice(line.price)}
+                                      </span>
+                                    ) : null}
+                                    {line.qty > 1 && line.modificadoresLabels && line.modificadoresLabels.length > 0
+                                      ? " · "
+                                      : null}
+                                    {line.modificadoresLabels && line.modificadoresLabels.length > 0 ? (
+                                      <span className="text-[var(--color-orange-soft)]">
+                                        {line.modificadoresLabels.join(" · ")}
+                                      </span>
+                                    ) : null}
+                                  </p>
+                                )}
+                                {noteEditKey === key ? (
+                                  <div className="mt-1.5 flex gap-1.5">
+                                    <input
+                                      type="text"
+                                      maxLength={200}
+                                      value={noteDraft}
+                                      autoFocus
+                                      onChange={(e) => setNoteDraft(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          setNotes(line.id, noteDraft, line.notes || "", modKey);
+                                          setNoteEditKey(null);
+                                        }
+                                        if (e.key === "Escape") {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          setNoteEditKey(null);
+                                        }
+                                      }}
+                                      placeholder="Sin cebolla, punto extra…"
+                                      aria-label={`Nota para ${line.title}`}
+                                      className="min-h-9 min-w-0 flex-1 border border-white/15 bg-black/40 px-2 py-1.5 text-[13px] text-white placeholder:text-white/45 focus:border-[var(--color-orange)] focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setNotes(line.id, noteDraft, line.notes || "", modKey);
+                                        setNoteEditKey(null);
+                                      }}
+                                      className="min-h-9 shrink-0 px-2 text-[12px] font-medium text-[var(--color-orange)]"
+                                    >
+                                      Guardar
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                                    {canEditMods && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingLine(line)}
+                                        className="shrink-0 text-[12px] font-medium text-[var(--color-orange)] transition hover:text-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                      >
+                                        Editar
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setNoteEditKey(key);
+                                        setNoteDraft(line.notes || "");
+                                      }}
+                                      className="min-w-0 max-w-full truncate text-left text-[12px] text-white/60 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                                    >
+                                      {line.notes ? line.notes : "Agregar nota"}
+                                    </button>
+                                  </div>
+                                )}
                               </div>
-                              {line.modificadoresLabels && line.modificadoresLabels.length > 0 && (
-                                <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--color-orange-soft)]">
-                                  {line.modificadoresLabels.join(" · ")}
-                                </p>
-                              )}
-                              <div className="mt-2 flex items-center justify-between gap-2">
-                                <p className="text-[11.5px] tabular-nums text-white/60">
-                                  {formatPrice(line.price)} c/u
-                                </p>
-                                <div className="flex shrink-0 items-center gap-1.5">
+                              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                                <div className="flex shrink-0 items-center gap-1">
                                   <div className="flex items-center gap-0.5" role="group" aria-label={`Cantidad ${line.title}`}>
                                     <button
                                       type="button"
@@ -849,13 +1071,16 @@ export function CartTicket() {
                                   </div>
                                   <button
                                     type="button"
-                                    className="ml-1 inline-flex h-10 w-10 items-center justify-center text-white/60 transition hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8"
+                                    className="inline-flex h-10 w-10 items-center justify-center text-white/60 transition hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8"
                                     onClick={() => removeLine(line)}
                                     aria-label={`Quitar ${line.title}`}
                                   >
                                     <CariIcon name="trash" size={15} />
                                   </button>
                                 </div>
+                                <span className="hidden min-w-[3.5rem] shrink-0 text-right font-display text-[14px] leading-none tabular-nums text-white sm:inline">
+                                  {formatPrice(line.price * line.qty)}
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -867,35 +1092,38 @@ export function CartTicket() {
                   {suggestions.length > 0 && (
                     <section className="border-t border-white/10 py-2">
                       <h3 className={kicker}>Te puede gustar</h3>
-                      <ul className="mt-1.5">
+                      <ul className="mt-1">
                         {suggestions.map((s) => {
                           const live = catalogPool.find((c) => c.id === s.id);
                           const rawImg = live?.image || s.image || getItemById(s.id)?.image;
                           const img = resolveMediaSrc(rawImg);
                           const added = justAdded === s.id;
                           return (
-                            <li key={s.id} className="flex items-center gap-2 py-0.5">
+                            <li
+                              key={s.id}
+                              className="flex items-center gap-2.5 border-b border-white/[0.06] py-2 last:border-0"
+                            >
                               {img ? (
                                 <img
                                   src={img}
                                   alt=""
                                   loading="lazy"
-                                  className="h-7 w-7 shrink-0 object-cover"
+                                  className="h-11 w-11 shrink-0 rounded-[var(--radius-sm)] object-cover bg-[var(--color-bg-elevated)]"
                                 />
                               ) : (
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-white/[0.04] text-white/30">
-                                  <CariIcon name="bag" size={12} />
+                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-white/[0.04] text-white/30">
+                                  <CariIcon name="bag" size={16} />
                                 </span>
                               )}
-                              <p className="min-w-0 flex-1 truncate text-[12px] text-white/70">{s.title}</p>
-                              <span className="shrink-0 text-[12px] tabular-nums text-white/45">
-                                {formatPrice(s.price)}
-                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[13px] leading-snug text-white/85">{s.title}</p>
+                                <p className="mt-0.5 text-[12px] tabular-nums text-white/55">{formatPrice(s.price)}</p>
+                              </div>
                               <button
                                 type="button"
                                 onClick={() => addSuggestion(s)}
                                 aria-label={`Agregar ${s.title}`}
-                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center bg-[var(--color-orange)] text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7 sm:w-7"
+                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center bg-[var(--color-orange)] text-black transition hover:bg-[var(--color-orange-soft)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                               >
                                 <CariMorphIcon from="plus" to="check" active={added} size={13} />
                               </button>
@@ -907,65 +1135,94 @@ export function CartTicket() {
                   )}
 
                   {count > 0 && (
-                    <section className="border-t border-white/10 py-3">
-                      <h3 className={kicker}>Cupón de descuento</h3>
-                      <div className="mt-1.5">
-                        {cuponApplied ? (
-                          <div className="flex items-center justify-between gap-2 border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px]">
-                            <span className="min-w-0 truncate text-emerald-200">
-                              Cupón <strong className="font-mono">{cuponApplied.codigo}</strong> ({cuponApplied.label})
-                              {cuponDescuento <= 0 && cuponApplied.minimo_usd > 0
-                                ? ` · mín. ${formatPrice(cuponApplied.minimo_usd)}`
-                                : ""}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCuponApplied(null);
-                                setCuponInput("");
-                                setCuponError("");
-                              }}
-                              className="inline-flex min-h-9 shrink-0 items-center px-2 text-[12px] font-medium text-white/80 underline hover:text-white"
-                            >
-                              Quitar
-                            </button>
+                    <section className="border-t border-white/10 py-2">
+                      {cuponApplied || cuponOpen || cuponError ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className={kicker}>Cupón de descuento</h3>
+                            {!cuponApplied && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCuponOpen(false);
+                                  setCuponInput("");
+                                  setCuponError("");
+                                }}
+                                aria-label="Cerrar cupón"
+                                className="inline-flex min-h-9 items-center px-1 text-[12px] font-medium text-white/60 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                              >
+                                Cerrar
+                              </button>
+                            )}
                           </div>
-                        ) : (
-                          <div className="flex gap-1.5">
-                            <input
-                              type="text"
-                              maxLength={32}
-                              value={cuponInput}
-                              onChange={(e) => {
-                                setCuponInput(e.target.value.toUpperCase());
-                                if (cuponError) setCuponError("");
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  void applyCupon();
-                                }
-                              }}
-                              placeholder="Código de cupón"
-                              aria-label="Código de cupón"
-                              className="min-h-11 min-w-0 flex-1 border border-white/15 bg-black/40 px-3 py-2 font-mono text-base uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/45 focus:border-[var(--color-orange)] focus:outline-none sm:min-h-9 sm:py-1.5 sm:text-[13px]"
-                            />
-                            <button
-                              type="button"
-                              disabled={cuponBusy || !cuponInput.trim()}
-                              onClick={() => void applyCupon()}
-                              className="min-h-11 shrink-0 border border-white/25 bg-white/[0.06] px-4 text-[13px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40 sm:min-h-9 sm:text-[12px]"
-                            >
-                              {cuponBusy ? "…" : "Aplicar"}
-                            </button>
+                          <div className="mt-1.5">
+                            {cuponApplied ? (
+                              <div className="flex items-center justify-between gap-2 border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px]">
+                                <span className="min-w-0 truncate text-emerald-200">
+                                  Cupón <strong className="font-mono">{cuponApplied.codigo}</strong> ({cuponApplied.label})
+                                  {cuponDescuento <= 0 && cuponApplied.minimo_usd > 0
+                                    ? ` · mín. ${formatPrice(cuponApplied.minimo_usd)}`
+                                    : ""}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCuponApplied(null);
+                                    setCuponInput("");
+                                    setCuponError("");
+                                    setCuponOpen(false);
+                                  }}
+                                  className="inline-flex min-h-9 shrink-0 items-center px-2 text-[12px] font-medium text-white/80 underline hover:text-white"
+                                >
+                                  Quitar
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="text"
+                                  maxLength={32}
+                                  value={cuponInput}
+                                  onChange={(e) => {
+                                    setCuponInput(e.target.value.toUpperCase());
+                                    if (cuponError) setCuponError("");
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      void applyCupon();
+                                    }
+                                  }}
+                                  placeholder="Código de cupón"
+                                  aria-label="Código de cupón"
+                                  className="min-h-11 min-w-0 flex-1 border border-white/15 bg-black/40 px-3 py-2 font-mono text-base uppercase text-white placeholder:font-sans placeholder:normal-case placeholder:text-white/45 focus:border-[var(--color-orange)] focus:outline-none sm:min-h-9 sm:py-1.5 sm:text-[13px]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={cuponBusy || !cuponInput.trim()}
+                                  onClick={() => void applyCupon()}
+                                  className="min-h-11 shrink-0 border border-white/25 bg-white/[0.06] px-4 text-[13px] font-medium text-white transition hover:border-[var(--color-orange)] hover:text-[var(--color-orange)] disabled:opacity-40 sm:min-h-9 sm:text-[12px]"
+                                >
+                                  {cuponBusy ? "…" : "Aplicar"}
+                                </button>
+                              </div>
+                            )}
+                            {cuponError && (
+                              <p className="mt-1.5 text-[12px] text-red-300" role="alert">
+                                {cuponError}
+                              </p>
+                            )}
                           </div>
-                        )}
-                        {cuponError && (
-                          <p className="mt-1.5 text-[12px] text-red-300" role="alert">
-                            {cuponError}
-                          </p>
-                        )}
-                      </div>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setCuponOpen(true)}
+                          className="inline-flex min-h-11 items-center text-[13px] font-medium text-white/70 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                        >
+                          Tengo un cupón
+                        </button>
+                      )}
                     </section>
                   )}
                     </>
@@ -973,6 +1230,25 @@ export function CartTicket() {
 
                   {sheetView === 2 && (
                   <div className="space-y-3 pb-4 pt-2">
+                    <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+                      <p className="min-w-0 text-[13px] text-white/75">
+                        {count} {count === 1 ? "ítem" : "ítems"} · {formatPrice(grandTotal)}
+                        {mesaSession
+                          ? ` · Mesa ${mesaSession.label}`
+                          : tipo === "pickup"
+                            ? " · Pick-up"
+                            : selectedZona
+                              ? ` · ${selectedZona.nombre}`
+                              : " · Delivery"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSheetView(1)}
+                        className="shrink-0 text-[12px] font-medium text-[var(--color-orange)]"
+                      >
+                        Ver productos
+                      </button>
+                    </div>
                     <section>
                       <h3 className={kicker}>Modalidad</h3>
                       {mesaSession ? (
@@ -1102,29 +1378,46 @@ export function CartTicket() {
                         </label>
                       )}
                       {tipo === "delivery" && (
+                        <label className="mt-3 block">
+                          <span className="text-[12px] font-medium text-[var(--color-muted)]">Referencia</span>
+                          <input
+                            value={referencia}
+                            onChange={(e) => setReferencia(e.target.value)}
+                            maxLength={240}
+                            className={fieldOk}
+                            placeholder="Casa verja negra, frente a la farmacia…"
+                          />
+                        </label>
+                      )}
+                      {tipo === "delivery" && (
                         <div className="mt-3">
-                          <span className="text-[12px] font-medium text-[var(--color-muted)]">
-                            Punto en el mapa <span className="text-white/35">(opcional, ayuda al repartidor)</span>
-                          </span>
-                          <div className="mt-1.5">
-                            <Suspense
-                              fallback={
-                                <div className="h-[220px] w-full border border-white/10 bg-white/[0.04] motion-safe:animate-pulse" />
-                              }
-                            >
-                              <LocationPicker value={pin} onChange={setPin} />
-                            </Suspense>
-                          </div>
-                          <label className="mt-2.5 block">
-                            <span className="text-[12px] font-medium text-[var(--color-muted)]">Referencia</span>
-                            <input
-                              value={referencia}
-                              onChange={(e) => setReferencia(e.target.value)}
-                              maxLength={240}
-                              className={fieldOk}
-                              placeholder="Casa verja negra, frente a la farmacia…"
-                            />
-                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setMapOpen((v) => !v)}
+                            className="inline-flex min-h-11 items-center text-[13px] font-medium text-[var(--color-orange)] transition hover:text-[var(--color-orange-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                          >
+                            {mapOpen
+                              ? "Ocultar mapa"
+                              : pin
+                                ? "Ajustar el punto en el mapa"
+                                : "Marcar en el mapa"}
+                          </button>
+                          <p className="mt-1 text-[12px] leading-relaxed text-white/55">
+                            {pin
+                              ? "Punto marcado. El repartidor lo ve al entregar."
+                              : "Opcional. Ayuda al repartidor a encontrar la dirección."}
+                          </p>
+                          {mapOpen && (
+                            <div className="mt-1.5">
+                              <Suspense
+                                fallback={
+                                  <div className="h-[220px] w-full border border-white/10 bg-white/[0.04] motion-safe:animate-pulse" />
+                                }
+                              >
+                                <LocationPicker value={pin} onChange={setPin} />
+                              </Suspense>
+                            </div>
+                          )}
                         </div>
                       )}
                     </section>
@@ -1133,6 +1426,54 @@ export function CartTicket() {
 
                   {sheetView === 3 && (
                   <div className="space-y-3 pb-4 pt-2">
+                    <section className="border-b border-white/10 pb-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <h3 className={kicker}>Resumen</h3>
+                        <button
+                          type="button"
+                          onClick={() => setSheetView(1)}
+                          className="text-[12px] font-medium text-[var(--color-orange)]"
+                        >
+                          Editar pedido
+                        </button>
+                      </div>
+                      <ul className="mt-2 space-y-1.5">
+                        {lines.map((line) => {
+                          const modKey = modifiersKey(line.modificadores);
+                          return (
+                            <li key={`${line.id}|${line.notes || ""}|${modKey}`} className="flex items-start justify-between gap-3 text-[13px]">
+                              <span className="min-w-0 text-white/80">
+                                {line.qty}× {line.title}
+                                {line.notes ? <span className="block text-[12px] text-white/55">{line.notes}</span> : null}
+                                {line.modificadoresLabels && line.modificadoresLabels.length > 0 ? (
+                                  <span className="block text-[12px] text-[var(--color-orange-soft)]">
+                                    {line.modificadoresLabels.join(" · ")}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-white">{formatPrice(line.price * line.qty)}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <div className="mt-2 flex items-start justify-between gap-3">
+                        <p className="min-w-0 text-[12px] leading-relaxed text-white/60">
+                          {mesaSession
+                            ? `En mesa ${mesaSession.label}`
+                            : tipo === "pickup"
+                              ? "Pick-up en el local"
+                              : `Delivery${selectedZona ? ` · ${selectedZona.nombre}` : ""}${direccion.trim() ? ` · ${direccion.trim()}` : ""}`}
+                          {tipo === "delivery" && referencia.trim() ? ` · ${referencia.trim()}` : ""}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setSheetView(2)}
+                          className="shrink-0 text-[12px] font-medium text-[var(--color-orange)]"
+                        >
+                          Editar entrega
+                        </button>
+                      </div>
+                    </section>
                     <section>
                       <h3 className={kicker}>Tus datos</h3>
                       <label className="mt-2 block">
@@ -1189,20 +1530,12 @@ export function CartTicket() {
                           value={notas}
                           onChange={(e) => setNotas(e.target.value)}
                           rows={2}
-                          placeholder="Sin cebolla, punto extra…"
+                          placeholder="Nota para todo el pedido…"
                           className={`${fieldOk} resize-none`}
                         />
                       </label>
                     </section>
 
-                    <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
-                      El local confirma disponibilidad y te muestra cómo pagar en tu enlace de pedido.
-                    </p>
-                    {shopOpen && !shopOpen.open && (
-                      <p className="bg-amber-500/10 px-3 py-2 text-[13px] text-amber-200" role="status">
-                        {shopOpen.label}. Horario: {shopOpen.hours}.
-                      </p>
-                    )}
                     {staleNotice && (
                       <p className="bg-amber-500/10 px-3 py-2 text-[13px] text-amber-200" role="status">
                         {staleNotice}
@@ -1318,14 +1651,50 @@ export function CartTicket() {
                       Volver
                     </button>
                   )}
-                  <p className="mt-2 text-center text-[10px] leading-relaxed text-white/30">
-                    {sheetView === 3 ? "Recibís un código y enlace de seguimiento" : "Podés editar antes de confirmar"}
+                  <p className="mt-2 text-center text-[11px] leading-relaxed text-white/65">
+                    {sheetView === 3
+                      ? "Cuando el local confirme, tu enlace muestra cómo pagar y el monto en bolívares."
+                      : "Podés editar antes de confirmar"}
                   </p>
                 </div>
               </>
             )}
           </div>
         </div>
+      )}
+
+      {editingLine && editingItem?.modificadores && editingItem.modificadores.length > 0 && (
+        <ModifierModal
+          open
+          item={editingItem}
+          mode="edit"
+          initial={{
+            modificadores: editingLine.modificadores,
+            notes: editingLine.notes,
+            qty: editingLine.qty,
+          }}
+          onClose={() => setEditingLine(null)}
+          onConfirm={({ qty, unitPrice, modificadores, modificadoresLabels, notes }) => {
+            replaceLine(
+              {
+                id: editingLine.id,
+                notes: editingLine.notes || "",
+                modKey: modifiersKey(editingLine.modificadores),
+              },
+              {
+                ...editingLine,
+                title: editingItem.title,
+                image: editingItem.image || editingLine.image,
+                qty,
+                price: unitPrice,
+                notes: notes || undefined,
+                modificadores,
+                modificadoresLabels,
+              },
+            );
+            setEditingLine(null);
+          }}
+        />
       )}
 
       {suggestionModItem && suggestionModItem.modificadores && (

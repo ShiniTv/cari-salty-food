@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatOpeningHours, getOpenStatus, parseOpeningHours, parseOpeningHoursParts } from "./hours";
+import {
+  formatHoursForCustomer,
+  formatOpeningHours,
+  getOpenStatus,
+  parseOpeningHours,
+  parseOpeningHoursParts,
+} from "./hours";
 import { sniffProofMime } from "./fileMagic";
 
 describe("parseOpeningHours", () => {
@@ -20,6 +26,12 @@ describe("parseOpeningHours", () => {
     expect(parts).toEqual({ startDay: "Tu", endDay: "Su", openTime: "09:30", closeTime: "22:00" });
     expect(formatOpeningHours(parts!)).toBe("Tu-Su 09:30-22:00");
     expect(parseOpeningHoursParts("invalido")).toBeNull();
+  });
+
+  it("formats hours for customers", () => {
+    expect(formatHoursForCustomer("Mo-Su 17:00-23:00")).toBe("todos los días, 17:00–23:00");
+    expect(formatHoursForCustomer("Tu-Sa 09:30-22:00")).toBe("mar a sáb, 09:30–22:00");
+    expect(formatHoursForCustomer("consulta")).toBe("consulta");
   });
 });
 

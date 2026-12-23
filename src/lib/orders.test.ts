@@ -78,6 +78,28 @@ describe("recalculatePedido", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("rejects a quantity above the controlled stock", () => {
+    const result = recalculatePedido([{ id: "cari", qty: 3 }], [
+      { id: "cari", titulo: "Cari", precio: 10, disponible: true, stock: 2 },
+    ]);
+    expect(result.ok).toBe(false);
+  });
+
+  it("prices a combo from the server and ignores the client total", () => {
+    const result = recalculatePedido([{ id: "combo:1", qty: 2, price: 1 }], [
+      {
+        id: "combo:1",
+        titulo: "Combo Cari",
+        precio: 12,
+        disponible: true,
+        kind: "combo",
+        componentes: [{ id: "cari", qty: 1, stock: 5, disponible: true }],
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.total).toBe(24);
+  });
+
   it("carries item image from server catalog", () => {
     const cat = [
       { id: "cari", titulo: "Cari", precio: 10, disponible: true, imagen_url: "https://cdn.example/a.jpg" },

@@ -7,9 +7,11 @@ import { initialEstadoForPos, posPedidoRequestSchema, deletePedidoRequestSchema 
 import { canCreatePosPedido } from "../../../lib/roles";
 import { formatMesaLabel } from "../../../lib/mesas";
 import { authorizeStaff } from "../../../lib/staffAuth";
+import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../../lib/rates";
 import { logError, logWarn } from "../../../lib/observability";
+import { attachCliente } from "../../../lib/clienteFicha";
 
 /**
  * Counter orders. Same guarantee as the public checkout: the employee's browser never
@@ -81,6 +83,14 @@ export const POST: APIRoute = async ({ request }) => {
     if (!supabase) {
       return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
         status: 503,
+        headers,
+      });
+    }
+
+    const unlock = await requireCajaUnlock(request, auth, supabase);
+    if (!unlock.ok) {
+      return new Response(JSON.stringify({ ok: false, error: unlock.error }), {
+        status: unlock.status,
         headers,
       });
     }
@@ -183,9 +193,16 @@ export const POST: APIRoute = async ({ request }) => {
 
       if (!error && data) {
         inserted = data as { id: string; codigo: string };
+        await attachCliente(supabase, inserted.id, isMesero ? null : body.telefono, body.nombre_cliente);
         break;
       }
       lastError = error?.message || "insert failed";
+      if (lastError.includes("Sin stock")) {
+        return new Response(JSON.stringify({ ok: false, error: "Sin stock suficiente" }), {
+          status: 409,
+          headers,
+        });
+      }
       const isDup =
         error?.code === "23505" ||
         Boolean(
@@ -261,6 +278,14 @@ export const DELETE: APIRoute = async ({ request }) => {
     if (!supabase) {
       return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
         status: 503,
+        headers,
+      });
+    }
+
+    const unlock = await requireCajaUnlock(request, auth, supabase);
+    if (!unlock.ok) {
+      return new Response(JSON.stringify({ ok: false, error: unlock.error }), {
+        status: unlock.status,
         headers,
       });
     }

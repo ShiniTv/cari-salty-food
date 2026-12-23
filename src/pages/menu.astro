@@ -4,6 +4,8 @@ import Layout from "../layouts/Layout.astro";
 import { MenuCatalog } from "../components/sections/MenuCatalog";
 import { resolveBrand } from "../lib/brand";
 import { getCatalog, getSiteContent } from "../lib/catalog";
+import { SITE } from "../data/site";
+import { formatHoursForCustomer, getOpenStatus } from "../lib/hours";
 import { LOCAL_MEDIA, resolveMediaKey, resolveMediaSrc } from "../lib/img";
 import { safeJsonLd } from "../lib/jsonLd";
 import { resolveSiteOrigin } from "../lib/siteUrl";
@@ -11,6 +13,7 @@ import { resolveSiteOrigin } from "../lib/siteUrl";
 const [{ categories, items }, content] = await Promise.all([getCatalog(), getSiteContent()]);
 const brand = resolveBrand(content);
 const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
+const openStatus = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
 
 // Generate lightweight 160px thumbnails for local catalog photos so /menu does not download
 // multi-megabyte full-size photos for 64px/80px squares.
@@ -106,6 +109,11 @@ const breadcrumbLd = {
       <p class="mx-auto mt-3 max-w-md text-[14px] text-white/70 sm:mt-4 sm:text-[length:var(--text-base)]">
         Precios en USD. Armá tu pedido acá y seguilo por código.
       </p>
+      {!openStatus.open && (
+        <p class="mx-auto mt-4 max-w-md bg-amber-500/10 px-3 py-2 text-[13px] leading-relaxed text-amber-100" role="status">
+          {openStatus.label}. Horario: {formatHoursForCustomer(openStatus.hoursRaw)}. Podés ver el menú; los pedidos se reciben en ese horario.
+        </p>
+      )}
     </header>
 
     <div class="mx-auto mt-6 w-[var(--container-wide)] sm:mt-10">

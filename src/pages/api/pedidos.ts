@@ -18,6 +18,7 @@ import { getUsdVesRate, toVes } from "../../lib/rates";
 import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
 import { resolveBrand } from "../../lib/brand";
+import { attachCliente } from "../../lib/clienteFicha";
 import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cupones";
 import { formatMesaLabel } from "../../lib/mesas";
 import { SITE } from "../../data/site";
@@ -316,9 +317,16 @@ export const POST: APIRoute = async ({ request }) => {
 
       if (!error && data) {
         inserted = data as { id: string; codigo: string };
+        await attachCliente(supabase, inserted.id, body.telefono, body.nombre_cliente);
         break;
       }
       lastError = error?.message || "insert failed";
+      if (lastError.includes("Sin stock")) {
+        return new Response(JSON.stringify({ ok: false, error: "Sin stock suficiente" }), {
+          status: 409,
+          headers,
+        });
+      }
       const isDup =
         error?.code === "23505" ||
         Boolean(error?.message?.includes("pedidos_codigo") || error?.message?.toLowerCase().includes("duplicate"));

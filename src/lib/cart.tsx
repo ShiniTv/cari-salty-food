@@ -70,6 +70,19 @@ function emit() {
 
 const EMPTY: CartLine[] = [];
 
+/** Last known stock by catalog id. null / missing = sin control. */
+let stockById = new Map<string, number | null>();
+
+function qtyForId(id: string, skip?: CartLine): number {
+  return lines.reduce((sum, line) => (line.id === id && line !== skip ? sum + line.qty : sum), 0);
+}
+
+function remainingFor(id: string, skip?: CartLine): number {
+  const stock = stockById.get(id);
+  if (stock == null) return 50;
+  return Math.max(0, stock - qtyForId(id, skip));
+}
+
 export const cartStore = {
   subscribe(listener: Listener) {
     ensureClientHydrated();
@@ -111,17 +124,30 @@ export const cartStore = {
       disponible: boolean;
       image?: string | null;
       modificadores?: ModifierGroup[];
+      stock?: number | null;
     }[],
   ): string[] {
     ensureClientHydrated();
     const byId = new Map(catalog.map((c) => [c.id, c]));
+    stockById = new Map(catalog.map((c) => [c.id, typeof c.stock === "number" ? c.stock : null]));
     const removed: string[] = [];
     const next: CartLine[] = [];
-    for (const line of lines) {
+    for (const raw of lines) {
+      let line = raw;
       const row = byId.get(line.id);
       if (!row || !row.disponible) {
         removed.push(line.title || line.id);
         continue;
+      }
+      const stock = typeof row.stock === "number" ? row.stock : null;
+      if (stock != null) {
+        const already = next.reduce((sum, kept) => (kept.id === line.id ? sum + kept.qty : sum), 0);
+        const room = stock - already;
+        if (room <= 0) {
+          removed.push(line.title || line.id);
+          continue;
+        }
+        if (line.qty > room) line = { ...line, qty: room };
       }
       let extraUsd = 0;
       let modificadoresLabels = line.modificadoresLabels;
@@ -151,9 +177,13 @@ export const cartStore = {
     const modKey = modifiersKey(item.modificadores);
     const existing = lines.find((l) => sameCartLine(l, item.id, item.notes || "", modKey));
     if (existing) {
-      lines = lines.map((l) => (l === existing ? { ...l, qty: Math.min(50, l.qty + item.qty) } : l));
+      const qty = Math.min(50, existing.qty + Math.min(item.qty, remainingFor(item.id)));
+      if (qty === existing.qty) return;
+      lines = lines.map((l) => (l === existing ? { ...l, qty } : l));
     } else {
-      lines = [...lines, { ...item, qty: Math.min(50, item.qty) }];
+      const qty = Math.min(50, item.qty, remainingFor(item.id));
+      if (qty <= 0) return;
+      lines = [...lines, { ...item, qty }];
     }
     emit();
     if (typeof window !== "undefined") {
@@ -165,9 +195,10 @@ export const cartStore = {
     if (qty <= 0) {
       lines = lines.filter((l) => !sameCartLine(l, id, notes, modKey));
     } else {
-      lines = lines.map((l) =>
-        sameCartLine(l, id, notes, modKey) ? { ...l, qty: Math.min(50, qty) } : l,
-      );
+      lines = lines.map((l) => {
+        if (!sameCartLine(l, id, notes, modKey)) return l;
+        return { ...l, qty: Math.max(1, Math.min(50, qty, remainingFor(id, l))) };
+      });
     }
     emit();
   },
@@ -176,9 +207,67 @@ export const cartStore = {
     lines = lines.filter((l) => !sameCartLine(l, id, notes, modKey));
     emit();
   },
+  replaceLine(
+    prev: { id: string; notes?: string; modKey?: string },
+    next: CartLine,
+  ) {
+    ensureClientHydrated();
+    const prevNotes = prev.notes || "";
+    const prevModKey = prev.modKey || "";
+    const idx = lines.findIndex((l) => sameCartLine(l, prev.id, prevNotes, prevModKey));
+    if (idx < 0) return;
+    const cleaned = (next.notes || "").trim().slice(0, 200);
+    const nextLine: CartLine = {
+      ...next,
+      qty: Math.min(50, Math.max(1, next.qty)),
+      notes: cleaned || undefined,
+    };
+    const nextModKey = modifiersKey(nextLine.modificadores);
+    const mergeAt = lines.findIndex(
+      (l, i) => i !== idx && sameCartLine(l, nextLine.id, nextLine.notes || "", nextModKey),
+    );
+    if (mergeAt >= 0) {
+      const mergedQty = Math.min(50, lines[mergeAt].qty + nextLine.qty);
+      lines = lines
+        .filter((_, i) => i !== idx)
+        .map((l) =>
+          sameCartLine(l, nextLine.id, nextLine.notes || "", nextModKey)
+            ? {
+                ...l,
+                qty: mergedQty,
+                price: nextLine.price,
+                modificadores: nextLine.modificadores,
+                modificadoresLabels: nextLine.modificadoresLabels,
+              }
+            : l,
+        );
+    } else {
+      lines = lines.map((l, i) => (i === idx ? nextLine : l));
+    }
+    emit();
+  },
+  setNotes(id: string, nextNotes: string, prevNotes = "", modKey = "") {
+    ensureClientHydrated();
+    const cleaned = nextNotes.trim().slice(0, 200);
+    const idx = lines.findIndex((l) => sameCartLine(l, id, prevNotes, modKey));
+    if (idx < 0) return;
+    const current = lines[idx];
+    if ((current.notes || "") === cleaned) return;
+    const mergeAt = lines.findIndex((l, i) => i !== idx && sameCartLine(l, id, cleaned, modKey));
+    if (mergeAt >= 0) {
+      const mergedQty = Math.min(50, lines[mergeAt].qty + current.qty);
+      lines = lines
+        .filter((_, i) => i !== idx)
+        .map((l) => (sameCartLine(l, id, cleaned, modKey) ? { ...l, qty: mergedQty } : l));
+    } else {
+      lines = lines.map((l, i) => (i === idx ? { ...l, notes: cleaned || undefined } : l));
+    }
+    emit();
+  },
   clear() {
     ensureClientHydrated();
     lines = [];
+    stockById = new Map();
     emit();
   },
 };
@@ -223,6 +312,8 @@ export function useCart() {
     add: cartStore.add,
     setQty: cartStore.setQty,
     remove: cartStore.remove,
+    setNotes: cartStore.setNotes,
+    replaceLine: cartStore.replaceLine,
     clear: cartStore.clear,
     revalidate: cartStore.revalidate,
   };

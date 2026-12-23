@@ -78,18 +78,23 @@ export function Register({
       const mKey = modifiersKey(opts?.modificadores);
       const n = opts?.notes?.trim() || undefined;
       const inc = Math.max(1, Math.min(50, opts?.qty ?? 1));
+      const stock = catalog.items.find((row) => row.id === item.id)?.stock;
       setLines((prev) => {
+        const used = prev.reduce((sum, line) => (line.id === item.id ? sum + line.qty : sum), 0);
+        const room = stock == null ? 50 : Math.max(0, stock - used);
+        const addQty = Math.min(inc, room);
+        if (addQty <= 0) return prev;
         const hit = prev.find(
           (l) => l.id === item.id && (l.notes || "") === (n || "") && modifiersKey(l.modificadores) === mKey,
         );
-        if (hit) return prev.map((l) => (l === hit ? { ...l, qty: Math.min(50, l.qty + inc) } : l));
+        if (hit) return prev.map((l) => (l === hit ? { ...l, qty: Math.min(50, l.qty + addQty) } : l));
         return [
           ...prev,
           {
             id: item.id,
             title: item.title,
             price: item.price,
-            qty: inc,
+            qty: addQty,
             notes: n,
             modificadores: opts?.modificadores,
             modificadoresLabels: opts?.modificadoresLabels,
@@ -97,7 +102,7 @@ export function Register({
         ];
       });
     },
-    [],
+    [catalog.items],
   );
 
   const add = useCallback(
@@ -115,10 +120,16 @@ export function Register({
   const setQty = useCallback((index: number, delta: number) => {
     setLines((prev) =>
       prev
-        .map((l, i) => (i === index ? { ...l, qty: Math.min(50, l.qty + delta) } : l))
+        .map((l, i) => {
+          if (i !== index) return l;
+          const stock = catalog.items.find((row) => row.id === l.id)?.stock;
+          const used = prev.reduce((sum, line, lineIndex) => (line.id === l.id && lineIndex !== index ? sum + line.qty : sum), 0);
+          const room = stock == null ? 50 : Math.max(0, stock - used);
+          return { ...l, qty: Math.min(50, room, l.qty + delta) };
+        })
         .filter((l) => l.qty > 0),
     );
-  }, []);
+  }, [catalog.items]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();

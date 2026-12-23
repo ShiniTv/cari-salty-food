@@ -67,12 +67,6 @@ export function bindToastChrome() {
     const title = e.detail?.title || "Producto";
     const live = document.getElementById("cart-live");
     if (live) live.textContent = `${title} agregado al pedido`;
-    showToast({
-      label: `${title} agregado`,
-      kind: "success",
-      actionLabel: "Ver pedido",
-      onAction: () => window.dispatchEvent(new CustomEvent("cari:cart-open")),
-    });
   }) as EventListener);
 
   window.addEventListener("cari:toast", ((e: CustomEvent) => {

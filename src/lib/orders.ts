@@ -97,6 +97,10 @@ export type CatalogPriceRow = {
   disponible: boolean;
   imagen_url?: string | null;
   modificadores?: ModifierGroup[];
+  /** null/undefined = sin control de stock. */
+  stock?: number | null;
+  kind?: "item" | "combo";
+  componentes?: { id: string; qty: number; title?: string; stock?: number | null; disponible?: boolean }[];
 };
 
 export type RecalculateOptions = {
@@ -110,7 +114,16 @@ export type RecalculateOptions = {
 
 export type RecalculateOk = {
   ok: true;
-  items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[];
+  items: {
+    id: string;
+    title: string;
+    price: number;
+    qty: number;
+    notes?: string;
+    image?: string | null;
+    kind?: "item" | "combo";
+    componentes?: { id: string; qty: number; title?: string }[];
+  }[];
   subtotal: number;
   descuento: number;
   descuento_pct: number;
@@ -125,13 +138,24 @@ export function recalculatePedido(
   opts: RecalculateOptions = {},
 ): RecalculateOk | { ok: false; error: string } {
   const byId = new Map(catalog.map((c) => [c.id, c]));
-  const items: { id: string; title: string; price: number; qty: number; notes?: string; image?: string | null }[] = [];
+  const items: RecalculateOk["items"] = [];
   let subtotal = 0;
 
   for (const line of lines) {
     const row = byId.get(line.id);
     if (!row) return { ok: false, error: `Ítem no válido: ${line.id}` };
     if (!row.disponible) return { ok: false, error: `Ítem no disponible: ${row.titulo}` };
+    if (row.stock != null && line.qty > row.stock) {
+      return { ok: false, error: `Sin stock suficiente: ${row.titulo}` };
+    }
+    if (row.kind === "combo") {
+      for (const comp of row.componentes ?? []) {
+        if (comp.disponible === false) return { ok: false, error: `Combo no disponible: ${row.titulo}` };
+        if (comp.stock != null && line.qty * comp.qty > comp.stock) {
+          return { ok: false, error: `Sin stock suficiente: ${row.titulo}` };
+        }
+      }
+    }
     const basePrice = Number(row.precio);
     if (!Number.isFinite(basePrice) || basePrice < 0) return { ok: false, error: "Precio inválido en catálogo" };
 
@@ -148,6 +172,12 @@ export function recalculatePedido(
       qty: line.qty,
       notes,
       image: row.imagen_url || null,
+      ...(row.kind === "combo"
+        ? {
+            kind: "combo" as const,
+            componentes: (row.componentes ?? []).map((c) => ({ id: c.id, qty: c.qty, title: c.title })),
+          }
+        : {}),
     });
     subtotal += price * line.qty;
   }

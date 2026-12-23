@@ -96,6 +96,8 @@ export type Database = {
           alt_text: string | null;
           media_id: string | null;
           modificadores: unknown;
+          stock: number | null;
+          disponible_manual: boolean;
           updated_at: string;
         };
         Insert: {
@@ -103,6 +105,8 @@ export type Database = {
           categoria: string;
           titulo: string;
           precio: number;
+          stock?: number | null;
+          disponible_manual?: boolean;
           descripcion?: string | null;
           imagen_url?: string | null;
           disponible?: boolean;
@@ -167,6 +171,10 @@ export type Database = {
           en_camino_at: string | null;
           entregado_at: string | null;
           cobrado_entrega_at: string | null;
+          recall_at: string | null;
+          recall_por: string | null;
+          stock_reservado: boolean;
+          cliente_id: string | null;
           lat: number | null;
           lng: number | null;
           referencia: string | null;
@@ -211,6 +219,10 @@ export type Database = {
           en_camino_at?: string | null;
           entregado_at?: string | null;
           cobrado_entrega_at?: string | null;
+          recall_at?: string | null;
+          recall_por?: string | null;
+          stock_reservado?: boolean;
+          cliente_id?: string | null;
           lat?: number | null;
           lng?: number | null;
           referencia?: string | null;
@@ -321,6 +333,115 @@ export type Database = {
           notas?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["caja_turnos"]["Insert"]>;
+        Relationships: [];
+      };
+      caja_pin: {
+        Row: {
+          user_id: string;
+          pin_hash: string;
+          intentos: number;
+          bloqueado_hasta: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          pin_hash: string;
+          intentos?: number;
+          bloqueado_hasta?: string | null;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["caja_pin"]["Insert"]>;
+        Relationships: [];
+      };
+      clientes: {
+        Row: {
+          id: string;
+          telefono: string;
+          nombre: string | null;
+          notas: string | null;
+          creado_at: string;
+        };
+        Insert: {
+          id?: string;
+          telefono: string;
+          nombre?: string | null;
+          notas?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["clientes"]["Insert"]>;
+        Relationships: [];
+      };
+      combos: {
+        Row: {
+          id: string;
+          titulo: string;
+          descripcion: string | null;
+          precio: number;
+          categoria: string;
+          imagen_url: string | null;
+          disponible: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          titulo: string;
+          descripcion?: string | null;
+          precio: number;
+          categoria: string;
+          imagen_url?: string | null;
+          disponible?: boolean;
+        };
+        Update: Partial<Database["public"]["Tables"]["combos"]["Insert"]>;
+        Relationships: [];
+      };
+      combo_componentes: {
+        Row: {
+          combo_id: string;
+          item_id: string;
+          cantidad: number;
+        };
+        Insert: {
+          combo_id: string;
+          item_id: string;
+          cantidad: number;
+        };
+        Update: Partial<Database["public"]["Tables"]["combo_componentes"]["Insert"]>;
+        Relationships: [];
+      };
+      stock_movimientos: {
+        Row: {
+          id: string;
+          item_id: string;
+          delta: number;
+          motivo: string;
+          pedido_id: string | null;
+          usuario_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          item_id: string;
+          delta: number;
+          motivo: string;
+          pedido_id?: string | null;
+          usuario_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["stock_movimientos"]["Insert"]>;
+        Relationships: [];
+      };
+      caja_desbloqueo: {
+        Row: {
+          user_id: string;
+          token_hash: string;
+          expires_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          token_hash: string;
+          expires_at: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["caja_desbloqueo"]["Insert"]>;
         Relationships: [];
       };
       site_content: {

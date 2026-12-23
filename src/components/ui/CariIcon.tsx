@@ -19,6 +19,7 @@ import {
   Image,
   Info,
   LayoutGrid,
+  Lock,
   LogOut,
   MapPin,
   Menu,
@@ -78,6 +79,7 @@ export const CARI_ICONS = {
   volume: Volume2,
   volumeOff: VolumeX,
   logout: LogOut,
+  lock: Lock,
 } as const satisfies Record<string, IconNode>;
 
 export type CariIconName = keyof typeof CARI_ICONS;

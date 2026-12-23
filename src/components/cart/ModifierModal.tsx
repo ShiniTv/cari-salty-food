@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { MenuItem } from "../../data/menu";
 import { formatPrice } from "../../data/menu";
 import {
+  modifiersKey,
   validateAndPriceModifiers,
   type ModifierGroup,
   type SelectedModifier,
@@ -15,9 +16,17 @@ type ModifierModalItem = Pick<MenuItem, "id" | "title" | "price" | "modificadore
   description?: string;
 };
 
+type ModifierModalInitial = {
+  modificadores?: SelectedModifier[];
+  notes?: string;
+  qty?: number;
+};
+
 type Props = {
   item: ModifierModalItem;
   open: boolean;
+  initial?: ModifierModalInitial | null;
+  mode?: "add" | "edit";
   onClose: () => void;
   onConfirm: (result: {
     qty: number;
@@ -28,13 +37,18 @@ type Props = {
   }) => void;
 };
 
-export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
+export function ModifierModal({ item, open, initial, mode = "add", onClose, onConfirm }: Props) {
   const groups: ModifierGroup[] = useMemo(() => item.modificadores ?? [], [item.modificadores]);
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [notes, setNotes] = useState("");
   const [qty, setQty] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  const initialKey = initial
+    ? `${initial.qty ?? ""}|${initial.notes ?? ""}|${modifiersKey(initial.modificadores)}`
+    : "";
 
   const { keyboardInset } = useModalLock({
     open,
@@ -45,19 +59,29 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
 
   useEffect(() => {
     if (!open) return;
+    const seed = initialRef.current;
+    const next: Record<string, string[]> = {};
+    for (const sel of seed?.modificadores ?? []) {
+      const group = groups.find((g) => g.id === sel.groupId);
+      if (!group) continue;
+      const option = group.opciones.find((o) => o.id === sel.optionId && o.disponible !== false);
+      if (!option) continue;
+      const current = next[group.id] ?? [];
+      if (current.includes(option.id) || current.length >= group.max) continue;
+      next[group.id] = [...current, option.id];
+    }
     // Pre-select first available option for required single-choice groups
-    const initial: Record<string, string[]> = {};
     for (const g of groups) {
-      if (g.requerido && g.max === 1) {
+      if (g.requerido && g.max === 1 && !(next[g.id]?.length)) {
         const first = g.opciones.find((o) => o.disponible !== false);
-        if (first) initial[g.id] = [first.id];
+        if (first) next[g.id] = [first.id];
       }
     }
-    setSelected(initial);
-    setNotes("");
-    setQty(1);
+    setSelected(next);
+    setNotes((seed?.notes || "").slice(0, 200));
+    setQty(Math.min(50, Math.max(1, seed?.qty ?? 1)));
     setError(null);
-  }, [open, groups]);
+  }, [open, groups, initialKey]);
 
   const flatSelected = useMemo<SelectedModifier[]>(() => {
     const out: SelectedModifier[] = [];
@@ -142,7 +166,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label={`Personalizar ${item.title}`}
+        aria-label={mode === "edit" ? `Editar ${item.title}` : `Personalizar ${item.title}`}
         className="flex max-h-[90dvh] w-full max-w-lg flex-col border border-white/15 bg-[#121212] text-white shadow-2xl focus:outline-none"
         style={keyboardInset > 0 ? { maxHeight: `calc(100dvh - ${keyboardInset + 16}px)` } : undefined}
       >
@@ -251,7 +275,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
             </span>
             <input
               type="text"
-              maxLength={140}
+              maxLength={200}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ej: Sin cebolla, salsa aparte…"
@@ -283,7 +307,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
             <button
               type="button"
               aria-label="Sumar cantidad"
-              onClick={() => setQty((q) => Math.min(20, q + 1))}
+              onClick={() => setQty((q) => Math.min(50, q + 1))}
               className="flex h-full w-11 items-center justify-center text-white/75 hover:text-white sm:w-10"
             >
               <CariIcon name="plus" size={14} />
@@ -295,7 +319,7 @@ export function ModifierModal({ item, open, onClose, onConfirm }: Props) {
             onClick={handleConfirm}
             className="flex min-h-11 flex-1 items-center justify-center gap-2 bg-[var(--color-orange)] px-4 text-[14px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.99]"
           >
-            Agregar · {formatPrice(lineTotal)}
+            {mode === "edit" ? "Guardar" : "Agregar"} · {formatPrice(lineTotal)}
           </button>
         </footer>
       </div>

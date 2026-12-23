@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
 import { cobrarStaffPedidos, deleteStaffPedido, labelMetodoPago, nextPosStep, type MetodoPago } from "../../lib/pos";
+import { cajaAuthHeaders } from "../../lib/cajaPinClient";
 import { isValidPedidoCodigo } from "../../lib/portalPrivacy";
 import { CobroPanel } from "../pos/CobroPanel";
 import { printPedidoTicket } from "../../lib/printTicket";
@@ -436,10 +437,23 @@ export function PedidosDesk({
     if (needsMotivo) patch.motivo = motivo;
     else if (p.motivo) patch.motivo = null;
     setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
-    const { error: err } = await supabase.from("pedidos").update(patch).eq("id", p.id);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setChangingId(null);
+      error("Sesión expirada. Volvé a entrar.");
+      setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...p } : x)));
+      return;
+    }
+    const res = await fetch("/api/pos/pedidos/estado", {
+      method: "PATCH",
+      headers: cajaAuthHeaders(token, true),
+      body: JSON.stringify({ id: p.id, estado, ...(needsMotivo ? { motivo } : {}) }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
     setChangingId(null);
-    if (err) {
-      error(`No se pudo actualizar ${p.codigo}. Reintentá.`);
+    if (!res.ok || !json?.ok) {
+      error(json?.error || `No se pudo actualizar ${p.codigo}. Reintentá.`);
       setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...p } : x)));
       return;
     }
@@ -458,7 +472,7 @@ export function PedidosDesk({
     try {
       const res = await fetch("/api/pos/repartidores", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: cajaAuthHeaders(token, true),
         body: JSON.stringify({ pedido_id: p.id, repartidor_id: repartidorId }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;

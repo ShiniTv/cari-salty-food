@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { cartLineSchema, type PedidoEstado } from "./orders";
 import { isValidPedidoCodigo } from "./portalPrivacy";
+import { cajaAuthHeaders } from "./cajaPinClient";
 
 export const POS_TIPOS = ["local", "pickup", "delivery"] as const;
 export type PosTipo = (typeof POS_TIPOS)[number];
@@ -186,10 +187,7 @@ export async function cobrarStaffPedidos(
   try {
     const res = await fetch("/api/pos/cobrar", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers: cajaAuthHeaders(token, true),
       body: JSON.stringify({ pedido_ids: pedidoIds, metodo_pago: metodo }),
     });
     const json = (await res.json().catch(() => null)) as {
@@ -213,10 +211,7 @@ export async function deleteStaffPedido(
   try {
     const res = await fetch("/api/pos/pedidos", {
       method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers: cajaAuthHeaders(token, true),
       body: JSON.stringify({ codigo }),
     });
     const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;

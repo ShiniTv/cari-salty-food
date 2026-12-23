@@ -6,6 +6,7 @@ import type { CartLine } from "./whatsapp";
 const ACTIVE_ORDER_KEY = "cari-active-order-v1";
 const ACTIVE_ORDER_DISMISSED_KEY = "cari-active-order-dismissed-v1";
 const CHECKOUT_DRAFT_KEY = "cari-checkout-draft-v1";
+const CUSTOMER_PROFILE_KEY = "cari-customer-v1";
 const CHECKOUT_OPEN_KEY = "cari-checkout-open-v1";
 const PAYMENT_DRAFT_PREFIX = "cari-payment-draft-v1:";
 const JUST_CREATED_KEY = "cari-just-created-order-v1";
@@ -390,6 +391,81 @@ export function saveCheckoutDraft(
 export function clearCheckoutDraft(): void {
   safeRemove("local", CHECKOUT_DRAFT_KEY);
   safeRemove("session", CHECKOUT_OPEN_KEY);
+}
+
+export interface CustomerProfile {
+  nombre: string;
+  telefono: string;
+  direccion: string;
+  zonaId: string;
+  referencia: string;
+  tipo: "delivery" | "pickup";
+  pin: LatLng | null;
+  savedAt: number;
+}
+
+function clip(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+export function readCustomerProfile(): CustomerProfile | null {
+  const raw = safeGet("local", CUSTOMER_PROFILE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    const nombre = clip(parsed.nombre, 80);
+    const telefono = clip(parsed.telefono, 30);
+    const direccion = clip(parsed.direccion, 240);
+    if (!nombre && !telefono && !direccion) {
+      safeRemove("local", CUSTOMER_PROFILE_KEY);
+      return null;
+    }
+    const rawPin = parsed.pin as { lat?: number; lng?: number } | null | undefined;
+    const pin: LatLng | null =
+      rawPin && isValidLatLng({ lat: rawPin.lat, lng: rawPin.lng })
+        ? { lat: rawPin.lat as number, lng: rawPin.lng as number }
+        : null;
+    const savedAt = typeof parsed.savedAt === "number" && Number.isFinite(parsed.savedAt)
+      ? parsed.savedAt
+      : 0;
+    return {
+      nombre,
+      telefono,
+      direccion,
+      zonaId: clip(parsed.zonaId, 80),
+      referencia: clip(parsed.referencia, 240),
+      tipo: parsed.tipo === "pickup" ? "pickup" : "delivery",
+      pin,
+      savedAt,
+    };
+  } catch {
+    safeRemove("local", CUSTOMER_PROFILE_KEY);
+    return null;
+  }
+}
+
+export function saveCustomerProfile(
+  input: Omit<CustomerProfile, "savedAt">,
+  now = Date.now(),
+): void {
+  const nombre = clip(input.nombre, 80);
+  const telefono = clip(input.telefono, 30);
+  const direccion = clip(input.direccion, 240);
+  if (!nombre && !telefono && !direccion) return;
+  const pin =
+    input.pin && isValidLatLng(input.pin) ? { lat: input.pin.lat, lng: input.pin.lng } : null;
+  const payload: CustomerProfile = {
+    nombre,
+    telefono,
+    direccion,
+    zonaId: clip(input.zonaId, 80),
+    referencia: clip(input.referencia, 240),
+    tipo: input.tipo === "pickup" ? "pickup" : "delivery",
+    pin,
+    savedAt: now,
+  };
+  safeSet("local", CUSTOMER_PROFILE_KEY, JSON.stringify(payload));
 }
 
 export function readCheckoutWasOpen(): boolean {

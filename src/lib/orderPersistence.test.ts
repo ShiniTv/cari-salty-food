@@ -8,10 +8,12 @@ import {
   JUST_CREATED_TTL_MS,
   ORDER_PERSISTENCE_TTL_MS,
   readCheckoutDraft,
+  readCustomerProfile,
   readCheckoutWasOpen,
   readJustCreatedOrder,
   readPaymentDraft,
   saveCheckoutDraft,
+  saveCustomerProfile,
   saveJustCreatedOrder,
   savePaymentDraft,
   setCheckoutWasOpen,
@@ -198,6 +200,49 @@ describe("orderPersistence", () => {
 
       const expired = readCheckoutDraft(now + ORDER_PERSISTENCE_TTL_MS + 1000);
       expect(expired).toBeNull();
+    });
+  });
+
+  describe("customer profile", () => {
+    it("survives checkout draft clear and ignores invalid pins", () => {
+      const now = Date.now();
+      saveCustomerProfile(
+        {
+          nombre: "  María  ",
+          telefono: "04261234567",
+          direccion: "Av. Principal #10",
+          zonaId: "zona-centro",
+          referencia: "Portón negro",
+          tipo: "delivery",
+          pin: { lat: 0, lng: 0 },
+        },
+        now,
+      );
+      saveCheckoutDraft(
+        {
+          sheetView: 3,
+          tipo: "delivery",
+          zonaId: "zona-centro",
+          direccion: "Av. Principal #10",
+          pin: null,
+          referencia: "",
+          nombre: "María",
+          telefono: "04261234567",
+          notas: "",
+          cuponInput: "",
+          cuponApplied: null,
+        },
+        now,
+      );
+
+      clearCheckoutDraft();
+      expect(readCheckoutDraft(now + 1000)).toBeNull();
+      const profile = readCustomerProfile();
+      expect(profile?.nombre).toBe("María");
+      expect(profile?.telefono).toBe("04261234567");
+      expect(profile?.direccion).toBe("Av. Principal #10");
+      expect(profile?.pin).toBeNull();
+      expect(profile?.tipo).toBe("delivery");
     });
   });
 

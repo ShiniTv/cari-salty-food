@@ -9,6 +9,7 @@ export type CatalogItem = {
   image: string | null;
   category: string;
   modificadores?: ModifierGroup[];
+  stock?: number | null;
 };
 
 export type DeliveryZona = { id: string; nombre: string; costo_usd: number };

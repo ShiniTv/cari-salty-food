@@ -16,6 +16,7 @@ import { Badge, Card, EmptyState } from "./ui";
 import { LiveMap, type MapMarker } from "../map/LiveMap";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
+import { cajaAuthHeaders } from "../../lib/cajaPinClient";
 import { GmRepartoSkeleton } from "../ui/Skeletons";
 
 type Profile = { user_id: string; display_name: string | null };
@@ -230,7 +231,7 @@ export function RepartoPanel({
     try {
       const res = await fetch("/api/pos/repartidores", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: cajaAuthHeaders(token, true),
         body: JSON.stringify({ pedido_id: pedidoId, repartidor_id: repartidorId }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
