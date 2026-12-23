@@ -9,7 +9,7 @@ import {
   normalizeOrderPrefix,
   resolveBrand,
 } from "../../lib/brand";
-import { Card, Spinner, inputClass, labelClass } from "./ui";
+import { Card, Segmented, Spinner, inputClass, labelClass } from "./ui";
 import { GmMarcaSkeleton } from "../ui/Skeletons";
 
 type Props = {
@@ -51,6 +51,7 @@ export function MarcaPanel({
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<BrandDraft | null>(null);
+  const [section, setSection] = useState<"identidad" | "contacto" | "ticket">("identidad");
   const [draft, setDraft] = useState<BrandDraft>(() => {
     const b = resolveBrand();
     return {
@@ -235,16 +236,32 @@ export function MarcaPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-    <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 pb-6">
-      <div className="grid gap-4 lg:grid-cols-[1.35fr_0.9fr]">
-        <Card className="min-w-0 p-4 sm:p-5">
-          <form id="marca-form" onSubmit={save} className="space-y-4">
-            <section>
-            <div className="mb-4 border-b border-white/10 pb-3">
-            <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Identidad</h2>
-            <p className="mt-1 text-[12px] text-white/55">
-              Nombre, color principal, logo y prefijo de pedidos.
-            </p>
+    <div className="shrink-0 py-2 min-[1100px]:hidden">
+      <Segmented
+        label="Sección de marca"
+        value={section}
+        onChange={setSection}
+        options={[
+          { id: "identidad", label: "Identidad" },
+          { id: "contacto", label: "Contacto" },
+          { id: "ticket", label: "Ticket" },
+        ]}
+      />
+    </div>
+    <form
+      id="marca-form"
+      onSubmit={save}
+      onInvalid={(e) => {
+        const host = (e.target as HTMLElement).closest("[data-marca-section]");
+        const id = host?.getAttribute("data-marca-section");
+        if (id === "identidad" || id === "contacto" || id === "ticket") setSection(id);
+      }}
+      className="grid min-h-0 flex-1 gap-3 overflow-y-auto max-[1099px]:md:grid-cols-[minmax(0,1fr)_16rem] max-[1099px]:md:overflow-hidden min-[1100px]:grid-cols-3 min-[1100px]:overflow-hidden"
+    >
+        <Card className={`min-h-0 min-w-0 overflow-y-auto p-3 ${section === "identidad" ? "" : "hidden min-[1100px]:block"}`}>
+            <section data-marca-section="identidad">
+            <div className="mb-2 border-b border-white/10 pb-2">
+            <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Identidad</h2>
           </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
@@ -280,7 +297,7 @@ export function MarcaPanel({
                 />
               </label>
               <label className="block">
-                <span className={labelClass}>Prefijo de pedidos (2–6 letras)</span>
+                <span className={labelClass}>Prefijo de pedidos</span>
                 <input
                   required
                   maxLength={6}
@@ -341,7 +358,7 @@ export function MarcaPanel({
             {/* Logo */}
             <div className="space-y-2 border-t border-white/10 pt-3">
               <label className="block">
-                <span className={labelClass}>Logo (URL opcional — vacío usa tipografía)</span>
+                <span className={labelClass}>Logo (URL opcional)</span>
                 <input
                   type="text"
                   value={draft.logo_url}
@@ -377,12 +394,14 @@ export function MarcaPanel({
             </div>
 
             </section>
+        </Card>
 
-            <section>
-            <div className="mb-3 border-b border-white/10 pb-2">
-              <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Contacto</h2>
+        <Card className={`min-h-0 min-w-0 space-y-3 overflow-y-auto p-3 ${section === "identidad" ? "hidden min-[1100px]:block" : ""}`}>
+            <section data-marca-section="contacto" className={section === "contacto" ? "" : "hidden min-[1100px]:block"}>
+            <div className="mb-2 border-b border-white/10 pb-2">
+              <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Contacto</h2>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5 sm:grid-cols-2">
               <label className="block">
                 <span className={labelClass}>WhatsApp del local</span>
                 <input
@@ -413,7 +432,7 @@ export function MarcaPanel({
                 />
               </label>
               <label className="block">
-                <span className={labelClass}>Estado / Provincia</span>
+                <span className={labelClass}>Estado</span>
                 <input
                   maxLength={80}
                   value={draft.estado}
@@ -422,7 +441,7 @@ export function MarcaPanel({
                 />
               </label>
               <label className="block sm:col-span-2">
-                <span className={labelClass}>Dirección física / Domicilio fiscal</span>
+                <span className={labelClass}>Dirección</span>
                 <input
                   maxLength={200}
                   value={draft.direccion}
@@ -434,17 +453,11 @@ export function MarcaPanel({
 
             </section>
 
-            <section className="space-y-3">
+            <section data-marca-section="ticket" className={`space-y-2 ${section === "ticket" ? "" : "hidden min-[1100px]:block"}`}>
               <div className="border-b border-white/10 pb-2">
-                <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Ticket</h2>
-                <p className="mt-0.5 text-[11px] text-white/55">
-                  Datos fiscales y ticket térmico (Venezuela)
-                </p>
-                <p className="mt-0.5 text-[11px] text-white/45">
-                  Se imprimen en el encabezado de cada Nota de Entrega, Pre-cuenta y reporte Excel/PDF.
-                </p>
+                <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Ticket</h2>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5 sm:grid-cols-2">
                 <label className="block">
                   <span className={labelClass}>Razón social</span>
                   <input
@@ -488,7 +501,7 @@ export function MarcaPanel({
                   </select>
                 </label>
                 <label className="block">
-                  <span className={labelClass}>Ancho de impresora térmica</span>
+                  <span className={labelClass}>Ancho del ticket</span>
                   <select
                     value={draft.ancho_ticket}
                     onChange={(e) => set("ancho_ticket", e.target.value as "80mm" | "58mm")}
@@ -499,7 +512,7 @@ export function MarcaPanel({
                   </select>
                 </label>
                 <label className="block">
-                  <span className={labelClass}>Mensaje al pie del ticket</span>
+                  <span className={labelClass}>Pie del ticket</span>
                   <input
                     maxLength={120}
                     value={draft.pie_ticket}
@@ -510,16 +523,14 @@ export function MarcaPanel({
                 </label>
               </div>
             </section>
-          </form>
         </Card>
 
-        {/* Live preview */}
-        <div className="space-y-3">
-          <Card className="p-4">
+        <div className="min-h-0 min-w-0">
+          <Card className="p-3">
             <p className="text-[10px] font-semibold uppercase tracking-widest text-white/40">
               Vista previa en vivo
             </p>
-            <div className="mt-3 border border-white/10 bg-[#0a0a0a] p-4">
+            <div className="mt-2 border border-white/10 bg-[#0a0a0a] p-3">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 {draft.logo_url.trim() ? (
                   <img
@@ -557,20 +568,8 @@ export function MarcaPanel({
               </div>
             </div>
           </Card>
-
-          <Card className="p-4 text-[12px] text-white/55">
-            <p className="font-semibold text-white">Listo para vender a nuevos clientes</p>
-            <p className="mt-1 leading-relaxed">
-              Al desplegar este sistema para un nuevo local, solo configurás esta pantalla, sus{" "}
-              <strong className="text-white/80">Métodos de pago</strong>,{" "}
-              <strong className="text-white/80">Zonas de delivery</strong> y su{" "}
-              <strong className="text-white/80">Menú</strong>. Cuando el cliente adquiera su dominio propio,
-              se conecta en Vercel en 2 minutos.
-            </p>
-          </Card>
         </div>
-      </div>
-    </div>
+    </form>
     <div className="sticky bottom-0 flex shrink-0 items-center justify-between gap-3 border-t border-white/10 bg-[var(--color-bg)]/95 px-1 py-2.5 backdrop-blur">
       <p className="text-[12px] text-white/65">{dirty ? "Hay cambios sin guardar" : "Marca al día"}</p>
       <button

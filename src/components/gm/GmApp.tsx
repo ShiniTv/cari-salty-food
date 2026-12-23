@@ -1461,11 +1461,10 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               formLabel="+ Nuevo ítem"
               count={items.length}
               form={
-                <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+                <div className="md:min-h-0 md:overflow-hidden">
                 <Card className="p-3">
-                <div className="mb-3 border-b border-white/10 pb-2">
+                <div className="mb-2 border-b border-white/10 pb-2">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nuevo ítem</h2>
-                  <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Creá un producto y mirá el resultado en vivo</p>
                 </div>
                 <form onSubmit={createItem} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -1545,8 +1544,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </button>
                   </form>
 
-                  <div className="mt-3 border-t border-white/10 pt-3">
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="mt-2 border-t border-white/10 pt-2">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
                       <p className="font-display text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         Vista previa
                       </p>
@@ -1560,21 +1559,21 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                         ]}
                       />
                     </div>
-                    <div className={`border border-white/10 bg-[var(--color-bg)] ${previewMode === "mobile" ? "mx-auto max-w-[11rem]" : ""}`}>
+                    <div className={`flex gap-2 border border-white/10 bg-[var(--color-bg)] p-1.5 ${previewMode === "mobile" ? "mx-auto max-w-[14rem]" : ""}`}>
                       <PhotoPicker
                         image={newItem.imagen || undefined}
                         alt={newItem.titulo || "nuevo ítem"}
                         onChange={(f) => void previewItemPhoto(f)}
-                        className="aspect-[16/9] w-full"
+                        className="h-16 w-16"
                       />
-                      <div className="px-2.5 py-2">
+                      <div className="min-w-0 flex-1 py-0.5">
                         <p className="truncate text-[13px] font-semibold leading-tight text-white">
                           {newItem.titulo || "Nombre del ítem"}
                         </p>
                         <p className="mt-0.5 truncate text-[10px] uppercase tracking-wider text-[var(--color-muted)]">
                           {categories.find((c) => c.id === newItem.categoria)?.nombre || "Categoría"}
                         </p>
-                        <div className="mt-1.5 flex items-center justify-between">
+                        <div className="mt-1 flex items-center justify-between gap-2">
                           <span className="text-[13px] font-semibold text-[var(--color-orange)]">${newItem.precio}</span>
                           <span className="text-[10px] uppercase tracking-wider text-emerald-300/80">Disponible</span>
                         </div>
@@ -1870,11 +1869,10 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               formLabel="+ Nueva promo"
               count={promos.length}
               form={
-                <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+                <div className="md:min-h-0 md:overflow-hidden">
                   <Card className="p-3">
-                  <div className="mb-3 border-b border-white/10 pb-2">
+                  <div className="mb-2 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva promo</h2>
-                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Banner en vivo para la portada</p>
                   </div>
                   <form onSubmit={savePromo} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -1954,8 +1952,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </button>
                   </form>
 
-                  <div className="mt-3 border-t border-white/10 pt-3">
-                    <p className="mb-2 font-display text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
+                  <div className="mt-2 border-t border-white/10 pt-2">
+                    <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">
                       Vista previa
                     </p>
                     <PromoBannerPreview
@@ -2081,7 +2079,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           )}
 
           {tab === "marca" && supabase && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-2 md:pr-3">
               <Suspense fallback={<GmMarcaSkeleton />}>
                 <MarcaPanel
                   supabase={supabase}
@@ -2268,11 +2266,10 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               formLabel="+ Nueva reseña"
               count={resenas.length}
               form={
-              <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+              <div className="md:min-h-0 md:overflow-hidden">
                 <Card className="p-3">
-                  <div className="mb-3 border-b border-white/10 pb-2">
+                  <div className="mb-2 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva reseña</h2>
-                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">Va a la sección Calificación de la home</p>
                   </div>
                   <form onSubmit={createResena} className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -2584,7 +2581,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                           </span>
                           <textarea
                             className={compactField}
-                            rows={row.field_key === "instrucciones" ? 3 : 2}
+                            rows={2}
                             value={row.value_text || ""}
                             onChange={(e) => setContentValue(row.section_key, row.field_key, e.target.value)}
                           />
@@ -2640,7 +2637,9 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                           <div
                             key={cat.id}
                             className={`relative overflow-hidden bg-[var(--color-tile)] ${
-                              big ? "min-h-[160px] sm:col-span-2 sm:row-span-2 sm:min-h-[200px]" : "min-h-[88px] sm:min-h-[96px]"
+                              big
+                                ? "col-span-2 min-h-[160px] sm:row-span-2 sm:min-h-[200px]"
+                                : "min-h-[7.5rem] sm:min-h-[96px]"
                             }`}
                           >
                             <button

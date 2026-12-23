@@ -364,19 +364,26 @@ export function GmRepartoSkeleton() {
 /** GM MarcaPanel form + live preview skeleton. */
 export function GmMarcaSkeleton() {
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]" role="status">
-      <div className="space-y-4 border border-white/[0.08] bg-[var(--color-panel)] p-5">
-        <SkeletonBar className="h-5 w-48" />
-        <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid min-h-0 flex-1 gap-3 max-[1099px]:md:grid-cols-[minmax(0,1fr)_16rem] min-[1100px]:grid-cols-3" role="status">
+      <div className="space-y-3 border border-white/[0.08] bg-[var(--color-panel)] p-3">
+        <SkeletonBar className="h-4 w-28" />
+        <div className="grid gap-2 sm:grid-cols-2">
           {Array.from({ length: 6 }).map((_, i) => (
-            <SkeletonBar key={i} className="h-11 w-full" />
+            <SkeletonBar key={i} className="h-9 w-full" />
           ))}
         </div>
       </div>
-      <div className="space-y-4 border border-white/[0.08] bg-[var(--color-panel)] p-5">
+      <div className="hidden space-y-3 border border-white/[0.08] bg-[var(--color-panel)] p-3 min-[1100px]:block">
+        <SkeletonBar className="h-4 w-24" />
+        <div className="grid gap-2 sm:grid-cols-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <SkeletonBar key={i} className="h-9 w-full" />
+          ))}
+        </div>
+      </div>
+      <div className="space-y-3 border border-white/[0.08] bg-[var(--color-panel)] p-3">
         <SkeletonBar className="h-4 w-28" />
-        <SkeletonBar className="h-36 w-full" />
-        <SkeletonBar className="h-10 w-full" />
+        <SkeletonBar className="h-28 w-full" />
       </div>
       <span className="sr-only">Cargando identidad de marca</span>
     </div>
