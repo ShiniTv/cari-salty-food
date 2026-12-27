@@ -40,10 +40,10 @@ test.describe("Staff circuit", () => {
 
       const productos = page.getByRole("region", { name: "Productos" });
       // Skip category chips ("Categoría: …"); product tiles always include a $ price.
-      const firstProduct = productos.getByRole("button", { name: /\$\d/ }).first();
+      const firstProduct = productos.getByRole("button", { name: /(\$\s*\d|\d\s*\$)/ }).first();
       await expect(firstProduct).toBeVisible({ timeout: 20000 });
       const rawName = ((await firstProduct.getAttribute("aria-label")) ?? (await firstProduct.innerText())).trim();
-      const producto = rawName.replace(/\s*\$[\d.,]+\s*$/, "").trim();
+      const producto = rawName.replace(/\s*(?:\$\s*[\d.,]+|[\d.,]+\s*\$)\s*$/, "").trim();
       expect(producto).not.toBe("");
 
       await firstProduct.click();
@@ -53,8 +53,13 @@ test.describe("Staff circuit", () => {
 
       await ticket.getByRole("button", { name: "En local", exact: true }).click();
       const mesaSelect = ticket.locator('select[aria-label="Mesa"]');
+      const mesaButton = ticket.getByRole("button", { name: "Mesa", exact: true });
       let expectedMesa = "Mesa E2E";
-      if (await mesaSelect.isVisible().catch(() => false)) {
+      if (await mesaButton.isVisible().catch(() => false)) {
+        await mesaButton.click();
+        await page.getByRole("listbox", { name: "Mesa" }).getByRole("option").nth(1).click();
+        expectedMesa = "Mesa ";
+      } else if (await mesaSelect.isVisible().catch(() => false)) {
         const firstOpt = await mesaSelect.locator("option").nth(1).getAttribute("value");
         if (firstOpt) {
           await mesaSelect.selectOption(firstOpt);

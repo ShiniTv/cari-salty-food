@@ -43,7 +43,7 @@ test.describe("GM panel", () => {
 
     const card = page.locator("li").filter({ has: page.locator(`input[value="${title}"]`) });
     await expect(card).toHaveCount(1, { timeout: 15000 });
-    await expect(card.locator("input[type=number]")).toHaveValue("7.5");
+    await expect(card.locator("input[type=number]")).toHaveValue("7.50");
 
     // Waiting on the "Guardado" badge is not enough: it is already lit from creating
     // the item, so the reload below could outrun the price write. Wait for the write.
@@ -58,12 +58,12 @@ test.describe("GM panel", () => {
     await page.reload();
     const persisted = page.locator("li").filter({ has: page.locator(`input[value="${title}"]`) });
     await expect(persisted).toHaveCount(1, { timeout: 15000 });
-    await expect(persisted.locator("input[type=number]")).toHaveValue("9.9");
+    await expect(persisted.locator("input[type=number]")).toHaveValue("9.90");
 
     await page.goto("/menu");
     await expect(page.getByText(title)).toBeVisible({ timeout: 15000 });
 
-    await page.goto("/gm");
+    await page.goto("/gm?tab=menu");
     await expect(page.getByRole("heading", { level: 1, name: "Menú" })).toBeVisible({ timeout: 20000 });
     const toDelete = page.locator("li").filter({ has: page.locator(`input[value="${title}"]`) });
     await expect(toDelete).toHaveCount(1, { timeout: 15000 });
@@ -122,5 +122,9 @@ async function login(page: Page, email: string, password: string) {
     const body = await res.text().catch(() => "");
     throw new Error(`Supabase Auth sign-in falló (${res.status()}): ${body.slice(0, 200)}`);
   }
-  if (email === GM_EMAIL) await completeGmMfa(page);
+  if (email === GM_EMAIL) {
+    await completeGmMfa(page);
+    // El panel abre en Pedidos; estas pruebas trabajan sobre el catálogo.
+    await page.goto("/gm?tab=menu");
+  }
 }

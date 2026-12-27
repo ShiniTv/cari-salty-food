@@ -38,6 +38,12 @@ jobs:
       - name: Check E2E environment isolation
         run: node scripts/check-ci-environment.mjs
       - run: npm run test:e2e -- --project=chromium
+      - name: Show end-to-end failure context
+        if: failure()
+        run: |
+          if [ -d test-results ]; then
+            find test-results -name error-context.md -print -exec cat {} \;
+          fi
       - name: Stop temporary Supabase for end-to-end tests
         if: always()
         run: |
