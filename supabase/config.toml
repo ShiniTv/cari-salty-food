@@ -6,6 +6,3 @@ enabled = true
 
 [db]
 port = 54322
-
-[functions.create-pedido]
-verify_jwt = true
