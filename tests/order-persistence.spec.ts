@@ -53,7 +53,7 @@ test.describe("Web order persistence across reloads", () => {
     await expect(dialog).toContainText("Paso 3 de 3");
     await dialog.getByPlaceholder("Cómo te llamás").fill("María Pérez");
     await dialog.getByPlaceholder("0426…").fill("04261234567");
-    await dialog.getByPlaceholder("Sin cebolla, punto extra…").fill("Sin pepinillos");
+    await dialog.getByPlaceholder("Nota para todo el pedido…").fill("Sin pepinillos");
 
     // Simulate page reload mid-checkout
     await page.reload();
@@ -63,7 +63,7 @@ test.describe("Web order persistence across reloads", () => {
     await expect(restoredDialog).toContainText("Paso 3 de 3");
     await expect(restoredDialog.getByPlaceholder("Cómo te llamás")).toHaveValue("María Pérez");
     await expect(restoredDialog.getByPlaceholder("0426…")).toHaveValue("04261234567");
-    await expect(restoredDialog.getByPlaceholder("Sin cebolla, punto extra…")).toHaveValue("Sin pepinillos");
+    await expect(restoredDialog.getByPlaceholder("Nota para todo el pedido…")).toHaveValue("Sin pepinillos");
   });
 
   test("redirects to /pedido/[codigo] on submit, persists active order bar & payment draft, and clears on terminal state", async ({

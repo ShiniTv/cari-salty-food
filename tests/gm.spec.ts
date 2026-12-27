@@ -48,7 +48,7 @@ test.describe("GM panel", () => {
     // Waiting on the "Guardado" badge is not enough: it is already lit from creating
     // the item, so the reload below could outrun the price write. Wait for the write.
     const priceSaved = page.waitForResponse(
-      (r) => r.url().includes("/rest/v1/items") && r.request().method() === "PATCH" && r.ok(),
+      (r) => r.url().includes("/api/gm/items") && r.request().method() === "PATCH" && r.ok(),
       { timeout: 15000 },
     );
     await card.locator("input[type=number]").fill("9.9");

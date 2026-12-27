@@ -24,22 +24,27 @@ jobs:
       - run: npm run test:unit
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - name: Start temporary Supabase for end-to-end tests
+        run: supabase start
+      - name: Prepare isolated end-to-end accounts
+        run: |
+          set -euo pipefail
+          supabase status -o env > "$RUNNER_TEMP/supabase-status.env"
+          trap 'rm -f "$RUNNER_TEMP/supabase-status.env"' EXIT
+          node scripts/setup-ci-e2e.mjs "$RUNNER_TEMP/supabase-status.env"
       - name: Check E2E environment isolation
         run: node scripts/check-ci-environment.mjs
-        env:
-          PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
-          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
-          CARI_PRODUCTION_SUPABASE_REFS: ${{ vars.CARI_PRODUCTION_SUPABASE_REFS }}
-          CARI_TEST_SUPABASE_REFS: ${{ vars.CARI_TEST_SUPABASE_REFS }}
       - run: npm run test:e2e -- --project=chromium
-        env:
-          GM_TEST_EMAIL: ${{ secrets.GM_TEST_EMAIL }}
-          GM_TEST_PASSWORD: ${{ secrets.GM_TEST_PASSWORD }}
-          GM_TEST_TOTP_SECRET: ${{ secrets.GM_TEST_TOTP_SECRET }}
-          GM_TEST_VIEWER_EMAIL: ${{ secrets.GM_TEST_VIEWER_EMAIL }}
-          GM_TEST_VIEWER_PASSWORD: ${{ secrets.GM_TEST_VIEWER_PASSWORD }}
-          PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
-          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+      - name: Stop temporary Supabase for end-to-end tests
+        if: always()
+        run: |
+          supabase stop --no-backup
+          for name in CARI_ENV PUBLIC_SUPABASE_URL SUPABASE_URL PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY GM_TEST_EMAIL GM_TEST_PASSWORD GM_TEST_TOTP_SECRET GM_TEST_VIEWER_EMAIL GM_TEST_VIEWER_PASSWORD; do
+            echo "$name=" >> "$GITHUB_ENV"
+          done
       - run: npm audit --omit=dev --audit-level=high
       - name: Lighthouse CI (a11y ≥0.9 · CLS ≤0.05)
         run: npm run lhci
@@ -111,7 +116,30 @@ jobs:
             process.exit(r.status ?? 1);
           '
       - name: Rehearse encrypted backup and restore
-        run: npm run test:restore
+        run: |
+          set -euo pipefail
+          find_pg() {
+            local dir bin ok
+            for dir in $(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -Vr); do
+              ok=true
+              for bin in initdb pg_ctl postgres psql pg_dump pg_restore; do
+                [ -x "$dir/$bin" ] || ok=false
+              done
+              if [ "$ok" = true ]; then
+                echo "$dir"
+                return 0
+              fi
+            done
+            return 1
+          }
+          if ! PG_DIR=$(find_pg); then
+            sudo apt-get update
+            sudo apt-get install -y postgresql postgresql-client
+            PG_DIR=$(find_pg)
+          fi
+          export PG_BIN="$PG_DIR"
+          "$PG_BIN/postgres" --version
+          npm run test:restore
       - name: Stop temporary Supabase
         if: always()
         run: supabase stop --no-backup
