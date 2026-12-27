@@ -28,7 +28,19 @@ jobs:
         with:
           version: 2.122.1
       - name: Start temporary Supabase for end-to-end tests
-        run: supabase start
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Supabase no pudo iniciar (intento $attempt de 3). Reintentando..."
+              supabase stop --no-backup || true
+              sleep 10
+            fi
+          done
+          exit 1
       - name: Prepare isolated end-to-end accounts
         run: |
           set -euo pipefail
@@ -87,7 +99,19 @@ jobs:
         with:
           version: 2.122.1
       - name: Start temporary Supabase and apply migrations
-        run: supabase start
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Supabase no pudo iniciar (intento $attempt de 3). Reintentando..."
+              supabase stop --no-backup || true
+              sleep 10
+            fi
+          done
+          exit 1
       - name: Test RLS and concurrent operations
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
