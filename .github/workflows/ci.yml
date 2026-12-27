@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -20,10 +24,18 @@ jobs:
       - run: npm run test:unit
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - name: Check E2E environment isolation
+        run: node scripts/check-ci-environment.mjs
+        env:
+          PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+          CARI_PRODUCTION_SUPABASE_REFS: ${{ vars.CARI_PRODUCTION_SUPABASE_REFS }}
+          CARI_TEST_SUPABASE_REFS: ${{ vars.CARI_TEST_SUPABASE_REFS }}
       - run: npm run test:e2e -- --project=chromium
         env:
           GM_TEST_EMAIL: ${{ secrets.GM_TEST_EMAIL }}
           GM_TEST_PASSWORD: ${{ secrets.GM_TEST_PASSWORD }}
+          GM_TEST_TOTP_SECRET: ${{ secrets.GM_TEST_TOTP_SECRET }}
           GM_TEST_VIEWER_EMAIL: ${{ secrets.GM_TEST_VIEWER_EMAIL }}
           GM_TEST_VIEWER_PASSWORD: ${{ secrets.GM_TEST_VIEWER_PASSWORD }}
           PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
@@ -34,3 +46,86 @@ jobs:
         env:
           LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
           LHCI_BUILD_CONTEXT__EXTERNAL_BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  database:
+    name: Database migrations and RLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check migration compatibility
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            node scripts/check-migrations.mjs --base "$BASE"
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "No se encontró la rama base del pull request." >&2
+            exit 1
+          else
+            node scripts/check-migrations.mjs
+          fi
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - name: Start temporary Supabase and apply migrations
+        run: supabase start
+      - name: Test RLS and concurrent operations
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: npm run test:db
+      - name: Test clean installation of a new business
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: npm run test:clean-install
+      - name: Load fictional data into temporary Supabase
+        run: |
+          set -euo pipefail
+          supabase status -o env > "$RUNNER_TEMP/supabase-status.env"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import { parseEnv } from "node:util";
+            import { spawnSync } from "node:child_process";
+            const file = process.env.RUNNER_TEMP + "/supabase-status.env";
+            const s = parseEnv(fs.readFileSync(file, "utf8"));
+            fs.rmSync(file);
+            if (!s.API_URL || !s.SERVICE_ROLE_KEY) throw new Error("Supabase local no devolvió su configuración.");
+            console.log("::add-mask::" + s.SERVICE_ROLE_KEY);
+            const r = spawnSync(process.execPath, ["scripts/seed-test-data.mjs", "--yes"], {
+              stdio: "inherit",
+              env: {
+                ...process.env,
+                CARI_ENV: "local",
+                PUBLIC_SUPABASE_URL: s.API_URL,
+                SUPABASE_URL: s.API_URL,
+                SUPABASE_SERVICE_ROLE_KEY: s.SERVICE_ROLE_KEY,
+              },
+            });
+            process.exit(r.status ?? 1);
+          '
+      - name: Rehearse encrypted backup and restore
+        run: npm run test:restore
+      - name: Stop temporary Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs: [verify, database]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all checks to pass
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          DATABASE: ${{ needs.database.result }}
+        run: |
+          echo "verify=$VERIFY database=$DATABASE"
+          test "$VERIFY" = "success" && test "$DATABASE" = "success"

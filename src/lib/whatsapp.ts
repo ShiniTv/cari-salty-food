@@ -3,6 +3,12 @@ import type { MenuItem } from "../data/menu";
 import { formatPrice } from "../data/menu";
 import { formatVes, toVes } from "./money";
 import type { SelectedModifier } from "./modificadores";
+import { currentInstallationBrand, isCleanInstallation } from "./installation";
+import { resolveBrand } from "./brand";
+
+function cleanBrand() {
+  return currentInstallationBrand() ?? resolveBrand();
+}
 
 export interface CartLine {
   id: string;
@@ -32,9 +38,11 @@ export function buildWhatsAppMessage(
     usdVes?: number;
   },
 ): string {
+  const clean = isCleanInstallation();
+  const name = clean ? cleanBrand().nombre : SITE.name;
   const header = opts?.codigo
-    ? `¡Hola ${SITE.name}! Pedido ${opts.codigo}`
-    : `¡Hola ${SITE.name}! Quiero hacer un pedido:`;
+    ? `¡Hola ${name}! Pedido ${opts.codigo}`
+    : `¡Hola ${name}! Quiero hacer un pedido:`;
   const items = lines
     .map((l) => {
       const note = l.notes ? ` (${l.notes})` : "";
@@ -67,7 +75,7 @@ export function buildWhatsAppMessage(
   if (opts?.notas) meta.push(`Notas: ${opts.notas}`);
   if (totalBs != null && opts?.usdVes) meta.push(`Tasa BCV: ${formatVes(opts.usdVes)} Bs/USD`);
 
-  return [header, "", items, "", `Total estimado: ${totalLine}`, ...meta, "", SITE.crunchy]
+  return [header, "", items, "", `Total estimado: ${totalLine}`, ...meta, "", clean ? "" : SITE.crunchy]
     .filter(Boolean)
     .join("\n");
 }
@@ -87,6 +95,10 @@ export function buildWhatsAppUrl(
   },
 ): string {
   const text = encodeURIComponent(buildWhatsAppMessage(lines, opts));
+  if (isCleanInstallation()) {
+    const url = cleanBrand().whatsappUrl;
+    return url ? `${url}?text=${text}` : "";
+  }
   return `${SITE.whatsappUrl}?text=${text}`;
 }
 

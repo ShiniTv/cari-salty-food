@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCleanInstallation } from "./installation";
 import { checkRateLimitMemory } from "./ratelimit";
 import {
   mergeModifierNotes,
@@ -207,8 +208,8 @@ export function recalculatePedido(
 }
 
 /** Short human code e.g. CARI-A3F2 (supports custom white-label prefix). */
-export function generatePedidoCodigo(prefix = "CARI"): string {
-  const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "CARI";
+export function generatePedidoCodigo(prefix = isCleanInstallation() ? "PED" : "CARI"): string {
+  const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || (isCleanInstallation() ? "PED" : "CARI");
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   const bytes = crypto.getRandomValues(new Uint8Array(4));

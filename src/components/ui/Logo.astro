@@ -1,4 +1,6 @@
 ---
+import { businessName } from "../../lib/installation";
+
 interface Props {
   class?: string;
 }
@@ -6,4 +8,4 @@ interface Props {
 const { class: className = "" } = Astro.props;
 ---
 
-<span class:list={["font-script text-[var(--color-orange)] leading-none", className]}>cari</span>
+<span class:list={["font-script text-[var(--color-orange)] leading-none", className]}>{businessName("cari")}</span>

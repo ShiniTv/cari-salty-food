@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { verificarPedidoNuevo } from "../../lib/suscripcionServer";
 import { createServiceClient } from "../../lib/supabase/client";
 import {
   getActiveDiscountPct,
@@ -13,23 +14,51 @@ import {
   recalculatePedido,
 } from "../../lib/orders";
 import { checkRateLimitDurable } from "../../lib/ratelimit";
+import { getPortalToken } from "../../lib/portalAccess";
 import { isValidLatLng } from "../../lib/geo";
 import { getUsdVesRate, toVes } from "../../lib/rates";
 import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
 import { resolveBrand } from "../../lib/brand";
-import { attachCliente } from "../../lib/clienteFicha";
+import { normalizeTelefono } from "../../lib/clientes";
+import {
+  ejecutarOperacion,
+  esColisionCodigo,
+  estadoErrorOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  requiereBaseDeDatos,
+  respuestaErrorOperacion,
+  type DbError,
+} from "../../lib/operaciones";
 import {
   costoEnvioDeModo,
   deliveryExternoActivo,
   deliveryLocalActivo,
-  pedidoNecesitaModoNuevo,
   resolveEntregaPublica,
-  schemaEntregaAusente,
 } from "../../lib/entrega";
 import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cupones";
 import { formatMesaLabel } from "../../lib/mesas";
 import { SITE } from "../../data/site";
+import { checkOrderPublication } from "../../lib/installationServer";
+import { isCleanInstallation } from "../../lib/installation";
+
+/** Adds the portal credential only to the response for the customer who created the order. */
+async function withPortalToken(
+  db: NonNullable<ReturnType<typeof createServiceClient>>,
+  result: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (result.stored === false) return result;
+  const id = typeof result.id === "string" ? result.id : null;
+  const codigo = typeof result.codigo === "string" ? result.codigo : null;
+  const token = (await getPortalToken(db, { id, codigo })) ?? (await getPortalToken(db, { id, codigo }));
+  if (!token) {
+    logWarn("api.pedidos.portal_token", "No se pudo obtener el enlace seguro del pedido", {}, { alert: true });
+    return result;
+  }
+  return { ...result, portal_token: token };
+}
 
 export const POST: APIRoute = async ({ request }) => {
   const headers = {
@@ -65,9 +94,52 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const publication = await checkOrderPublication(request);
+    if (publication.blocked) return publication.blocked;
+    const previewAdmin = publication.previewAdmin;
+    if (previewAdmin) {
+      const origin = request.headers.get("origin");
+      if (origin && origin !== new URL(request.url).origin) {
+        return new Response(JSON.stringify({ ok: false, error: "Origen no permitido" }), { status: 403, headers });
+      }
+    }
+
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
+    const initialDb = createServiceClient();
+    if (!initialDb && requiereBaseDeDatos()) {
+      logError("api.pedidos.unconfigured", new Error("SUPABASE_SERVICE_ROLE_KEY missing"));
+      return new Response(
+        JSON.stringify({ ok: false, stored: false, error: "No pudimos guardar el pedido. Intentá de nuevo en unos minutos." }),
+        { status: 503, headers },
+      );
+    }
+    if (initialDb) {
+      const previous = await leerOperacionPrevia(initialDb, "crear_pedido_web", previewAdmin, idem);
+      if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos verificar el pedido", 502);
+      if (previous.data) {
+        return new Response(JSON.stringify(await withPortalToken(initialDb, previous.data)), { status: 200, headers });
+      }
+    }
+
+    if (initialDb) {
+      const restriccion = await verificarPedidoNuevo(initialDb);
+      if (restriccion) return restriccion;
+    }
+
     const content = await getSiteContent();
-    const open = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
-    if (!open.open) {
+    const clean = isCleanInstallation();
+    const open = getOpenStatus(
+      content["ops.horario"] || (clean ? "" : SITE.openingHours),
+      content["ops.cerrado"] === "1",
+    );
+    if (clean && open.reason === "bad_config") {
+      return new Response(
+        JSON.stringify({ ok: false, error: "El negocio todavía no configuró su horario.", closed: true }),
+        { status: 409, headers },
+      );
+    }
+    if (!open.open && !previewAdmin) {
       return new Response(
         JSON.stringify({
           ok: false,
@@ -88,6 +160,12 @@ export const POST: APIRoute = async ({ request }) => {
     });
     if (!entrega.ok) {
       return new Response(JSON.stringify({ ok: false, error: entrega.error }), { status: 409, headers });
+    }
+    if (clean && entrega.tipo === "pickup" && content["ops.pickup"] === "0") {
+      return new Response(
+        JSON.stringify({ ok: false, error: "El retiro en el local no está disponible." }),
+        { status: 409, headers },
+      );
     }
     if (entrega.tipo === "delivery" && !body.direccion?.trim()) {
       return new Response(JSON.stringify({ ok: false, error: "Dirección requerida para delivery" }), {
@@ -263,38 +341,9 @@ export const POST: APIRoute = async ({ request }) => {
         : null;
     const referencia = llevaDireccion ? body.referencia?.trim() || null : null;
 
-    // Reservar cupón de forma atómica antes de insertar el pedido (cierra TOCTOU en max_usos).
-    let cuponReservedViaRpc = false;
-    if (cuponRow) {
-      const { data: redeemed, error: rpcErr } = await supabase.rpc("redeem_cupon", {
-        p_cupon_id: cuponRow.id,
-      });
-      if (!rpcErr) {
-        if (!redeemed) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Este cupón ya alcanzó su límite de usos o venció" }),
-            { status: 409, headers },
-          );
-        }
-        cuponReservedViaRpc = true;
-      } else {
-        // Fallback si la migración del RPC aún no se aplicó en esta base.
-        const missingFn =
-          rpcErr.code === "42883" ||
-          rpcErr.code === "PGRST202" ||
-          rpcErr.message.toLowerCase().includes("redeem_cupon");
-        if (!missingFn) {
-          logError("api.pedidos.redeem_cupon", rpcErr, { cuponId: cuponRow.id });
-          return new Response(
-            JSON.stringify({ ok: false, error: "No pudimos aplicar el cupón. Reintentá." }),
-            { status: 502, headers },
-          );
-        }
-      }
-    }
-
-    let inserted: { id: string; codigo: string } | null = null;
+    let inserted: Record<string, unknown> | null = null;
     let lastError: string | null = null;
+    let lastDbError: DbError | null = null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const code = attempt === 0 ? codigo : generatePedidoCodigo(orderPrefix);
@@ -329,42 +378,46 @@ export const POST: APIRoute = async ({ request }) => {
         canal,
         mesa_id: mesaId,
         mesa: mesaLabel,
+        ...(previewAdmin ? { es_prueba: true } : {}),
       };
-      let { data, error } = await supabase.from("pedidos").insert(row).select("id, codigo").single();
-      if (error && schemaEntregaAusente(error.message)) {
-        if (pedidoNecesitaModoNuevo(entrega.retiro_tercero, entrega.reparto_modo)) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Ese modo de entrega todavía no está habilitado en el sistema" }),
-            { status: 503, headers },
-          );
-        }
-        const { retiro_tercero: _retiro, reparto_modo: _modo, ...legacy } = row;
-        ({ data, error } = await supabase.from("pedidos").insert(legacy).select("id, codigo").single());
-      }
+      const { data, error } = await ejecutarOperacion(
+        supabase,
+        "crear_pedido_web",
+        {
+          row,
+          cupon_id: cuponRow?.id ?? null,
+          telefono_cliente: normalizeTelefono(body.telefono),
+          nombre_cliente: body.nombre_cliente.trim(),
+          respuesta: {
+            stored: true,
+            total: priced.total,
+            subtotal: priced.subtotal,
+            descuento: priced.descuento,
+            descuento_pct: priced.descuento_pct,
+            cupon_codigo: cuponRow?.codigo ?? null,
+            cupon_descuento: priced.cupon_descuento,
+            costo_envio: priced.costo_envio,
+            total_bs: totalBs,
+            tasa_usd_ves: rate?.tasa ?? null,
+          },
+        },
+        previewAdmin,
+        idem,
+      );
 
       if (!error && data) {
-        inserted = data as { id: string; codigo: string };
-        await attachCliente(supabase, inserted.id, body.telefono, body.nombre_cliente);
+        inserted = data;
         break;
       }
+      lastDbError = error;
       lastError = error?.message || "insert failed";
-      if (lastError.includes("Sin stock")) {
-        return new Response(JSON.stringify({ ok: false, error: "Sin stock suficiente" }), {
-          status: 409,
-          headers,
-        });
+      if (error && (lastError.includes("Sin stock") || /^ops_status=/.test(error.details ?? ""))) {
+        return respuestaErrorOperacion(error, "No pudimos guardar el pedido", 409);
       }
-      const isDup =
-        error?.code === "23505" ||
-        Boolean(error?.message?.includes("pedidos_codigo") || error?.message?.toLowerCase().includes("duplicate"));
-      if (!isDup) break;
+      if (!error || !esColisionCodigo(error)) break;
     }
 
     if (!inserted) {
-      if (cuponRow && cuponReservedViaRpc) {
-        const { error: relErr } = await supabase.rpc("release_cupon", { p_cupon_id: cuponRow.id });
-        if (relErr) logError("api.pedidos.release_cupon", relErr, { cuponId: cuponRow.id });
-      }
       logWarn(
         "api.pedidos.insert_failed",
         lastError || "insert failed",
@@ -378,35 +431,11 @@ export const POST: APIRoute = async ({ request }) => {
           error:
             "No pudimos guardar el pedido en el sistema. Escribinos por WhatsApp para confirmarlo.",
         }),
-        { status: 502, headers },
+        { status: lastDbError ? estadoErrorOperacion(lastDbError, 502) : 502, headers },
       );
     }
 
-    if (cuponRow && !cuponReservedViaRpc) {
-      await supabase
-        .from("cupones")
-        .update({ usos_actuales: (cuponRow.usos_actuales || 0) + 1 })
-        .eq("id", cuponRow.id);
-    }
-
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        stored: true,
-        id: inserted.id,
-        codigo: inserted.codigo,
-        total: priced.total,
-        subtotal: priced.subtotal,
-        descuento: priced.descuento,
-        descuento_pct: priced.descuento_pct,
-        cupon_codigo: cuponRow?.codigo ?? null,
-        cupon_descuento: priced.cupon_descuento,
-        costo_envio: priced.costo_envio,
-        total_bs: totalBs,
-        tasa_usd_ves: rate?.tasa ?? null,
-      }),
-      { status: 200, headers },
-    );
+    return new Response(JSON.stringify(await withPortalToken(supabase, inserted)), { status: 200, headers });
   } catch (err) {
     logError("api.pedidos.post", err);
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {

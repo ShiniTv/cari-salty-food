@@ -3,6 +3,236 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      instalacion: {
+        Row: {
+          id: boolean;
+          organizacion_id: string;
+          sucursal_id: string;
+          modo: "cari" | "clean";
+          publicado_at: string | null;
+          publicado_por: string | null;
+          primera_publicacion_at: string | null;
+          confirmaciones: Json;
+          configuracion_confirmada: Json | null;
+          version_app: string | null;
+          commit_git: string | null;
+          version_migracion: string | null;
+          dominio: string | null;
+          titularidad: Json;
+          instalado_at: string;
+          updated_at: string;
+        };
+        Insert: { id?: boolean; modo?: "cari" | "clean" };
+        Update: { modo?: "cari" | "clean" };
+        Relationships: [];
+      };
+      instalacion_versiones: {
+        Row: {
+          id: number;
+          organizacion_id: string;
+          sucursal_id: string;
+          version_app: string;
+          commit_git: string | null;
+          version_migracion: string | null;
+          origen: "instalacion" | "actualizacion" | "despliegue";
+          usuario_id: string | null;
+          created_at: string;
+        };
+        Insert: { version_app: string; origen: "instalacion" | "actualizacion" | "despliegue" };
+        Update: { version_app?: string };
+        Relationships: [];
+      };
+      instalacion_comprobantes_pendientes: {
+        Row: { path: string; organizacion_id: string; sucursal_id: string; created_at: string };
+        Insert: { path: string };
+        Update: { path?: string };
+        Relationships: [];
+      };
+      saas_pagos: {
+        Row: {
+          id: string;
+          concepto: string;
+          metodo: string;
+          moneda: string;
+          importe: number;
+          tasa: number | null;
+          tasa_fuente: string | null;
+          monto_usd: number;
+          referencia: string | null;
+          fecha: string;
+          renovado: boolean;
+          created_at: string;
+        };
+        Insert: { id?: string };
+        Update: { id?: string };
+        Relationships: [];
+      };
+      saas_auditoria: {
+        Row: {
+          id: number;
+          accion: string;
+          actor: string;
+          detalle: Json;
+          created_at: string;
+        };
+        Insert: { id?: number };
+        Update: { id?: number };
+        Relationships: [];
+      };
+      pedido_portal_tokens: {
+        Row: {
+          organizacion_id: string;
+          sucursal_id: string;
+          pedido_id: string;
+          token: string;
+          created_at: string;
+        };
+        Insert: {
+          organizacion_id?: string;
+          sucursal_id?: string;
+          pedido_id: string;
+          token?: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["pedido_portal_tokens"]["Insert"]>;
+        Relationships: [];
+      };
+      organizaciones: {
+        Row: {
+          id: string;
+          nombre: string;
+          slug: string;
+          activa: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          nombre: string;
+          slug: string;
+          activa?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["organizaciones"]["Insert"]>;
+        Relationships: [];
+      };
+      sucursales: {
+        Row: {
+          id: string;
+          organizacion_id: string;
+          nombre: string;
+          es_predeterminada: boolean;
+          direccion: string | null;
+          zona_horaria: string;
+          horarios: Json;
+          activa: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organizacion_id: string;
+          nombre: string;
+          es_predeterminada?: boolean;
+          direccion?: string | null;
+          zona_horaria?: string;
+          horarios?: Json;
+          activa?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["sucursales"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "sucursales_organizacion_id_fkey";
+            columns: ["organizacion_id"];
+            isOneToOne: false;
+            referencedRelation: "organizaciones";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      cajas: {
+        Row: {
+          id: string;
+          organizacion_id: string;
+          sucursal_id: string;
+          nombre: string;
+          es_predeterminada: boolean;
+          activa: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organizacion_id: string;
+          sucursal_id: string;
+          nombre: string;
+          es_predeterminada?: boolean;
+          activa?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["cajas"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "cajas_organizacion_id_fkey";
+            columns: ["organizacion_id"];
+            isOneToOne: false;
+            referencedRelation: "organizaciones";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "cajas_sucursal_misma_organizacion";
+            columns: ["organizacion_id", "sucursal_id"];
+            isOneToOne: false;
+            referencedRelation: "sucursales";
+            referencedColumns: ["organizacion_id", "id"];
+          },
+        ];
+      };
+      membresias: {
+        Row: {
+          id: string;
+          organizacion_id: string;
+          sucursal_id: string | null;
+          user_id: string;
+          rol: "propietario" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
+          activa: boolean;
+          sincronizada_perfil: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organizacion_id: string;
+          sucursal_id?: string | null;
+          user_id: string;
+          rol: "propietario" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
+          activa?: boolean;
+          sincronizada_perfil?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["membresias"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "membresias_organizacion_id_fkey";
+            columns: ["organizacion_id"];
+            isOneToOne: false;
+            referencedRelation: "organizaciones";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "membresias_sucursal_misma_organizacion";
+            columns: ["organizacion_id", "sucursal_id"];
+            isOneToOne: false;
+            referencedRelation: "sucursales";
+            referencedColumns: ["organizacion_id", "id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           user_id: string;
@@ -176,12 +406,16 @@ export type Database = {
           recall_at: string | null;
           recall_por: string | null;
           stock_reservado: boolean;
+          es_prueba?: boolean;
           cliente_id: string | null;
           lat: number | null;
           lng: number | null;
           referencia: string | null;
           retiro_tercero: boolean;
           reparto_modo: "local" | "externo" | null;
+          anulado_at: string | null;
+          anulado_por: string | null;
+          version: number;
           created_at: string;
         };
         Insert: {
@@ -301,6 +535,7 @@ export type Database = {
       };
       caja_turnos: {
         Row: {
+          es_prueba?: boolean;
           id: string;
           abierto_por: string | null;
           abierto_por_nombre: string | null;
@@ -690,6 +925,65 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      instalacion_configuracion: { Args: Record<string, never>; Returns: Json };
+      instalacion_requisitos: { Args: Record<string, never>; Returns: Json };
+      instalacion_publicar: {
+        Args: { p_actor: string; p_confirmaciones: Json; p_configuracion?: Json | null };
+        Returns: Json;
+      };
+      instalacion_retirar: { Args: { p_actor: string }; Returns: Json };
+      instalacion_guardar: { Args: { p_actor: string; p_datos: Json }; Returns: Json };
+      instalacion_registrar_version: {
+        Args: { p_version: string; p_commit: string | null; p_migracion: string | null; p_origen: string; p_actor?: string | null };
+        Returns: Json;
+      };
+      catalogo_importar: {
+        Args: { p_actor: string; p_filas: Json; p_clave: string; p_hash: string };
+        Returns: Json;
+      };
+      instalacion_limpiar_pruebas: {
+        Args: { p_actor: string | null; p_pedidos?: string[]; p_turnos?: string[] };
+        Returns: Json;
+      };
+      saas_consultar: { Args: Record<string, never>; Returns: Json };
+      saas_administrar: { Args: { p_accion: string; p_datos: Json; p_operador: string }; Returns: Json };
+      saas_exportar_tablas: { Args: Record<string, never>; Returns: Json };
+      saas_exportar_pagina: { Args: { p_tabla: string; p_cursor?: Json; p_limite?: number }; Returns: Json };
+      saas_exportar_archivos: { Args: { p_cursor?: string | null; p_limite?: number }; Returns: Json };
+      saas_registrar_exportacion: { Args: { p_actor: string; p_detalle?: Json }; Returns: undefined };
+      saas_soporte_administrar: { Args: { p_accion: string; p_datos: Json; p_actor: string }; Returns: Json };
+      saas_soporte_leer: { Args: { p_token_hash: string; p_recurso: string }; Returns: Json };
+      reporte_ventas: {
+        Args: { p_desde: string; p_hasta: string };
+        Returns: Json;
+      };
+      reporte_contabilidad: {
+        Args: { p_desde: string; p_hasta: string };
+        Returns: Json;
+      };
+      reporte_detalle: {
+        Args: {
+          p_tipo: string;
+          p_desde?: string | null;
+          p_hasta?: string | null;
+          p_cursor?: Json;
+          p_limit?: number;
+          p_filtro?: string | null;
+        };
+        Returns: Json;
+      };
+      ops_ejecutar: {
+        Args: { p_operacion: string; p_datos: Json; p_actor?: string | null; p_clave?: string | null; p_hash?: string | null };
+        Returns: Json;
+      };
+      ops_idempotencia_leer: {
+        Args: { p_operacion: string; p_actor: string | null; p_clave: string; p_hash: string };
+        Returns: Json;
+      };
+      ops_arqueo: {
+        Args: { p_turno_id: string; p_tasa: number | null };
+        Returns: Json;
+      };
       redeem_cupon: {
         Args: { p_cupon_id: string };
         Returns: boolean;

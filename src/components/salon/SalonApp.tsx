@@ -1,3 +1,4 @@
+import { fetchStaffCatalog } from "../../lib/catalogClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isCuentaAbierta } from "../../lib/pos";
 import {
@@ -118,13 +119,14 @@ function SalonDesk({ session }: { session: StaffSession }) {
   /* ---- Catalog ---- */
   const loadCatalog = useCallback(async () => {
     try {
-      const r = await fetch("/api/catalog");
+      const r = await fetchStaffCatalog();
       const data = await r.json();
       if (data?.ok) {
         setCatalog({
           items: Array.isArray(data?.items) ? data.items : [],
           descuento_pct: Number(data?.descuento_pct ?? 0),
           zonas: Array.isArray(data?.zonas) ? data.zonas : [],
+          ...(Array.isArray(data?.categories) ? { categories: data.categories } : {}),
         });
       } else {
         setError("No pudimos cargar el menú.");

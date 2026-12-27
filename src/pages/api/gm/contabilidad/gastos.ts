@@ -10,6 +10,8 @@ import {
   round2,
 } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
+import { parseCursorReporte } from "../../../../lib/reportes";
+import { leerPaginaReporte } from "../../../../lib/reportesServer";
 
 const HEADERS = {
   "Content-Type": "application/json",
@@ -66,6 +68,23 @@ export const GET: APIRoute = async ({ request }) => {
     if ((desde && !dateOk(desde)) || (hasta && !dateOk(hasta)) || (desde && hasta && desde > hasta)) {
       return new Response(JSON.stringify({ ok: false, error: "Rango de fechas inválido" }), {
         status: 400,
+        headers: HEADERS,
+      });
+    }
+
+    if (url.searchParams.get("paginado") === "1") {
+      let cursor;
+      try {
+        cursor = parseCursorReporte(url.searchParams.get("cursor"));
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "Cursor de paginación inválido" }), {
+          status: 400,
+          headers: HEADERS,
+        });
+      }
+      const page = await leerPaginaReporte<unknown>(supabase, "gastos", { desde, hasta, cursor });
+      return new Response(JSON.stringify({ ok: true, gastos: page.rows, next: page.next }), {
+        status: 200,
         headers: HEADERS,
       });
     }

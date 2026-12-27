@@ -1,3 +1,4 @@
+import { isCleanInstallation, NEUTRAL_IMAGE } from "../../lib/installation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { mesaSessionStore } from "../../lib/mesaSession";
 import { AddToCartButton } from "../cart/AddToCartButton";
@@ -62,7 +63,7 @@ function MenuRow({
   thumbUrl?: string;
 }) {
   const soldOut = item.disponible === false;
-  const fallbackSrc = resolveMediaSrc(CAT_IMG[catId] || "/media/burger-bacon.jpg");
+  const fallbackSrc = isCleanInstallation() ? NEUTRAL_IMAGE : resolveMediaSrc(CAT_IMG[catId] || "/media/burger-bacon.jpg");
   const thumbSrc = thumbUrl || resolveMediaSrc(item.image) || fallbackSrc;
   const [broken, setBroken] = useState(false);
   const shownSrc = broken ? fallbackSrc : thumbSrc;

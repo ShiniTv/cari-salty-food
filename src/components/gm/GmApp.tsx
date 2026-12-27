@@ -1,4 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mediaFallback } from "../../lib/installation";
+import { AvisoSuscripcion } from "../staff/EstadoConexion";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import { ROLE_LABELS } from "../../lib/roles";
 import { type MenuCategory, type MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
@@ -47,6 +50,9 @@ const SalesDashboard = lazy(() => import("./SalesDashboard").then((m) => ({ defa
 const UsuariosPanel = lazy(() => import("./UsuariosPanel").then((m) => ({ default: m.UsuariosPanel })));
 const MesasPanel = lazy(() => import("./MesasPanel").then((m) => ({ default: m.MesasPanel })));
 const ContabilidadPanel = lazy(() => import("./ContabilidadPanel").then((m) => ({ default: m.ContabilidadPanel })));
+const InstalacionPanel = lazy(() => import("./InstalacionPanel").then((m) => ({ default: m.InstalacionPanel })));
+const AuditoriaPanel = lazy(() => import("./AuditoriaPanel").then((m) => ({ default: m.AuditoriaPanel })));
+const SuscripcionPanel = lazy(() => import("./SuscripcionPanel").then((m) => ({ default: m.SuscripcionPanel })));
 const MetodosPagoPanel = lazy(() => import("./MetodosPagoPanel").then((m) => ({ default: m.MetodosPagoPanel })));
 const CuponesPanel = lazy(() => import("./CuponesPanel").then((m) => ({ default: m.CuponesPanel })));
 const MarcaPanel = lazy(() => import("./MarcaPanel").then((m) => ({ default: m.MarcaPanel })));
@@ -532,6 +538,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       else if (k === "c") selectTab("contenido");
       else if (k === "e") selectTab("equipo");
       else if (k === "k") selectTab("contabilidad");
+      else if (k === "u") selectTab("auditoria");
       else if (k === "g") selectTab("pagos");
       else if (k === "n") {
         selectTab("menu");
@@ -608,28 +615,68 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }, [media, mediaSearch]);
 
   /* ---- Items: patch (optimistic + rollback + toast) ---- */
+  async function editarItem(
+    itemId: string,
+    patch: Record<string, unknown>,
+    stock?: { value: number | null; previous: number | null },
+  ): Promise<{ error: { message: string } | null }> {
+    if (!supabase) return { error: { message: "Backend no configurado" } };
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return { error: { message: "Sesión expirada. Volvé a entrar." } };
+      const res = await fetchIdempotente("/api/gm/items", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          item_id: itemId,
+          patch,
+          ...(stock ? { stock: stock.value, stock_anterior: stock.previous } : {}),
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        stock?: number | null;
+        disponible?: boolean;
+      } | null;
+      if (!res.ok || !body?.ok) {
+        return { error: { message: body?.error || "No pudimos guardar el producto" } };
+      }
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === itemId ? { ...i, stock: body.stock ?? null, disponible: body.disponible ?? i.disponible } : i,
+        ),
+      );
+      return { error: null };
+    } catch {
+      return { error: { message: "Sin conexión con el servidor" } };
+    }
+  }
+
   async function saveItemPatch(item: MenuItem, patch: Partial<MenuItem>) {
     if (!supabase) return;
     const original = item;
     const next = { ...item, ...patch };
     setItems((prev) => prev.map((i) => (i.id === item.id ? next : i)));
     markSaving(item.id, true);
-    const { error: err } = await supabase
-      .from("items")
-      .update({
-        titulo: next.title,
-        descripcion: next.description,
-        precio: next.price,
-        disponible: next.disponible !== false,
-        disponible_manual: next.disponible !== false,
-        stock: next.stock ?? null,
-        destacado: !!next.destacado,
-        nuevo: !!next.nuevo,
-        imagen_url: next.image || null,
-        media_id: next.mediaId || null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", item.id);
+    const cambios: Record<string, unknown> = {};
+    if ("title" in patch) cambios.titulo = next.title;
+    if ("description" in patch) cambios.descripcion = next.description;
+    if ("price" in patch) cambios.precio = next.price;
+    if ("disponible" in patch) {
+      cambios.disponible = next.disponible !== false;
+      cambios.disponible_manual = next.disponible !== false;
+    }
+    if ("destacado" in patch) cambios.destacado = !!next.destacado;
+    if ("nuevo" in patch) cambios.nuevo = !!next.nuevo;
+    if ("image" in patch) cambios.imagen_url = next.image || null;
+    if ("mediaId" in patch) cambios.media_id = next.mediaId || null;
+    const { error: err } = await editarItem(
+      item.id,
+      cambios,
+      "stock" in patch ? { value: next.stock ?? null, previous: original.stock ?? null } : undefined,
+    );
     markSaving(item.id, false);
     if (err) {
       setItems((prev) => prev.map((i) => (i.id === original.id ? original : i)));
@@ -641,25 +688,28 @@ function GmWorkspace({ session }: { session: StaffSession }) {
 
   async function saveItemFull(draft: EditableItem) {
     if (!supabase) return;
-    const existing = items.find((i) => i.id === draft.id);
-    const includeModificadores =
-      draft.modificadores.length > 0 || (existing?.modificadores?.length ?? 0) > 0;
-    const { error: err } = await supabase
-      .from("items")
-      .update({
-        titulo: draft.title,
-        descripcion: draft.description,
-        precio: draft.price,
-        categoria: draft.category,
-        disponible: draft.disponible && (draft.stock == null || draft.stock > 0),
-        disponible_manual: draft.disponible,
-        stock: draft.stock,
-        destacado: draft.destacado,
-        nuevo: draft.nuevo,
-        ...(includeModificadores ? { modificadores: draft.modificadores } : {}),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", draft.id);
+    const original = editItem;
+    if (!original || original.id !== draft.id) return;
+    const cambios: Record<string, unknown> = {};
+    if (draft.title !== original.title) cambios.titulo = draft.title;
+    if (draft.description !== original.description) cambios.descripcion = draft.description;
+    if (draft.price !== original.price) cambios.precio = draft.price;
+    if (draft.category !== original.category) cambios.categoria = draft.category;
+    if (draft.disponible !== original.disponible) {
+      cambios.disponible = draft.disponible;
+      cambios.disponible_manual = draft.disponible;
+    }
+    if (draft.destacado !== original.destacado) cambios.destacado = draft.destacado;
+    if (draft.nuevo !== original.nuevo) cambios.nuevo = draft.nuevo;
+    if (JSON.stringify(draft.modificadores) !== JSON.stringify(original.modificadores)) {
+      cambios.modificadores = draft.modificadores;
+    }
+    const stockChanged = (draft.stock ?? null) !== (original.stock ?? null);
+    const { error: err } = await editarItem(
+      draft.id,
+      cambios,
+      stockChanged ? { value: draft.stock ?? null, previous: original.stock ?? null } : undefined,
+    );
     if (err) {
       error(`No se guardó «${draft.title}»: ${err.message}`);
       return;
@@ -1041,7 +1091,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }
 
   function sitePhotoValue(key: string, fallback: string) {
-    return content.find((r) => r.section_key === "media" && r.field_key === key)?.value_text || fallback;
+    return content.find((r) => r.section_key === "media" && r.field_key === key)?.value_text || mediaFallback(fallback);
   }
 
   /* ---- Categorías: fotos del inicio (preview local + guardar explícito) ---- */
@@ -1463,6 +1513,10 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                 Reintentar
               </button>
             </div>
+          )}
+
+          {supabase && tab !== "suscripcion" && (
+            <AvisoSuscripcion supabase={supabase} onOpen={() => selectTab("suscripcion")} />
           )}
 
           {/* MENU */}
@@ -2156,6 +2210,30 @@ function GmWorkspace({ session }: { session: StaffSession }) {
             </Suspense>
           )}
 
+          {tab === "suscripcion" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <SuscripcionPanel supabase={supabase} />
+              </Suspense>
+            </div>
+          )}
+
+          {tab === "instalacion" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <InstalacionPanel supabase={supabase} />
+              </Suspense>
+            </div>
+          )}
+
+          {tab === "auditoria" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <AuditoriaPanel supabase={supabase} />
+              </Suspense>
+            </div>
+          )}
+
           {tab === "contabilidad" && supabase && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmContabilidadSkeleton />}>
@@ -2763,7 +2841,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                                   loading="lazy"
                                   className="absolute inset-0 h-full w-full object-cover"
                                   onError={(event) => {
-                                    const fallback = resolveMediaSrc(CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg");
+                                    const fallback = resolveMediaSrc(mediaFallback(CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg"));
                                     if (fallback && event.currentTarget.getAttribute("src") !== fallback) {
                                       event.currentTarget.src = fallback;
                                     }

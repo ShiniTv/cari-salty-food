@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "./orders";
 import { isValidLatLng, type LatLng } from "./geo";
+import { isPortalToken } from "./portalLinks";
 import type { CartLine } from "./whatsapp";
 
 const ACTIVE_ORDER_KEY = "cari-active-order-v1";
@@ -66,6 +67,7 @@ function normalizeCodigo(codigo: string): string {
 
 export interface ActiveOrderRecord {
   codigo: string;
+  portalToken?: string;
   estado: PedidoEstado;
   estado_label: string;
   total: number;
@@ -98,7 +100,15 @@ function parseActiveOrder(raw: string | null, now = Date.now()): ActiveOrderReco
       typeof parsed.estado_label === "string" && parsed.estado_label.trim()
         ? parsed.estado_label.trim()
         : ESTADO_LABELS[estado];
-    return { codigo, estado, estado_label, total, createdAt, updatedAt };
+    return {
+      codigo,
+      ...(isPortalToken(parsed.portalToken) ? { portalToken: parsed.portalToken } : {}),
+      estado,
+      estado_label,
+      total,
+      createdAt,
+      updatedAt,
+    };
   } catch {
     return null;
   }
@@ -184,6 +194,7 @@ export const activeOrderStore = {
   save(
     input: {
       codigo: string;
+      portalToken?: string;
       estado: PedidoEstado;
       estado_label?: string;
       total: number;
@@ -203,8 +214,10 @@ export const activeOrderStore = {
     const prev = cachedOrder && cachedOrder.codigo === codigo ? cachedOrder : null;
     const createdAt = input.createdAt ?? prev?.createdAt ?? now;
     const updatedAt = input.updatedAt ?? now;
+    const portalToken = isPortalToken(input.portalToken) ? input.portalToken : prev?.portalToken;
     const record: ActiveOrderRecord = {
       codigo,
+      ...(portalToken ? { portalToken } : {}),
       estado: input.estado,
       estado_label: input.estado_label?.trim() || ESTADO_LABELS[input.estado] || input.estado,
       total: Number.isFinite(input.total) && input.total >= 0 ? input.total : prev?.total ?? 0,

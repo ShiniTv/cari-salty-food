@@ -1,3 +1,4 @@
+import { isCleanInstallation } from "../../lib/installation";
 import { useCallback, useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
@@ -259,7 +260,7 @@ export function UsuariosPanel({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="caja@carisaltyfood.com"
+                  placeholder={isCleanInstallation() ? "caja@ejemplo.com" : "caja@carisaltyfood.com"}
                   aria-label="Email"
                   className={compactField}
                 />

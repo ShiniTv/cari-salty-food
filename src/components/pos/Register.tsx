@@ -1,5 +1,13 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { CATEGORIES } from "../../data/menu";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { crearClaveIdempotencia } from "../../lib/idempotenciaClient";
+import {
+  borrarBorradorPos,
+  guardarBorradorPos,
+  leerBorradorPos,
+  type PosBorrador,
+} from "../../lib/posBorrador";
+import { CATEGORIES as DEFAULT_CATEGORIES } from "../../data/menu";
+import { isCleanInstallation } from "../../lib/installation";
 import { POS_TIPOS, TIPO_LABELS, type MetodoPago, type PosTipo } from "../../lib/pos";
 import { modifiersKey, parseModifierGroups, type SelectedModifier } from "../../lib/modificadores";
 import { useModalLock } from "../../lib/useModalLock";
@@ -12,7 +20,9 @@ import { ConfirmDialog, type ConfirmRequest } from "../gm/ConfirmDialog";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { itemCountLabel, usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "./types";
 
-type SubmitResult = { ok: true; codigo: string; total: number } | { ok: false; error: string };
+type SubmitResult =
+  | { ok: true; codigo: string; total: number }
+  | { ok: false; error: string; incierto?: boolean };
 
 const TYPE_ICONS: Record<PosTipo, CariIconName> = {
   local: "home",
@@ -26,15 +36,29 @@ export function Register({
   usdVes,
   onSubmit,
   onDone,
+  draftUserId,
+  conexion = "online",
 }: {
   catalog: CatalogSnapshot;
   mesas?: { id: string; numero: number; etiqueta: string | null }[];
   usdVes: number | null;
-  onSubmit: (payload: Record<string, unknown>) => Promise<SubmitResult>;
+  onSubmit: (payload: Record<string, unknown>, clave?: string) => Promise<SubmitResult>;
   onDone: (codigo: string) => void;
+  draftUserId?: string;
+  conexion?: "online" | "offline" | "checking";
 }) {
   const [lines, setLines] = useState<TicketLine[]>([]);
-  const [category, setCategory] = useState<string>("burgers");
+  const [selectedCategory, setCategory] = useState<string>("burgers");
+  const clean = isCleanInstallation();
+  const CATEGORIES: { id: string; nombre: string }[] = useMemo(() => {
+    if (!clean) return DEFAULT_CATEGORIES;
+    if (catalog.categories) return catalog.categories;
+    return Array.from(new Set(catalog.items.map((i) => i.category))).map((id) => ({ id, nombre: id }));
+  }, [clean, catalog.categories, catalog.items]);
+  const category =
+    clean && !CATEGORIES.some((c) => c.id === selectedCategory)
+      ? CATEGORIES[0]?.id ?? ""
+      : selectedCategory;
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState<PosTipo>("local");
   const [retiroTercero, setRetiroTercero] = useState(false);
@@ -59,6 +83,50 @@ export function Register({
   const ticketTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catDialogRef = useRef<HTMLDivElement | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftStorageError, setDraftStorageError] = useState(false);
+  const [pendiente, setPendiente] = useState<PosBorrador["pendiente"]>(null);
+  const pendienteRef = useRef<PosBorrador["pendiente"]>(null);
+  const enviandoRef = useRef(false);
+
+  useEffect(() => {
+    if (draftUserId) {
+      const d = leerBorradorPos(draftUserId);
+      if (d) {
+        setLines(d.lines);
+        setTipo(d.tipo);
+        setRetiroTercero(d.retiroTercero);
+        setRepartoExterno(d.repartoExterno);
+        setMesa(d.mesa);
+        setMesaId(d.mesaId);
+        setNombre(d.nombre);
+        setTelefono(d.telefono);
+        setDireccion(d.direccion);
+        setZonaId(d.zonaId);
+        setNotas(d.notas);
+        setCobrado(d.cobrado);
+        setMetodoPago(d.metodoPago);
+        setPendiente(d.pendiente);
+        pendienteRef.current = d.pendiente;
+        setDraftRestored(true);
+      }
+    }
+    setDraftReady(true);
+  }, [draftUserId]);
+
+  const draft = useMemo<PosBorrador>(() => ({
+    version: 1,
+    updatedAt: Date.now(),
+    lines, tipo, retiroTercero, repartoExterno, mesa, mesaId, nombre, telefono,
+    direccion, zonaId, notas, cobrado, metodoPago, pendiente,
+  }), [lines, tipo, retiroTercero, repartoExterno, mesa, mesaId, nombre, telefono,
+    direccion, zonaId, notas, cobrado, metodoPago, pendiente]);
+
+  useEffect(() => {
+    if (!draftReady || !draftUserId) return;
+    setDraftStorageError(!guardarBorradorPos(draftUserId, draft));
+  }, [draft, draftReady, draftUserId]);
 
   useModalLock({
     open: catOpen,
@@ -180,13 +248,30 @@ export function Register({
     setTipo("local");
     setRetiroTercero(false);
     setRepartoExterno(false);
+    setPendiente(null);
+    pendienteRef.current = null;
+    setDraftRestored(false);
+    if (draftUserId) borrarBorradorPos(draftUserId);
   }
 
   async function confirm() {
-    if (lines.length === 0) return;
+    if (lines.length === 0 || enviandoRef.current || !draftReady) return;
+    if (conexion === "offline" || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      setError("Sin conexión. El borrador se conserva en este dispositivo; reintentá cuando vuelva la conexión.");
+      return;
+    }
+    if (draftUserId) {
+      const guardado = leerBorradorPos(draftUserId);
+      if (guardado?.pendiente && guardado.pendiente.clave !== pendienteRef.current?.clave) {
+        setError("Hay otro envío pendiente en otra pestaña. Recargá la página para recuperarlo.");
+        return;
+      }
+    }
+    enviandoRef.current = true;
     setSending(true);
     setError(null);
-    const result = await onSubmit({
+    const anterior = pendienteRef.current;
+    const payload: Record<string, unknown> = anterior?.payload ?? {
       items_json: lines.map((l) => ({
         id: l.id,
         qty: l.qty,
@@ -206,9 +291,29 @@ export function Register({
       notas: notas.trim() || null,
       cobrado,
       metodo_pago: cobrado ? metodoPago : null,
-    });
-    setSending(false);
+    };
+    const envio = anterior ?? { clave: crearClaveIdempotencia(), payload };
+    pendienteRef.current = envio;
+    setPendiente(envio);
+    if (draftUserId) {
+      setDraftStorageError(!guardarBorradorPos(draftUserId, { ...draft, updatedAt: Date.now(), pendiente: envio }));
+    }
+
+    let result: SubmitResult;
+    try {
+      result = await onSubmit(envio.payload, envio.clave);
+    } catch {
+      result = { ok: false, error: "Sin conexión con el servidor", incierto: true };
+    } finally {
+      enviandoRef.current = false;
+      setSending(false);
+    }
     if (!result.ok) {
+      if (!anterior && !result.incierto) {
+        pendienteRef.current = null;
+        setPendiente(null);
+        if (draftUserId) guardarBorradorPos(draftUserId, { ...draft, updatedAt: Date.now(), pendiente: null });
+      }
       setError(result.error);
       return;
     }
@@ -224,7 +329,7 @@ export function Register({
     return map;
   }, [lines]);
   const totalBs = resolveBsTotal(totals.total, usdVes);
-  const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
+  const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0] ?? { id: "", nombre: "Sin categorías" };
 
   return (
     <div className="staff-pos-split">
@@ -232,7 +337,7 @@ export function Register({
       <section
         aria-label="Productos"
         aria-hidden={ticketOpen || undefined}
-        inert={ticketOpen || undefined}
+        inert={ticketOpen || Boolean(pendiente) || sending || !draftReady || undefined}
         className="flex min-h-0 min-w-0 flex-col py-2 md:py-3"
       >
         <div className="flex shrink-0 items-center gap-2">
@@ -344,7 +449,7 @@ export function Register({
               <span className="text-[12px] tabular-nums text-white/60">{itemCountLabel(itemCount)}</span>
             </div>
             <div className="flex items-center gap-0.5">
-              {lines.length > 0 && (
+              {lines.length > 0 && !pendiente && !sending && (
                 <button
                   type="button"
                   onClick={() =>
@@ -376,7 +481,7 @@ export function Register({
           </header>
 
           {/* On mobile, items + order details + payment scroll together as one fluid area so the list never collapses to 0px */}
-          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain lg:flex lg:flex-col lg:overflow-hidden">
+          <div inert={Boolean(pendiente) || sending || !draftReady} className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain lg:flex lg:flex-col lg:overflow-hidden">
           <div className="py-1.5 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
             {lines.length === 0 ? (
               <div className="flex min-h-24 flex-col items-center justify-center text-center">
@@ -632,6 +737,31 @@ export function Register({
               </div>
             </div>
 
+            {(draftRestored || pendiente || draftStorageError) && (
+              <div className="mt-2 border border-[var(--color-border)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text-xs)] text-[var(--color-muted)]" role="status">
+                {draftStorageError
+                  ? "Este navegador no permite guardar el borrador. No cierres esta página."
+                  : pendiente
+                    ? "Envío pendiente de confirmación. Reintentá el mismo pedido para evitar duplicados."
+                    : "Se recuperó el borrador guardado en este dispositivo."}
+                {pendiente && !sending && (
+                  <button
+                    type="button"
+                    className="ml-2 underline"
+                    onClick={() => setConfirmReq({
+                      title: "Descartar envío pendiente",
+                      message: "El pedido pudo haberse registrado. Revisá los pedidos existentes antes de descartarlo o crear otro.",
+                      confirmLabel: "Descartar",
+                      danger: true,
+                      onConfirm: () => { reset(); setError(null); },
+                    })}
+                  >
+                    Descartar
+                  </button>
+                )}
+              </div>
+            )}
+
             {error && (
               <p className="mt-2 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200" role="alert">
                 {error}
@@ -640,12 +770,12 @@ export function Register({
 
             <button
               type="button"
-              disabled={lines.length === 0 || sending}
+              disabled={lines.length === 0 || sending || !draftReady || conexion === "offline"}
               onClick={() => void confirm()}
               className="mt-2 flex min-h-11 w-full shrink-0 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
             >
               {sending ? <Spinner /> : <CariIcon name="check" size={16} />}
-              {cobrado ? "Cobrar y enviar" : tipo === "local" ? "Enviar a cocina" : "Registrar pedido"}
+              {pendiente ? "Reintentar envío" : cobrado ? "Cobrar y enviar" : tipo === "local" ? "Enviar a cocina" : "Registrar pedido"}
             </button>
             {!cobrado && tipo !== "local" && (
               <p className="mt-2 flex items-center gap-1.5 text-[12px] text-white/60">

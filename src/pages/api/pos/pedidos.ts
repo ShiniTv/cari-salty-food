@@ -7,12 +7,24 @@ import { initialEstadoForPos, posPedidoRequestSchema, deletePedidoRequestSchema 
 import { canCreatePosPedido } from "../../../lib/roles";
 import { formatMesaLabel } from "../../../lib/mesas";
 import { authorizeStaff } from "../../../lib/staffAuth";
+import { checkOrderPublication } from "../../../lib/installationServer";
+import { verificarPedidoNuevo } from "../../../lib/suscripcionServer";
 import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../../lib/rates";
 import { logError, logWarn } from "../../../lib/observability";
-import { attachCliente } from "../../../lib/clienteFicha";
-import { costoEnvioDeModo, pedidoNecesitaModoNuevo, schemaEntregaAusente } from "../../../lib/entrega";
+import { normalizeTelefono } from "../../../lib/clientes";
+import { costoEnvioDeModo } from "../../../lib/entrega";
+import {
+  ejecutarOperacion,
+  esColisionCodigo,
+  estadoErrorOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+  type DbError,
+} from "../../../lib/operaciones";
 
 /**
  * Counter orders. Same guarantee as the public checkout: the employee's browser never
@@ -96,6 +108,18 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const publication = await checkOrderPublication(request, auth);
+    if (publication.blocked) return publication.blocked;
+
+    const idem = leerIdempotencia(request, body);
+    if (idem.invalida) return idempotenciaInvalida();
+    const previous = await leerOperacionPrevia(supabase, "crear_pedido_pos", auth.userId, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos verificar el pedido", 502);
+    if (previous.data) return new Response(JSON.stringify(previous.data), { status: 200, headers });
+
+    const restriccion = await verificarPedidoNuevo(supabase);
+    if (restriccion) return restriccion;
+
     let mesaId: string | null = null;
     let mesaLabel: string | null = body.tipo === "local" ? body.mesa?.trim() || null : null;
     if (body.tipo === "local" && body.mesa_id) {
@@ -160,8 +184,9 @@ export const POST: APIRoute = async ({ request }) => {
     const preparacionAt = estado === "en_preparacion" ? nowIso : null;
     const pagadoAt = estado === "pagado" ? nowIso : null;
 
-    let inserted: { id: string; codigo: string } | null = null;
+    let inserted: Record<string, unknown> | null = null;
     let lastError: string | null = null;
+    let lastDbError: DbError | null = null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const codigo = generatePedidoCodigo(orderPrefix);
@@ -193,23 +218,33 @@ export const POST: APIRoute = async ({ request }) => {
           preparacion_at: preparacionAt,
           pagado_at: pagadoAt,
         };
-      let { data, error } = await supabase.from("pedidos").insert(row).select("id, codigo").single();
-      if (error && schemaEntregaAusente(error.message)) {
-        if (pedidoNecesitaModoNuevo(retiroTercero, repartoModo)) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Ese modo de entrega todavía no está habilitado en el sistema" }),
-            { status: 503, headers },
-          );
-        }
-        const { retiro_tercero: _retiro, reparto_modo: _modo, ...legacy } = row;
-        ({ data, error } = await supabase.from("pedidos").insert(legacy).select("id, codigo").single());
-      }
+      const { data, error } = await ejecutarOperacion(
+        supabase,
+        "crear_pedido_pos",
+        {
+          row,
+          telefono_cliente: isMesero ? null : normalizeTelefono(body.telefono),
+          nombre_cliente: body.nombre_cliente ?? null,
+          respuesta: {
+            estado,
+            subtotal: priced.subtotal,
+            descuento: priced.descuento,
+            descuento_pct: priced.descuento_pct,
+            costo_envio: priced.costo_envio,
+            total: priced.total,
+            total_bs: totalBs,
+            tasa_usd_ves: rate?.tasa ?? null,
+          },
+        },
+        auth.userId,
+        idem,
+      );
 
       if (!error && data) {
-        inserted = data as { id: string; codigo: string };
-        await attachCliente(supabase, inserted.id, isMesero ? null : body.telefono, body.nombre_cliente);
+        inserted = data;
         break;
       }
+      lastDbError = error;
       lastError = error?.message || "insert failed";
       if (lastError.includes("Sin stock")) {
         return new Response(JSON.stringify({ ok: false, error: "Sin stock suficiente" }), {
@@ -217,12 +252,7 @@ export const POST: APIRoute = async ({ request }) => {
           headers,
         });
       }
-      const isDup =
-        error?.code === "23505" ||
-        Boolean(
-          error?.message?.includes("pedidos_codigo") || error?.message?.toLowerCase().includes("duplicate"),
-        );
-      if (!isDup) break;
+      if (!error || !esColisionCodigo(error)) break;
     }
 
     if (!inserted) {
@@ -234,26 +264,11 @@ export const POST: APIRoute = async ({ request }) => {
       );
       return new Response(
         JSON.stringify({ ok: false, error: "No pudimos guardar el pedido. Reintentá." }),
-        { status: 502, headers },
+        { status: lastDbError ? estadoErrorOperacion(lastDbError, 502) : 502, headers },
       );
     }
 
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        id: inserted.id,
-        codigo: inserted.codigo,
-        estado,
-        subtotal: priced.subtotal,
-        descuento: priced.descuento,
-        descuento_pct: priced.descuento_pct,
-        costo_envio: priced.costo_envio,
-        total: priced.total,
-        total_bs: totalBs,
-        tasa_usd_ves: rate?.tasa ?? null,
-      }),
-      { status: 200, headers },
-    );
+    return new Response(JSON.stringify(inserted), { status: 200, headers });
   } catch (err) {
     logError("api.pos.pedidos.post", err);
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), { status: 500, headers });
@@ -286,7 +301,9 @@ export const DELETE: APIRoute = async ({ request }) => {
     if (!parsed.success) {
       return new Response(JSON.stringify({ ok: false, error: "Código inválido" }), { status: 400, headers });
     }
-    const { codigo } = parsed.data;
+    const { codigo, motivo, devolver } = parsed.data;
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
 
     const supabase = createServiceClient();
     if (!supabase) {
@@ -304,41 +321,18 @@ export const DELETE: APIRoute = async ({ request }) => {
       });
     }
 
-    const { data: pedido, error: readErr } = await supabase
-      .from("pedidos")
-      .select("id, codigo, comprobante_url")
-      .eq("codigo", codigo)
-      .maybeSingle();
-
-    if (readErr) {
-      logError("api.pos.pedidos.delete.read", readErr, { codigo, userId: auth.userId });
-      return new Response(JSON.stringify({ ok: false, error: "No pudimos borrar el pedido." }), {
-        status: 502,
-        headers,
-      });
-    }
-    if (!pedido) {
-      return new Response(JSON.stringify({ ok: false, error: "Pedido no encontrado" }), { status: 404, headers });
-    }
-
-    const { error: delErr } = await supabase.from("pedidos").delete().eq("id", pedido.id);
+    const { data, error: delErr } = await ejecutarOperacion(
+      supabase,
+      "anular",
+      { codigo, motivo: motivo ?? null, devolver: devolver ?? false },
+      auth.userId,
+      idem,
+    );
     if (delErr) {
-      logError("api.pos.pedidos.delete", delErr, { codigo, userId: auth.userId });
-      return new Response(JSON.stringify({ ok: false, error: "No pudimos borrar el pedido." }), {
-        status: 502,
-        headers,
-      });
+      logError("api.pos.pedidos.anular", delErr, { codigo, userId: auth.userId });
+      return respuestaErrorOperacion(delErr, "No pudimos anular el pedido.", 502);
     }
-
-    if (pedido.comprobante_url) {
-      const { error: storageErr } = await supabase.storage.from("payment-proofs").remove([pedido.comprobante_url]);
-      if (storageErr) {
-        logWarn("api.pos.pedidos.delete.proof", storageErr.message, { codigo, userId: auth.userId });
-      }
-    }
-
-    logWarn("api.pos.pedidos.deleted", codigo, { userId: auth.userId, email: auth.email });
-    return new Response(JSON.stringify({ ok: true, codigo }), { status: 200, headers });
+    return new Response(JSON.stringify(data), { status: 200, headers });
   } catch (err) {
     logError("api.pos.pedidos.delete", err);
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), { status: 500, headers });

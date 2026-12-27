@@ -1,15 +1,33 @@
 ---
 import Layout from "../../layouts/Layout.astro";
 import { PedidoPortal } from "../../components/pedido/PedidoPortal";
-import { SITE } from "../../data/site";
+import { getPublicSite } from "../../lib/publicSite";
 
-const raw = Astro.params.codigo || "";
-const codigo = raw.toUpperCase().trim();
+const { clean, site: SITE, content } = await getPublicSite();
+import { parsePortalIdentifier } from "../../lib/portalLinks";
+
+const raw = (Astro.params.codigo || "").trim();
+const access = parsePortalIdentifier(raw);
+const codigo =
+  access.kind === "token" || access.kind === "legacy"
+    ? access.value
+    : access.kind === "expired"
+      ? raw.toUpperCase()
+      : raw;
+const visible = access.kind === "legacy" || access.kind === "expired" ? `Pedido ${codigo}` : "Seguimiento del pedido";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+// An expired legacy link still renders the portal so a browser that saved the
+// secure token can recover it. The API itself rejects legacy codes after retirement.
+if (access.kind === "invalid") Astro.response.status = 404;
 ---
 
 <Layout
-  title={`Pedido ${codigo} — ${SITE.name}`}
-  description={`Seguimiento y pago del pedido ${codigo}.`}
+  title={`${visible} — ${SITE.name}`}
+  description="Seguimiento y pago de tu pedido."
+  siteContent={clean ? content : undefined}
   noCart
   noIndex
   forceTheme="dark"

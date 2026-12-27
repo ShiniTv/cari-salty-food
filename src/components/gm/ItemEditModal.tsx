@@ -1,3 +1,4 @@
+import { isCleanInstallation } from "../../lib/installation";
 import { useId, useRef, useState } from "react";
 import { CATEGORIES, type MenuCategory, type MenuCategoryId, type MenuItem } from "../../data/menu";
 import type { ModifierGroup } from "../../lib/modificadores";
@@ -36,7 +37,7 @@ export function toEditable(item: MenuItem): EditableItem {
 
 export function ItemEditModal({
   item,
-  categories = CATEGORIES,
+  categories = isCleanInstallation() ? [] : CATEGORIES,
   onClose,
   onSave,
 }: {

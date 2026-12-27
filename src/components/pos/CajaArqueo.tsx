@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import type { Database } from "../../lib/supabase/client";
 import {
   CAJA_METODOS,
@@ -202,7 +203,7 @@ export function CajaArqueo({ supabase }: Props) {
         setError("Sesión expirada");
         return;
       }
-      const res = await fetch("/api/pos/caja", {
+      const res = await fetchIdempotente("/api/pos/caja", {
         method: "PATCH",
         headers,
         body: JSON.stringify({

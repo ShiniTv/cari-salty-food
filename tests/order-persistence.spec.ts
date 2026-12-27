@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
 
+const PORTAL_TOKEN = `pt_${"a1".repeat(32)}`;
+const PORTAL_URL = new RegExp(`/pedido/${PORTAL_TOKEN}$`);
+
 test.describe("Web order persistence across reloads", () => {
   test("restores checkout step, open sheet, and typed fields after reload", async ({ page }) => {
     await page.route("**/api/catalog", async (route) => {
@@ -101,12 +104,13 @@ test.describe("Web order persistence across reloads", () => {
           stored: true,
           id: "order-test-id",
           codigo: "CARI-T123",
+          portal_token: PORTAL_TOKEN,
           total: 10,
         }),
       });
     });
 
-    await page.route("**/api/pedidos/CARI-T123", async (route) => {
+    await page.route(`**/api/pedidos/${PORTAL_TOKEN}`, async (route) => {
       const labels: Record<typeof currentEstado, string> = {
         nuevo: "Nuevo — esperando local",
         esperando_pago: "Esperando tu pago",
@@ -182,14 +186,14 @@ test.describe("Web order persistence across reloads", () => {
     await dialog.getByRole("button", { name: /Confirmar pedido/i }).click();
 
     // Automatically redirected to /pedido/CARI-T123
-    await expect(page).toHaveURL(/\/pedido\/CARI-T123$/);
+    await expect(page).toHaveURL(PORTAL_URL);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("CARI-T123");
     await expect(page.getByText("Pedido enviado y guardado")).toBeVisible();
 
     // Reloading on /pedido/CARI-T123 keeps the customer on their order
     currentEstado = "esperando_pago";
     await page.reload();
-    await expect(page).toHaveURL(/\/pedido\/CARI-T123$/);
+    await expect(page).toHaveURL(PORTAL_URL);
     await expect(page.getByRole("tab", { name: /Binance Pay/i })).toBeVisible();
 
     // Select second payment method and enter referencia, then reload (simulates switching to bank app)
@@ -208,7 +212,7 @@ test.describe("Web order persistence across reloads", () => {
 
     // Clicking the floating bar returns to the order portal
     await activePill.click();
-    await expect(page).toHaveURL(/\/pedido\/CARI-T123$/);
+    await expect(page).toHaveURL(PORTAL_URL);
 
     // Once order becomes terminal (entregado), returning to /menu hides the active order bar
     currentEstado = "entregado";

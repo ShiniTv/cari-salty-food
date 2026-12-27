@@ -1,3 +1,4 @@
+import { isCleanInstallation, businessName } from "../../lib/installation";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
@@ -151,7 +152,7 @@ export function MarcaPanel({
     setSaving(true);
     try {
       const color = normalizeHexColor(draft.color_primario, DEFAULT_ACCENT_HEX);
-      const prefijo = normalizeOrderPrefix(draft.prefijo_pedido, "CARI");
+      const prefijo = normalizeOrderPrefix(draft.prefijo_pedido, isCleanInstallation() ? "PED" : "CARI");
       const entries: [string, string][] = [
         ["nombre", draft.nombre.trim()],
         ["razon_social", draft.razon_social.trim()],
@@ -233,7 +234,7 @@ export function MarcaPanel({
   }
 
   const previewHex = normalizeHexColor(draft.color_primario, DEFAULT_ACCENT_HEX);
-  const previewPrefix = normalizeOrderPrefix(draft.prefijo_pedido, "CARI");
+  const previewPrefix = normalizeOrderPrefix(draft.prefijo_pedido, isCleanInstallation() ? "PED" : "CARI");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -304,7 +305,7 @@ export function MarcaPanel({
                   maxLength={6}
                   value={draft.prefijo_pedido}
                   onChange={(e) => set("prefijo_pedido", e.target.value.toUpperCase())}
-                  placeholder="CARI"
+                  placeholder={isCleanInstallation() ? "PED" : "CARI"}
                   className={`${inputClass} mt-1 font-mono uppercase`}
                 />
               </label>
@@ -409,7 +410,7 @@ export function MarcaPanel({
                   maxLength={30}
                   value={draft.whatsapp}
                   onChange={(e) => set("whatsapp", e.target.value)}
-                  placeholder="0426-0478368"
+                  placeholder={isCleanInstallation() ? "0412-0000000" : "0426-0478368"}
                   className={`${inputClass} mt-1`}
                 />
               </label>
@@ -465,7 +466,7 @@ export function MarcaPanel({
                     maxLength={100}
                     value={draft.razon_social}
                     onChange={(e) => set("razon_social", e.target.value)}
-                    placeholder="Ej: Inversiones Cari, C.A."
+                    placeholder={isCleanInstallation() ? `Ej: ${businessName("")}` : "Ej: Inversiones Cari, C.A."}
                     className={`${inputClass} mt-1`}
                   />
                 </label>

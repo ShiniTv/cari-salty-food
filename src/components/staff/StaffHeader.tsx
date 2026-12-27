@@ -1,3 +1,4 @@
+import { isCleanInstallation } from "../../lib/installation";
 import {
   forwardRef,
   useCallback,
@@ -118,7 +119,7 @@ function ScriptMark({ name, logoUrl }: { name: string; logoUrl: string | null })
   if (src) {
     return <img src={src} alt="" className="h-7 w-auto max-h-7 max-w-[7.5rem] object-contain" />;
   }
-  const custom = name.trim().toLowerCase() !== "cari salty food";
+  const custom = isCleanInstallation() || name.trim().toLowerCase() !== "cari salty food";
   return (
     <span
       className={

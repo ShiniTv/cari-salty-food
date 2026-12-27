@@ -1,7 +1,7 @@
 import { ESTADO_LABELS, type PedidoEstado } from "./orders";
 import { labelMetodoPago, TIPO_LABELS } from "./pos";
 import { formatVes, toVes } from "./money";
-import { resolveBrand, type BrandConfig } from "./brand";
+import { defaultOutputBrand, type BrandConfig } from "./brand";
 
 export type PrintableTicketLine = {
   title: string;
@@ -150,7 +150,7 @@ const PAID_ESTADOS = new Set(["pagado", "entregado"]);
  * - `comanda`: Kitchen slip with large bold quantities & item notes, no prices.
  */
 export function buildTicketHtml(data: PrintableTicketData, mode: TicketPrintMode = "ticket"): string {
-  const brand = { ...resolveBrand(), ...(data.brand ?? {}) };
+  const brand = { ...defaultOutputBrand(), ...(data.brand ?? {}) };
   const tradeName = data.businessName || brand.nombre;
   const razonSocial = brand.razonSocial || tradeName;
   const is58 = brand.anchoTicket === "58mm";

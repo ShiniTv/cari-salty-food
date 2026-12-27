@@ -5,7 +5,12 @@ import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
-import { disponibleFromStock } from "../../../lib/stock";
+import {
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  respuestaErrorOperacion,
+} from "../../../lib/operaciones";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 
@@ -65,38 +70,11 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: false, error: "La entrada suma unidades" }, 400);
     }
 
-    const { data: item, error: readErr } = await supabase
-      .from("items")
-      .select("id, stock, disponible_manual")
-      .eq("id", parsed.data.item_id)
-      .maybeSingle();
-    if (readErr) throw readErr;
-    if (!item) return json({ ok: false, error: "Ítem no encontrado" }, 404);
-    if (item.stock == null) return json({ ok: false, error: "Ese ítem no tiene control de stock" }, 400);
-
-    const current = item.stock;
-    const next = current + parsed.data.delta;
-    if (next < 0) return json({ ok: false, error: "El stock no puede quedar negativo" }, 409);
-
-    const { error: updErr } = await supabase
-      .from("items")
-      .update({
-        stock: next,
-        disponible: disponibleFromStock(next, item.disponible_manual !== false),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", item.id);
-    if (updErr) throw updErr;
-
-    const { error: movErr } = await supabase.from("stock_movimientos").insert({
-      item_id: item.id,
-      delta: parsed.data.delta,
-      motivo: parsed.data.motivo,
-      usuario_id: auth.userId,
-    });
-    if (movErr) throw movErr;
-
-    return json({ ok: true, stock: next });
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
+    const { data, error } = await ejecutarOperacion(supabase, "stock", parsed.data, auth.userId, idem);
+    if (error) return respuestaErrorOperacion(error, "No pudimos ajustar el stock");
+    return json(data);
   } catch (err) {
     logError("api.pos.stock.post", err);
     return json({ ok: false, error: "No pudimos ajustar el stock" }, 500);

@@ -1,11 +1,12 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import { isCleanInstallation } from "../lib/installation";
 import Button from "../components/ui/Button.astro";
 import PriceTag from "../components/ui/PriceTag.astro";
 import Logo from "../components/ui/Logo.astro";
 ---
 
-<Layout title="Design System — Cari" noCart noIndex forceTheme="dark">
+<Layout title={isCleanInstallation() ? "Design System" : "Design System — Cari"} noCart noIndex forceTheme="dark">
   <section class="mx-auto w-[var(--container)] space-y-16 py-28">
     <div>
       <p class="text-sm uppercase tracking-[0.3em] text-[var(--color-orange)]">Design system</p>

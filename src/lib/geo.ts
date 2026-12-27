@@ -1,4 +1,5 @@
 import { SITE } from "../data/site";
+import { isCleanInstallation } from "./installation";
 
 /** Plain WGS84 coordinates. Keep the order `lat, lng` everywhere in the app. */
 export type LatLng = { lat: number; lng: number };
@@ -6,7 +7,15 @@ export type LatLng = { lat: number; lng: number };
 const EARTH_RADIUS_M = 6_371_000;
 
 /** Center of the city, used when there is no pin yet. */
-export const CITY_CENTER: LatLng = { lat: SITE.geo.lat, lng: SITE.geo.lng };
+export const CITY_CENTER: LatLng = {
+  get lat() {
+    // Centro geográfico de Venezuela para negocios sin ubicación configurada.
+    return isCleanInstallation() ? 8 : SITE.geo.lat;
+  },
+  get lng() {
+    return isCleanInstallation() ? -66 : SITE.geo.lng;
+  },
+};
 
 /**
  * True for a usable point. `0,0` is excluded: it is what an empty or failed geolocation

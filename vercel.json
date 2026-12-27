@@ -1,7 +1,8 @@
 {
   "crons": [
     { "path": "/api/cron/tasa", "schedule": "0 11 * * *" },
-    { "path": "/api/cron/tasa", "schedule": "0 17 * * *" }
+    { "path": "/api/cron/tasa", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/monitor", "schedule": "0 22 * * *" }
   ],
   "headers": [
     {
@@ -63,6 +64,14 @@
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
         { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/(pedido|api/pedidos)/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
     },
     {

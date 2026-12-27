@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { cajaAuthHeaders } from "../../lib/cajaPinClient";
@@ -62,7 +63,7 @@ export function StockPanel({ supabase }: { supabase: SupabaseClient<Database> })
       setBusyId(null);
       return;
     }
-    const res = await fetch("/api/pos/stock", {
+    const res = await fetchIdempotente("/api/pos/stock", {
       method: "POST",
       headers: cajaAuthHeaders(token, true),
       body: JSON.stringify({ item_id: item.id, delta, motivo }),

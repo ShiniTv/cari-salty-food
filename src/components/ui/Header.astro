@@ -2,6 +2,7 @@
 import Logo from "./Logo.astro";
 import StaticIcon from "./StaticIcon.astro";
 import { NAV, SITE } from "../../data/site";
+import { isCleanInstallation } from "../../lib/installation";
 import { resolveBrand, type BrandConfig } from "../../lib/brand";
 
 interface Props {
@@ -9,7 +10,7 @@ interface Props {
 }
 
 const brand = Astro.props.brand ?? resolveBrand();
-const isCustomBrand = brand.nombre !== SITE.name;
+const isCustomBrand = isCleanInstallation() || brand.nombre !== SITE.name;
 const pathname = Astro.url.pathname;
 ---
 

@@ -31,3 +31,8 @@ playwright-report/
 .vercel
 .env*
 supabase/.temp/
+
+# respaldos locales (deben guardarse fuera del repositorio)
+backups/
+*.dump
+*.dump.enc

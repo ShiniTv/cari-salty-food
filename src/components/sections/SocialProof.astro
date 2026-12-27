@@ -2,21 +2,25 @@
 import Button from "../ui/Button.astro";
 import Label from "../ui/Label.astro";
 import OptImg from "../ui/OptImg.astro";
-import { SITE } from "../../data/site";
+import { getPublicSite } from "../../lib/publicSite";
+import { NEUTRAL_IMAGE } from "../../lib/installation";
 
 interface Props {
   slogan?: string;
   gallery?: string[];
 }
 
+const { clean, site: SITE } = await getPublicSite();
 const { slogan = SITE.slogan, gallery = [] } = Astro.props;
 
-const heroImg = gallery[0] || "/media/burger-duo.jpg";
-const strip = [
-  { img: gallery[1] || "/media/burger-close.jpg", alt: "Burger close up" },
-  { img: gallery[2] || "/media/food-3.jpg", alt: "Combo Cari" },
-  { img: gallery[3] || "/media/burger-bacon.jpg", alt: "Bacon burger" },
-];
+const heroImg = gallery[0] || (clean ? NEUTRAL_IMAGE : "/media/burger-duo.jpg");
+const strip = clean
+  ? [1, 2, 3].map((i) => ({ img: gallery[i] || NEUTRAL_IMAGE, alt: `Comida de ${SITE.name}` }))
+  : [
+      { img: gallery[1] || "/media/burger-close.jpg", alt: "Burger close up" },
+      { img: gallery[2] || "/media/food-3.jpg", alt: "Combo Cari" },
+      { img: gallery[3] || "/media/burger-bacon.jpg", alt: "Bacon burger" },
+    ];
 ---
 
 <section class="py-[var(--space-unit)]">
@@ -29,20 +33,24 @@ const strip = [
         <span class="lm"><span>{slogan}</span></span>
       </h2>
       <p class="mx-auto mt-4 max-w-lg text-[length:var(--text-base)] leading-relaxed text-white/60" data-animate="fade-up">
-        Seguinos en Instagram para promos, lanzamientos y el crunch del día.
+        {clean
+          ? SITE.instagramUrl
+            ? "Seguinos en Instagram para conocer las novedades."
+            : "Conocé nuestro menú y descubrí tus próximos favoritos."
+          : "Seguinos en Instagram para promos, lanzamientos y el crunch del día."}
       </p>
     </div>
 
     <div class="mt-10 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:gap-5" data-animate="fade-up">
       <a
-        href={SITE.instagramUrl}
-        target="_blank"
+        href={clean && !SITE.instagramUrl ? "/menu" : SITE.instagramUrl}
+        target={clean && !SITE.instagramUrl ? undefined : "_blank"}
         rel="noopener"
         class="group relative block min-h-[16rem] overflow-hidden rounded-[var(--radius-xl)] border border-white/10 sm:min-h-[20rem]"
       >
         <OptImg
           src={heroImg}
-          alt="Comida Cari Salty Food"
+          alt={clean ? `Comida de ${SITE.name}` : "Comida Cari Salty Food"}
           class="absolute inset-0 h-full w-full object-cover transition-transform duration-[var(--duration-slow)] ease-[var(--ease-out)] group-hover:scale-[1.03]"
           loading="lazy"
           width={1200}
@@ -51,8 +59,12 @@ const strip = [
         />
         <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"></div>
         <div class="absolute inset-x-0 bottom-0 p-6 sm:p-8">
-          <p class="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">@{SITE.instagramHandle.replace("@", "")}</p>
-          <p class="mt-2 font-display text-xl uppercase text-white sm:text-2xl">Ver en Instagram</p>
+          {(!clean || SITE.instagramHandle) && (
+            <p class="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">@{SITE.instagramHandle.replace("@", "")}</p>
+          )}
+          <p class="mt-2 font-display text-xl uppercase text-white sm:text-2xl">
+            {clean && !SITE.instagramUrl ? "Ver menú" : "Ver en Instagram"}
+          </p>
         </div>
       </a>
 
@@ -77,9 +89,11 @@ const strip = [
     </div>
 
     <div class="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3" data-animate="fade-up">
-      <Button href={SITE.instagramUrl} target="_blank" rel="noopener" variant="link">
-        {SITE.instagramHandle}
-      </Button>
+      {(!clean || SITE.instagramUrl) && (
+        <Button href={SITE.instagramUrl} target="_blank" rel="noopener" variant="link">
+          {SITE.instagramHandle}
+        </Button>
+      )}
       <Button href="/nosotros" variant="link">Nuestra historia</Button>
     </div>
   </div>

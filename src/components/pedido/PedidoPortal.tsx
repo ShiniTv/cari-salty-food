@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { businessName, currentInstallationBrand, isCleanInstallation } from "../../lib/installation";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { isPortalToken } from "../../lib/portalLinks";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import { formatPrice } from "../../data/menu";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { etiquetaEntrega } from "../../lib/entrega";
@@ -101,6 +104,10 @@ type PortalAjuste = {
 
 export function PedidoPortal({ codigo }: { codigo: string }) {
   const [pedido, setPedido] = useState<PortalPedido | null>(null);
+  const [upgradedToken, setUpgradedToken] = useState<string | null>(null);
+  const accessKey = upgradedToken ?? (isPortalToken(codigo) ? codigo : null);
+  const requestKey = useRef(codigo);
+  const loadedCode = useRef<string | null>(null);
   const [pago, setPago] = useState<LegacyPagoInfo | null>(null);
   const [metodosPago, setMetodosPago] = useState<MetodoPagoPublic[]>([]);
   const [usdt, setUsdt] = useState<UsdtRateInfo | null>(null);
@@ -133,23 +140,40 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     setJustCreated(readJustCreatedOrder(codigo));
   }, [codigo]);
 
+  const localCode = pedido?.codigo ?? (isPortalToken(codigo) ? "" : codigo);
+
   const handleReferenciaChange = useCallback(
     (val: string) => {
       setReferencia(val);
-      savePaymentDraft(codigo, { referencia: val });
+      if (localCode) savePaymentDraft(localCode, { referencia: val });
     },
-    [codigo],
+    [localCode],
   );
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}`);
+      let key = requestKey.current;
+      if (!isPortalToken(key)) {
+        const saved = activeOrderStore.getSnapshot();
+        if (saved && saved.codigo === key.toUpperCase() && saved.portalToken && isPortalToken(saved.portalToken)) {
+          key = saved.portalToken;
+        }
+      }
+      const res = await fetch(`/api/pedidos/${encodeURIComponent(key)}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
         if (res.status === 404) {
-          activeOrderStore.clearIfMatches(codigo);
-          clearPaymentDraft(codigo);
-          clearJustCreatedOrder(codigo);
+          const saved = activeOrderStore.getSnapshot();
+          const missing = !isPortalToken(key)
+            ? key
+            : saved?.portalToken === key
+              ? saved.codigo
+              : "";
+          if (missing) {
+            activeOrderStore.clearIfMatches(missing);
+            clearPaymentDraft(missing);
+            clearJustCreatedOrder(missing);
+          }
           setJustCreated(null);
         }
         setErrorKind(res.status === 404 ? "not_found" : "network");
@@ -158,6 +182,30 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         return;
       }
       const loaded = data.pedido as PortalPedido;
+      const secureToken = isPortalToken(key)
+        ? key
+        : isPortalToken(data.portal_token)
+          ? data.portal_token
+          : null;
+      if (secureToken) {
+        requestKey.current = secureToken;
+        setUpgradedToken(secureToken);
+        if (!isPortalToken(codigo)) {
+          window.history.replaceState(
+            window.history.state,
+            "",
+            `/pedido/${secureToken}${window.location.search}${window.location.hash}`,
+          );
+        }
+      }
+      if (loadedCode.current !== loaded.codigo) {
+        loadedCode.current = loaded.codigo;
+        const draft = readPaymentDraft(loaded.codigo);
+        if (draft?.referencia) setReferencia((current) => current || draft.referencia!);
+        if (!isTerminalPedidoEstado(loaded.estado)) {
+          setJustCreated(readJustCreatedOrder(loaded.codigo));
+        }
+      }
       setPedido(loaded);
       setAjuste((data.ajuste as PortalAjuste | null) ?? null);
       setPago(data.pago);
@@ -174,6 +222,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       } else {
         activeOrderStore.save({
           codigo: loaded.codigo,
+          ...(secureToken ? { portalToken: secureToken } : {}),
           estado: loaded.estado,
           estado_label: ESTADO_LABELS[loaded.estado] || loaded.estado_label,
           total: loaded.total_estimado,
@@ -221,7 +270,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       body.append("file", file);
       body.append("referencia", referencia);
       if (metodoPagoId) body.append("metodo_pago_id", metodoPagoId);
-      const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/comprobante`, {
+      const res = await fetch(`/api/pedidos/${encodeURIComponent(requestKey.current)}/comprobante`, {
         method: "POST",
         body,
       });
@@ -229,7 +278,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       if (!res.ok || !data.ok) {
         setUploadMsg(data.error || "No se pudo subir");
       } else {
-        clearPaymentDraft(codigo);
+        if (localCode) clearPaymentDraft(localCode);
         setReferencia("");
         setUploadMsg("Comprobante enviado");
         await load();
@@ -316,7 +365,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     setCambioBusy(true);
     setCambioStatus("");
     try {
-      const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/cambio`, {
+      const res = await fetchIdempotente(`/api/pedidos/${encodeURIComponent(requestKey.current)}/cambio`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mensaje: cambioMsg }),
@@ -345,7 +394,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     const isNetwork = errorKind === "network";
     return (
       <div className="mx-auto w-[var(--container)] max-w-lg py-16 text-center">
-        <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
+        <p className="font-script text-2xl leading-none text-[var(--color-orange)]">{businessName("cari")}</p>
         <p className="mt-6 font-display text-2xl uppercase text-white">
           {isNetwork ? "Sin conexión" : "Pedido no encontrado"}
         </p>
@@ -376,7 +425,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
             Ir al menú
           </a>
           <a
-            href={SITE.whatsappUrl}
+            href={isCleanInstallation() ? currentInstallationBrand()?.whatsappUrl || "/contacto" : SITE.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center justify-center px-4 text-[14px] font-medium text-white/60 transition hover:text-white"
@@ -392,13 +441,13 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
   const canPay = estado === "esperando_pago" || estado === "pago_en_revision";
   const shareUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/pedido/${pedido.codigo}`
-      : `/pedido/${pedido.codigo}`;
+      ? `${window.location.origin}/pedido/${accessKey ?? codigo}`
+      : `/pedido/${accessKey ?? codigo}`;
 
   return (
     <div className="mx-auto w-[var(--container)] max-w-lg pb-16">
       <header className="text-center">
-        <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
+        <p className="font-script text-2xl leading-none text-[var(--color-orange)]">{businessName("cari")}</p>
         <p className="mt-3 text-[12px] font-medium uppercase tracking-[0.16em] text-white/40">Pedido</p>
         <div className="mt-2 inline-flex items-center justify-center gap-2">
           <h1 className="font-display text-[2rem] uppercase tracking-wide text-white">{pedido.codigo}</h1>
@@ -424,7 +473,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
                 !pedido.repartidor_asignado &&
                 (estado === "listo" || estado === "en_camino")
               ? "Estamos buscando un motorizado. El envío lo pagás directo a esa persona."
-              : calmCopy[estado] || pedido.estado_label}
+              : (isCleanInstallation() && estado === "entregado" ? `Pedido entregado. Gracias por elegir ${businessName("Cari")}.` : calmCopy[estado]) || pedido.estado_label}
         </p>
         {pedido.reparto_modo === "externo" && !pedido.repartidor_asignado && estado !== "entregado" && estado !== "cancelado" && estado !== "listo" && estado !== "en_camino" && (
           <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-white/70">
@@ -549,13 +598,13 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
 
       {estado === "en_camino" && pedido.tipo === "delivery" && pedido.repartidor_asignado !== false && (
         <div className="mt-8">
-          <DeliveryTracker codigo={pedido.codigo} />
+          <DeliveryTracker codigo={accessKey ?? codigo} />
         </div>
       )}
 
       {estado === "ajuste_pendiente" && ajuste && (
         <AjustePanel
-          codigo={pedido.codigo}
+          codigo={accessKey ?? codigo}
           ajuste={ajuste}
           onDone={() => void load()}
         />
@@ -862,7 +911,7 @@ function AjustePanel({
         }
       }
 
-      const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}/ajuste`, {
+      const res = await fetchIdempotente(`/api/pedidos/${encodeURIComponent(codigo)}/ajuste`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

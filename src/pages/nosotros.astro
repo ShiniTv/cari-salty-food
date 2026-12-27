@@ -3,15 +3,17 @@ import Layout from "../layouts/Layout.astro";
 import Button from "../components/ui/Button.astro";
 import OptImg from "../components/ui/OptImg.astro";
 import { resolveBrand } from "../lib/brand";
+import { isCleanInstallation, mediaFallback } from "../lib/installation";
 import { getSiteContent } from "../lib/catalog";
 import { safeJsonLd } from "../lib/jsonLd";
 import { resolveSiteOrigin } from "../lib/siteUrl";
 
 const content = await getSiteContent();
 const brand = resolveBrand(content);
+const clean = isCleanInstallation();
 const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
-const heroImg = content["media.nosotros_hero"] || "/media/burger-duo.jpg";
-const cocinaImg = content["media.nosotros_cocina"] || "/media/burger-hands.jpg";
+const heroImg = content["media.nosotros_hero"] || mediaFallback("/media/burger-duo.jpg");
+const cocinaImg = content["media.nosotros_cocina"] || mediaFallback("/media/burger-hands.jpg");
 
 const breadcrumbLd = {
   "@context": "https://schema.org",
@@ -24,8 +26,8 @@ const breadcrumbLd = {
 ---
 
 <Layout
-  title={`Nosotros — Historia de ${brand.nombre} en ${brand.ciudad}`}
-  description={`Conocé la historia y cocina de ${brand.nombre}: carne 100% de res, pan brioche y street food hecha al momento con delivery y pick-up en ${brand.ciudad}.`}
+  title={clean ? `Nosotros — ${brand.nombre}` : `Nosotros — Historia de ${brand.nombre} en ${brand.ciudad}`}
+  description={clean ? `Conocé ${brand.nombre} y nuestro menú.` : `Conocé la historia y cocina de ${brand.nombre}: carne 100% de res, pan brioche y street food hecha al momento con delivery y pick-up en ${brand.ciudad}.`}
   image={heroImg}
   siteContent={content}
   forceTheme="dark"
@@ -35,6 +37,35 @@ const breadcrumbLd = {
     <script is:inline type="application/ld+json" set:html={safeJsonLd(breadcrumbLd)} />
   </Fragment>
 
+  {clean ? (
+    <section class="mx-auto w-[var(--container)] flex-1 pt-[calc(var(--header-h)+3rem)] pb-[var(--space-unit)]">
+      <div class="mx-auto max-w-3xl text-center">
+        <p class="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">{brand.nombre}</p>
+        <h1 class="font-display mt-5 text-[clamp(2.75rem,7vw,5.25rem)] uppercase leading-[0.92] tracking-tight text-white">{brand.tagline}</h1>
+        <p class="mx-auto mt-5 max-w-xl whitespace-pre-line text-[length:var(--text-base)] leading-relaxed text-white/70">
+          {content["nosotros.historia"] || brand.slogan}
+        </p>
+        {(content["media.nosotros_hero"] || content["media.nosotros_cocina"]) && (
+          <OptImg
+            src={content["media.nosotros_hero"] || content["media.nosotros_cocina"]}
+            alt={brand.nombre}
+            class="mt-10 aspect-[16/9] w-full rounded-[var(--radius-xl)] object-cover"
+            width={1200}
+            height={675}
+          />
+        )}
+        {(brand.direccion || brand.ciudad) && (
+          <p class="mt-8 text-white/65">{[brand.direccion, brand.ciudad].filter(Boolean).join(", ")}</p>
+        )}
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+          <Button href="/menu" size="lg">Ver el menú</Button>
+          {brand.whatsappUrl && <Button href={brand.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>}
+          {brand.instagramUrl && <Button href={brand.instagramUrl} variant="link" target="_blank" rel="noopener">{brand.instagramHandle}</Button>}
+        </div>
+      </div>
+    </section>
+  ) : (
+    <>
   {/* 1 — Hero: brand + photo, visible immediately without hydration flash */}
   <section class="relative isolate flex min-h-[68svh] flex-col justify-end overflow-hidden pt-[var(--header-h)] sm:min-h-[88svh]">
     <div class="absolute inset-0 -z-10 overflow-hidden cari-grain">
@@ -184,4 +215,7 @@ const breadcrumbLd = {
       </div>
     </div>
   </section>
+
+    </>
+  )}
 </Layout>

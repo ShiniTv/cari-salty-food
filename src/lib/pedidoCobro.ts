@@ -5,6 +5,22 @@ import { METODOS_PAGO, isMetodoEfectivo, type MetodoPago } from "./pos";
 export const cobrarPedidoRequestSchema = z.object({
   pedido_ids: z.array(z.uuid()).min(1).max(20),
   metodo_pago: z.enum(METODOS_PAGO),
+  referencia: z.string().trim().max(120).optional(),
+  total_esperado: z.number().min(0).optional(),
+  partes: z
+    .array(
+      z.object({
+        metodo_pago: z.enum(METODOS_PAGO),
+        monto_usd: z.number().positive().max(1_000_000).refine(
+          (v) => Math.abs(v * 100 - Math.round(v * 100)) < 0.000001,
+          "El importe admite hasta dos decimales",
+        ),
+        referencia: z.string().trim().max(120).optional(),
+      }),
+    )
+    .min(2)
+    .max(8)
+    .optional(),
 });
 
 export type CobroPedidoInput = {

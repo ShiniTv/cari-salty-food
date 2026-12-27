@@ -1,0 +1,55 @@
+name: Backup
+
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.CARI_BACKUPS_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install PostgreSQL 17 client and rclone
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17 rclone
+          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+      - name: Create encrypted backups and upload external copies
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_SUPABASE_URL: ${{ secrets.BACKUP_SUPABASE_URL }}
+          BACKUP_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BACKUP_SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_RCLONE_REMOTE: ${{ vars.BACKUP_RCLONE_REMOTE }}
+          RCLONE_CONFIG: ${{ runner.temp }}/rclone.conf
+          RCLONE_CONFIG_CONTENT: ${{ secrets.RCLONE_CONFIG_CONTENT }}
+          BACKUP_DB_MODE: supabase
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$BACKUP_RCLONE_REMOTE"
+          test -n "$RCLONE_CONFIG_CONTENT"
+          printf '%s\n' "$RCLONE_CONFIG_CONTENT" > "$RCLONE_CONFIG"
+          export BACKUP_DIR="$RUNNER_TEMP/backups"
+          export BACKUP_COPY_DIR="$RUNNER_TEMP/backup-copy"
+          trap 'rm -rf "$BACKUP_DIR" "$BACKUP_COPY_DIR" "$RCLONE_CONFIG"' EXIT
+          npm run backup:db
+          npm run backup:storage

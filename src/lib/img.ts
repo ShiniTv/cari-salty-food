@@ -1,4 +1,5 @@
 import type { ImageMetadata } from "astro";
+import { NEUTRAL_IMAGE } from "./installation";
 
 const modules = import.meta.glob<ImageMetadata>("/src/assets/media/*.{jpg,png,webp,avif}", {
   eager: true,
@@ -38,6 +39,7 @@ export function resolveMediaKey(src?: string | null): string | undefined {
 export function resolveMediaSrc(src?: string | null): string | undefined {
   if (!src) return undefined;
   if (isRemoteImage(src) || src.startsWith("blob:") || src.startsWith("data:")) return src;
+  if (src === NEUTRAL_IMAGE) return NEUTRAL_IMAGE;
 
   const key = resolveMediaKey(src);
   if (key && LOCAL_MEDIA[key]?.src) return LOCAL_MEDIA[key].src;

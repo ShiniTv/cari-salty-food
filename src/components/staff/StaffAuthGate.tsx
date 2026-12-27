@@ -18,6 +18,8 @@ import { staffAuthMessage } from "../../lib/staffSignIn";
 import { PillButton } from "../gm/ui";
 import { StaffShellSkeleton } from "../ui/Skeletons";
 import { StaffChrome, StaffSignIn } from "./StaffSignIn";
+import { StaffMfa } from "./StaffMfa";
+import { hasAal2 } from "../../lib/mfa";
 
 export type StaffSession = {
   supabase: SupabaseClient<Database>;
@@ -28,7 +30,7 @@ export type StaffSession = {
 };
 
 type AuthState = {
-  status: "loading" | "signed_out" | "ready";
+  status: "loading" | "signed_out" | "mfa" | "ready";
   user: User | null;
   role: StaffRole;
   displayName: string | null;
@@ -79,11 +81,25 @@ export function StaffAuthGate({
         return;
       }
       // Keep loading state while resolving the profile so UI never flashes "Sin acceso".
-      setAuth((prev) => (prev.user?.id === next.id && prev.status === "ready" ? prev : { ...prev, status: "loading" }));
+      setAuth((prev) =>
+        prev.user?.id === next.id && (prev.status === "ready" || prev.status === "mfa")
+          ? prev
+          : { ...prev, status: "loading" },
+      );
       const profile = await getStaffProfile(supabase, next.id);
       if (!alive || seq !== seqRef.current) return;
+      let mfaRequired = false;
+      if (profile.role === "gm") {
+        try {
+          const { data, error } = await supabase.auth.getSession();
+          mfaRequired = Boolean(error) || !hasAal2(data.session?.access_token, next.id);
+        } catch {
+          mfaRequired = true;
+        }
+      }
+      if (!alive || seq !== seqRef.current) return;
       setAuth({
-        status: "ready",
+        status: mfaRequired ? "mfa" : "ready",
         user: next,
         role: profile.role,
         displayName: profile.displayName,
@@ -96,7 +112,10 @@ export function StaffAuthGate({
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "INITIAL_SESSION") return;
-      void sync(session?.user ?? null);
+      // Avoid calling Supabase Auth while its state-change callback holds the lock.
+      setTimeout(() => {
+        if (alive) void sync(session?.user ?? null);
+      }, 0);
     });
 
     return () => {
@@ -205,6 +224,28 @@ export function StaffAuthGate({
               )
             : undefined
         }
+      />
+    );
+  }
+
+  if (auth.status === "mfa") {
+    return (
+      <StaffMfa
+        key={auth.user.id}
+        supabase={supabase}
+        userId={auth.user.id}
+        onLogout={logout}
+        onVerified={() => {
+          const user = auth.user;
+          if (!user) return;
+          void supabase.auth.getSession().then(({ data, error }) => {
+            if (!error && hasAal2(data.session?.access_token, user.id)) {
+              setAuth((prev) =>
+                prev.user?.id === user.id ? { ...prev, status: "ready" } : prev,
+              );
+            }
+          });
+        }}
       />
     );
   }

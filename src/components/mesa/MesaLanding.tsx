@@ -1,3 +1,4 @@
+import { businessName } from "../../lib/installation";
 import { useEffect, useState } from "react";
 import { createBrowserClient, getStaffProfile } from "../../lib/supabase/client";
 import { mesaSessionStore } from "../../lib/mesaSession";
@@ -74,7 +75,7 @@ export function MesaLanding({ token }: { token: string }) {
 
   return (
     <div className="mx-auto flex min-h-[50vh] w-[var(--container)] max-w-md flex-col items-center justify-center py-16 text-center">
-      <p className="font-script text-2xl leading-none text-[var(--color-orange)]">cari</p>
+      <p className="font-script text-2xl leading-none text-[var(--color-orange)]">{businessName("cari")}</p>
       {error ? (
         <>
           <p className="mt-6 font-display text-2xl uppercase text-white">Mesa no disponible</p>

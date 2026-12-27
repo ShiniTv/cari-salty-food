@@ -1,0 +1,8 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { SoporteConsulta } from "../components/staff/SoporteConsulta";
+---
+
+<Layout staffTitle="Soporte" description="Acceso temporal de soporte" noCart noIndex noHeader noFooter forceTheme="dark">
+  <SoporteConsulta client:load />
+</Layout>

@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PortalLinkActions } from "../staff/PortalLinkActions";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
+import type { OpcionesAnulacion } from "../staff/ConfirmDeletePedido";
+import type { PartePago } from "../pos/CobroPanel";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, PEDIDO_ESTADOS, type PedidoEstado } from "../../lib/orders";
@@ -454,6 +458,12 @@ export function PedidosDesk({
       setCobrandoId(p.id);
       return;
     }
+    const devolver =
+      needsMotivo && p.pagado_at && p.estado !== "cancelado" && p.estado !== "no_disponible"
+        ? window.confirm(
+            `${p.codigo} ya está cobrado. ¿Se devuelve el dinero al cliente?\n\nAceptar registra la devolución. Cancelar conserva el cobro original.`,
+          )
+        : false;
     setChangingId(p.id);
     const patch: { estado: PedidoEstado; motivo?: string | null } = { estado };
     if (needsMotivo) patch.motivo = motivo;
@@ -467,10 +477,10 @@ export function PedidosDesk({
       setPedidos((prev) => prev.map((x) => (x.id === p.id ? { ...p } : x)));
       return;
     }
-    const res = await fetch("/api/pos/pedidos/estado", {
+    const res = await fetchIdempotente("/api/pos/pedidos/estado", {
       method: "PATCH",
       headers: cajaAuthHeaders(token, true),
-      body: JSON.stringify({ id: p.id, estado, ...(needsMotivo ? { motivo } : {}) }),
+      body: JSON.stringify({ id: p.id, estado, ...(needsMotivo ? { motivo } : {}), ...(devolver ? { devolver: true } : {}) }),
     });
     const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
     setChangingId(null);
@@ -522,7 +532,7 @@ export function PedidosDesk({
       return;
     }
     try {
-      const res = await fetch("/api/pos/pedidos/retiro", {
+      const res = await fetchIdempotente("/api/pos/pedidos/retiro", {
         method: "POST",
         headers: cajaAuthHeaders(token, true),
         body: JSON.stringify({ pedido_id: p.id }),
@@ -545,7 +555,7 @@ export function PedidosDesk({
     }
   }
 
-  async function cobrar(p: PedidoRow, metodo: MetodoPago) {
+  async function cobrar(p: PedidoRow, metodo: MetodoPago, partes?: PartePago[]) {
     setChangingId(p.id);
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
@@ -554,7 +564,10 @@ export function PedidosDesk({
       error("Sesión expirada. Volvé a entrar.");
       return;
     }
-    const result = await cobrarStaffPedidos(token, [p.id], metodo);
+    const result = await cobrarStaffPedidos(token, [p.id], metodo, {
+      total_esperado: Number(p.total_estimado),
+      ...(partes ? { partes } : {}),
+    });
     setChangingId(null);
     setCobrandoId(null);
     if (!result.ok) {
@@ -574,7 +587,7 @@ export function PedidosDesk({
     success(`${p.codigo} cobrado`);
   }
 
-  async function borrar(p: PedidoRow) {
+  async function borrar(p: PedidoRow, opciones?: OpcionesAnulacion) {
     setChangingId(p.id);
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
@@ -583,15 +596,15 @@ export function PedidosDesk({
       error("Sesión expirada. Volvé a entrar.");
       return;
     }
-    const result = await deleteStaffPedido(token, p.codigo);
+    const result = await deleteStaffPedido(token, p.codigo, opciones);
     setChangingId(null);
     if (!result.ok) {
-      error(`No se pudo eliminar ${p.codigo}: ${result.error}`);
+      error(`No se pudo anular ${p.codigo}: ${result.error}`);
       return;
     }
     setPedidos((prev) => prev.filter((x) => x.id !== p.id));
     if (openId === p.id) setOpenId(null);
-    success(`${p.codigo} eliminado`);
+    success(`${p.codigo} anulado`);
   }
 
   async function openComprobante(p: PedidoRow) {
@@ -827,7 +840,7 @@ export function PedidosDesk({
                               tasa={usdVes}
                               busy={changingId === p.id}
                               ariaPrefix={`Cobrar ${p.codigo} con`}
-                              onConfirm={(metodo) => void cobrar(p, metodo)}
+                              onConfirm={(metodo, partes) => void cobrar(p, metodo, partes)}
                               onCancel={() => setCobrandoId(null)}
                             />
                           </div>
@@ -856,6 +869,7 @@ export function PedidosDesk({
                             </li>
                           ))}
                         </ul>
+                        <PortalLinkActions key={p.id} codigo={p.codigo} telefono={p.telefono} />
                         <div className="mt-3 grid gap-1.5 text-[12px] text-white/50 sm:grid-cols-2">
                           {(p.metodo_pago_id || p.metodo_pago || p.pago_referencia) && (
                             <p className="flex flex-wrap items-center gap-1.5 sm:col-span-2">
@@ -1041,7 +1055,7 @@ export function PedidosDesk({
                           <ConfirmDeletePedido
                             codigo={p.codigo}
                             busy={changingId === p.id}
-                            onDelete={() => void borrar(p)}
+                            onDelete={(opciones) => void borrar(p, opciones)}
                           />
                         </div>
                       </div>
@@ -1065,6 +1079,7 @@ export function PedidosDesk({
               {abierto.nombre_cliente ? ` · ${abierto.nombre_cliente}` : ""}
             </p>
             {abierto.telefono && <p className="text-[13px] text-white/45">{abierto.telefono}</p>}
+            <PortalLinkActions key={abierto.id} codigo={abierto.codigo} telefono={abierto.telefono} />
             <ul className="mt-3 space-y-1 text-[13px]">
               {parseLines(abierto).map((l, i) => (
                 <li key={`${abierto.id}-${i}`} className="flex justify-between gap-3 text-white/75">
@@ -1084,7 +1099,7 @@ export function PedidosDesk({
                   tasa={usdVes}
                   busy={changingId === abierto.id}
                   ariaPrefix={`Cobrar ${abierto.codigo} con`}
-                  onConfirm={(metodo) => void cobrar(abierto, metodo)}
+                  onConfirm={(metodo, partes) => void cobrar(abierto, metodo, partes)}
                   onCancel={() => setCobrandoId(null)}
                 />
               </div>

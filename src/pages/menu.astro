@@ -3,6 +3,7 @@ import { getImage } from "astro:assets";
 import Layout from "../layouts/Layout.astro";
 import { MenuCatalog } from "../components/sections/MenuCatalog";
 import { resolveBrand } from "../lib/brand";
+import { isCleanInstallation } from "../lib/installation";
 import { getCatalog, getSiteContent } from "../lib/catalog";
 import { SITE } from "../data/site";
 import { formatHoursForCustomer, getOpenStatus } from "../lib/hours";
@@ -12,8 +13,9 @@ import { resolveSiteOrigin } from "../lib/siteUrl";
 
 const [{ categories, items }, content] = await Promise.all([getCatalog(), getSiteContent()]);
 const brand = resolveBrand(content);
+const clean = isCleanInstallation();
 const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
-const openStatus = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
+const openStatus = getOpenStatus(content["ops.horario"] || (clean ? "" : SITE.openingHours), content["ops.cerrado"] === "1");
 
 // Generate lightweight 160px thumbnails for local catalog photos so /menu does not download
 // multi-megabyte full-size photos for 64px/80px squares.
@@ -81,8 +83,10 @@ const breadcrumbLd = {
 ---
 
 <Layout
-  title={`Menú y Precios — ${brand.nombre} (${brand.ciudad})`}
-  description={`Menú completo de ${brand.nombre} en ${brand.ciudad}: burgers, hot dogs, salchipapas, raciones y bebidas con precios en USD y Bs. Pedí con delivery o pick-up.`}
+  title={clean ? `Menú y Precios — ${brand.nombre}` : `Menú y Precios — ${brand.nombre} (${brand.ciudad})`}
+  description={clean
+    ? `Menú completo de ${brand.nombre} con precios en USD y Bs.`
+    : `Menú completo de ${brand.nombre} en ${brand.ciudad}: burgers, hot dogs, salchipapas, raciones y bebidas con precios en USD y Bs. Pedí con delivery o pick-up.`}
   siteContent={content}
   forceTheme="dark"
 >
@@ -104,7 +108,11 @@ const breadcrumbLd = {
         Menú <span class="sr-only">de {brand.nombre} en {brand.ciudad}</span>
       </h1>
       <p class="font-display mt-1.5 text-[clamp(1.2rem,3.5vw,2rem)] uppercase leading-none tracking-tight">
-        <span class="text-white">Cari</span><span class="text-[var(--color-orange)]">Burgers</span>
+        {clean ? (
+          <span class="text-white">{brand.nombre}</span>
+        ) : (
+          <><span class="text-white">Cari</span><span class="text-[var(--color-orange)]">Burgers</span></>
+        )}
       </p>
       <p class="mx-auto mt-3 max-w-md text-[14px] text-white/70 sm:mt-4 sm:text-[length:var(--text-base)]">
         Precios en USD. Armá tu pedido acá y seguilo por código.

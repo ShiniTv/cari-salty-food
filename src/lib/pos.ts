@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cartLineSchema, type PedidoEstado } from "./orders";
 import { isValidPedidoCodigo } from "./portalPrivacy";
 import { cajaAuthHeaders } from "./cajaPinClient";
+import { fetchIdempotente } from "./idempotenciaClient";
 
 export const POS_TIPOS = ["local", "pickup", "delivery"] as const;
 export type PosTipo = (typeof POS_TIPOS)[number];
@@ -100,6 +101,8 @@ export const deletePedidoRequestSchema = z.object({
     .trim()
     .transform((value) => value.toUpperCase())
     .refine((value) => isValidPedidoCodigo(value), "Código inválido"),
+  motivo: z.string().trim().max(240).optional(),
+  devolver: z.boolean().optional(),
 });
 
 export const assignRepartidorRequestSchema = z.object({
@@ -183,16 +186,20 @@ export async function cobrarStaffPedidos(
   token: string,
   pedidoIds: string[],
   metodo: MetodoPago,
+  opciones?: {
+    total_esperado?: number;
+    partes?: { metodo_pago: MetodoPago; monto_usd: number; referencia?: string }[];
+  },
 ): Promise<
   | { ok: true; cobrados: { id: string; estado: PedidoEstado; metodo_pago: string; pagado_at: string }[] }
   | { ok: false; error: string }
 > {
   try {
-    const res = await fetch("/api/pos/cobrar", {
+    const res = await fetchIdempotente("/api/pos/cobrar", {
       method: "POST",
       headers: cajaAuthHeaders(token, true),
-      body: JSON.stringify({ pedido_ids: pedidoIds, metodo_pago: metodo }),
-    });
+      body: JSON.stringify({ pedido_ids: pedidoIds, metodo_pago: metodo, ...opciones }),
+    }, { persistente: true });
     const json = (await res.json().catch(() => null)) as {
       ok?: boolean;
       error?: string;
@@ -210,12 +217,13 @@ export async function cobrarStaffPedidos(
 export async function deleteStaffPedido(
   token: string,
   codigo: string,
+  opciones?: { motivo?: string; devolver?: boolean },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const res = await fetch("/api/pos/pedidos", {
+    const res = await fetchIdempotente("/api/pos/pedidos", {
       method: "DELETE",
       headers: cajaAuthHeaders(token, true),
-      body: JSON.stringify({ codigo }),
+      body: JSON.stringify({ codigo, ...opciones }),
     });
     const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
     if (!res.ok || !json?.ok) {

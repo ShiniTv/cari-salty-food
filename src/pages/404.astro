@@ -1,7 +1,9 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import Button from "../components/ui/Button.astro";
-import { SITE } from "../data/site";
+import { getPublicSite } from "../lib/publicSite";
+
+const { clean, site: SITE } = await getPublicSite();
 ---
 
 <Layout
@@ -20,7 +22,7 @@ import { SITE } from "../data/site";
     </p>
     <div class="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
       <Button href="/" size="lg">Volver al inicio</Button>
-      <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">Pedir por WhatsApp</Button>
+      {(!clean || SITE.whatsappUrl) && <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">Pedir por WhatsApp</Button>}
     </div>
   </section>
 </Layout>

@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { PortalLinkActions } from "../staff/PortalLinkActions";
+import type { OpcionesAnulacion } from "../staff/ConfirmDeletePedido";
+import type { PartePago } from "./CobroPanel";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
 import { labelMetodoPago, nextPosStep, type MetodoPago } from "../../lib/pos";
 import { etiquetaEntrega } from "../../lib/entrega";
@@ -57,7 +60,7 @@ export function WebOrders({
   metodoNames?: Record<string, string>;
   repartidores: { user_id: string; display_name: string | null; alcance_reparto?: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
-  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
   onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
   onRetiro: (pedido: PosPedidoRow) => Promise<void>;
   onAjuste: (
@@ -66,7 +69,7 @@ export function WebOrders({
     marcarAgotados: boolean,
   ) => Promise<{ ok: true; waUrl?: string } | { ok: false; error: string }>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
-  onDelete: (pedido: PosPedidoRow) => Promise<void>;
+  onDelete: (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => Promise<void>;
 }) {
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
   const brand = useBrand();
@@ -138,7 +141,7 @@ function WebCard({
   metodoNames?: Record<string, string>;
   repartidores: { user_id: string; display_name: string | null; alcance_reparto?: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
-  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
   onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
   onRetiro: (pedido: PosPedidoRow) => Promise<void>;
   onAjuste: (
@@ -148,7 +151,7 @@ function WebCard({
   ) => Promise<{ ok: true; waUrl?: string } | { ok: false; error: string }>;
   onProof: (pedido: PosPedidoRow) => Promise<string | null>;
   onOpenProof: (proof: ProofModalData) => void;
-  onDelete: (pedido: PosPedidoRow) => Promise<void>;
+  onDelete: (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => Promise<void>;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
@@ -251,6 +254,11 @@ function WebCard({
           </li>
         ))}
       </ul>
+
+      <details className="mt-3">
+        <summary className="cursor-pointer text-[12px] text-white/65">Enlace de seguimiento</summary>
+        <PortalLinkActions codigo={pedido.codigo} telefono={pedido.telefono} />
+      </details>
 
       {pedido.notas && (
         <p
@@ -525,8 +533,8 @@ function WebCard({
                 tasa={usdVes}
                 busy={busy}
                 ariaPrefix={`Cobrar ${pedido.codigo} con`}
-                onConfirm={(metodo) => {
-                  void onCobrar([pedido], metodo).finally(() => setCobrando(false));
+                onConfirm={(metodo, partes) => {
+                  void onCobrar([pedido], metodo, partes).finally(() => setCobrando(false));
                 }}
                 onCancel={() => setCobrando(false)}
               />
@@ -576,7 +584,7 @@ function WebCard({
           </div>
         )}
         <div className="mt-2">
-          <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={() => onDelete(pedido)} />
+          <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={(opciones) => onDelete(pedido, opciones)} />
         </div>
       </div>
     </Card>

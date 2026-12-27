@@ -3,6 +3,8 @@ import { createServiceClient, type Database } from "../../../../lib/supabase/cli
 import { authorizeStaff } from "../../../../lib/staffAuth";
 import { anularFacturaSchema, createFacturaSchema, montoUsd, round2 } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
+import { parseCursorReporte } from "../../../../lib/reportes";
+import { leerPaginaReporte } from "../../../../lib/reportesServer";
 
 const HEADERS = {
   "Content-Type": "application/json",
@@ -38,6 +40,23 @@ export const GET: APIRoute = async ({ request }) => {
       });
     }
 
+    if (url.searchParams.get("paginado") === "1") {
+      let cursor;
+      try {
+        cursor = parseCursorReporte(url.searchParams.get("cursor"));
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "Cursor de paginación inválido" }), {
+          status: 400,
+          headers: HEADERS,
+        });
+      }
+      const page = await leerPaginaReporte<unknown>(supabase, "facturas", { desde, hasta, cursor });
+      return new Response(JSON.stringify({ ok: true, facturas: page.rows, next: page.next }), {
+        status: 200,
+        headers: HEADERS,
+      });
+    }
+
     let facturasQuery = supabase
       .from("facturas_compra")
       .select("*")
@@ -47,14 +66,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (desde) facturasQuery = facturasQuery.gte("fecha", desde);
     if (hasta) facturasQuery = facturasQuery.lte("fecha", hasta);
 
-    const [facturasRes, pagosRes] = await Promise.all([
-      facturasQuery,
-      supabase
-        .from("gastos")
-        .select("factura_id, monto_usd")
-        .eq("anulado", false)
-        .not("factura_id", "is", null),
-    ]);
+    const facturasRes = await facturasQuery;
 
     if (facturasRes.error) {
       logError("api.gm.contabilidad.facturas.get", facturasRes.error, { userId: auth.userId });
@@ -64,10 +76,34 @@ export const GET: APIRoute = async ({ request }) => {
       });
     }
 
+    const facturaIds = (facturasRes.data ?? []).map((f) => f.id);
     const pagadoMap = new Map<string, number>();
-    for (const row of pagosRes.data ?? []) {
-      if (!row.factura_id) continue;
-      pagadoMap.set(row.factura_id, (pagadoMap.get(row.factura_id) ?? 0) + Number(row.monto_usd || 0));
+    // Limitar el tamaño de la URL y recorrer todas las páginas de abonos.
+    for (let i = 0; i < facturaIds.length; i += 100) {
+      const ids = facturaIds.slice(i, i + 100);
+      let lastId: string | null = null;
+      for (;;) {
+        let query = supabase
+          .from("gastos")
+          .select("id, factura_id, monto_usd")
+          .eq("anulado", false)
+          .in("factura_id", ids)
+          .order("id", { ascending: true })
+          .limit(500);
+        if (lastId) query = query.gt("id", lastId);
+        const { data, error } = await query;
+        if (error) throw error;
+        const rows = data ?? [];
+        for (const row of rows) {
+          if (!row.factura_id) continue;
+          pagadoMap.set(
+            row.factura_id,
+            (pagadoMap.get(row.factura_id) ?? 0) + Number(row.monto_usd || 0),
+          );
+        }
+        if (rows.length === 0) break;
+        lastId = rows[rows.length - 1].id;
+      }
     }
 
     const facturas = (facturasRes.data ?? []).map((f) => {

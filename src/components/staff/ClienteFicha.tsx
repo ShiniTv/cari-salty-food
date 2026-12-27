@@ -1,3 +1,4 @@
+import { businessName, currentInstallationBrand, isCleanInstallation } from "../../lib/installation";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
@@ -218,7 +219,7 @@ export function ClienteFicha({
         <span className={labelClass}>Cliente</span>
         <input
           className={`${inputClass} mt-1`}
-          placeholder="Teléfono, nombre o CARI-…"
+          placeholder={`Teléfono, nombre o ${isCleanInstallation() ? currentInstallationBrand()?.prefijoPedido || "PED" : "CARI"}-…`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
@@ -333,7 +334,7 @@ export function ClienteFicha({
             {wa && (
               <>
                 <a
-                  href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola${nombre.trim() ? ` ${nombre.trim()}` : ""}, te escribo de Cari Salty Food.`)}`}
+                  href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hola${nombre.trim() ? ` ${nombre.trim()}` : ""}, te escribo de ${businessName("Cari Salty Food")}.`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`WhatsApp ${ficha.telefono}`}

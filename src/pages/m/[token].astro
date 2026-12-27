@@ -2,11 +2,15 @@
 import Layout from "../../layouts/Layout.astro";
 import { MesaLanding } from "../../components/mesa/MesaLanding";
 
+import { getPublicSite } from "../../lib/publicSite";
+
 const token = Astro.params.token?.trim() || "";
+const { clean, site, content } = await getPublicSite();
 ---
 
 <Layout
-  title="Mesa · Cari Salty Food"
+  title={clean ? `Mesa · ${site.name}` : "Mesa · Cari Salty Food"}
+  siteContent={clean ? content : undefined}
   description="Pedido en mesa"
   noIndex
 >

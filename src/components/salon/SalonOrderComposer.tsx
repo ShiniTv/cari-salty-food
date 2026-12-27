@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { CATEGORIES } from "../../data/menu";
@@ -12,7 +13,9 @@ import { ConfirmDialog, type ConfirmRequest } from "../gm/ConfirmDialog";
 import { CariIcon } from "../ui/CariIcon";
 import { itemCountLabel, usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "../pos/types";
 
-const CATEGORY_LABELS = new Map<string, string>(CATEGORIES.map((c) => [c.id, c.nombre]));
+import { isCleanInstallation } from "../../lib/installation";
+
+const DEFAULT_CATEGORY_LABELS = new Map<string, string>(CATEGORIES.map((c) => [c.id, c.nombre]));
 const MAX_LINE_QTY = 50;
 
 type Props = {
@@ -70,6 +73,9 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
     return ["all", ...Array.from(set)];
   }, [catalog.items]);
 
+  const CATEGORY_LABELS = isCleanInstallation()
+    ? new Map<string, string>((catalog.categories ?? []).map((c) => [c.id, c.nombre]))
+    : DEFAULT_CATEGORY_LABELS;
   const activeCategoryLabel = category === "all" ? "Todo" : (CATEGORY_LABELS.get(category) ?? category);
 
   const filtered = useMemo(() => {
@@ -156,7 +162,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
         return;
       }
 
-      const res = await fetch("/api/pos/pedidos", {
+      const res = await fetchIdempotente("/api/pos/pedidos", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -1,5 +1,6 @@
 import { SITE } from "../data/site";
 import type { SiteContentMap } from "./catalog";
+import { currentInstallationBrand, isCleanInstallation } from "./installation";
 
 export const DEFAULT_ACCENT_HEX = "#f26522";
 
@@ -47,7 +48,7 @@ export function normalizeHexColor(raw: string | null | undefined, fallback = DEF
   return HEX_RE.test(s) ? s.toLowerCase() : fallback;
 }
 
-export function normalizeOrderPrefix(raw: string | null | undefined, fallback = "CARI"): string {
+export function normalizeOrderPrefix(raw: string | null | undefined, fallback = isCleanInstallation() ? "PED" : "CARI"): string {
   const cleaned = (raw ?? "")
     .trim()
     .toUpperCase()
@@ -56,7 +57,7 @@ export function normalizeOrderPrefix(raw: string | null | undefined, fallback = 
   return cleaned.length >= 2 ? cleaned : fallback;
 }
 
-export function formatWhatsAppE164(raw: string | null | undefined, fallback = SITE.whatsappE164): string {
+export function formatWhatsAppE164(raw: string | null | undefined, fallback = isCleanInstallation() ? "" : SITE.whatsappE164): string {
   const digits = (raw ?? "").replace(/\D/g, "");
   if (digits.length < 7) return fallback;
   if (digits.startsWith("0") && digits.length === 11) {
@@ -66,7 +67,7 @@ export function formatWhatsAppE164(raw: string | null | undefined, fallback = SI
   return digits;
 }
 
-export function normalizeInstagramHandle(raw: string | null | undefined, fallback = SITE.instagramHandle): string {
+export function normalizeInstagramHandle(raw: string | null | undefined, fallback = isCleanInstallation() ? "" : SITE.instagramHandle): string {
   const cleaned = (raw ?? "").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "").replace(/^@+/, "");
   if (!cleaned) return fallback;
   return `@${cleaned}`;
@@ -78,34 +79,39 @@ export function resolveBrand(content: SiteContentMap = {}): BrandConfig {
     return v ? v : fb;
   };
 
-  const nombre = get("nombre", SITE.name);
+  const clean = isCleanInstallation();
+  const nombre = get("nombre", clean ? "Nuevo negocio" : SITE.name);
   const razonSocial = get("razon_social", nombre);
   const rif = (content["brand.rif"] ?? "").trim().toUpperCase();
-  const subtitulo = get("subtitulo", "bakery & salty");
-  const slogan = get("slogan", SITE.slogan);
-  const tagline = get("tagline", SITE.tagline);
+  const subtitulo = get("subtitulo", clean ? "" : "bakery & salty");
+  const slogan = get("slogan", clean ? "Comida preparada para vos" : SITE.slogan);
+  const tagline = get("tagline", clean ? "Pedí en línea" : SITE.tagline);
   const logoRaw = content["brand.logo_url"]?.trim() || "";
   const logoUrl = /^https?:\/\/|^\/(?!\/)/.test(logoRaw) ? logoRaw : null;
   const colorPrimario = normalizeHexColor(content["brand.color_primario"], DEFAULT_ACCENT_HEX);
-  const prefijoPedido = normalizeOrderPrefix(content["brand.prefijo_pedido"], "CARI");
+  const prefijoPedido = normalizeOrderPrefix(content["brand.prefijo_pedido"], clean ? "PED" : "CARI");
 
-  const whatsappDisplay = get("whatsapp", SITE.whatsappDisplay);
-  const whatsappE164 = formatWhatsAppE164(whatsappDisplay, SITE.whatsappE164);
-  const whatsappUrl = `https://wa.me/${whatsappE164}`;
+  const whatsappDisplay = get("whatsapp", clean ? "" : SITE.whatsappDisplay);
+  const whatsappE164 = formatWhatsAppE164(whatsappDisplay, clean ? "" : SITE.whatsappE164);
+  const whatsappUrl = clean && !whatsappE164 ? "" : `https://wa.me/${whatsappE164}`;
 
-  const instagramHandle = normalizeInstagramHandle(content["brand.instagram"], SITE.instagramHandle);
-  const instagramUrl = `https://www.instagram.com/${instagramHandle.replace(/^@/, "")}/`;
+  const instagramHandle = normalizeInstagramHandle(content["brand.instagram"], clean ? "" : SITE.instagramHandle);
+  const instagramUrl =
+    clean && !instagramHandle ? "" : `https://www.instagram.com/${instagramHandle.replace(/^@/, "")}/`;
 
-  const ciudad = get("ciudad", SITE.city);
-  const estado = get("estado", SITE.state);
-  const direccion = get("direccion", SITE.address);
+  const ciudad = get("ciudad", clean ? "" : SITE.city);
+  const estado = get("estado", clean ? "" : SITE.state);
+  const direccion = get("direccion", clean ? "" : SITE.address);
 
   const ivaRaw = Number(content["brand.iva_pct"]);
   const ivaPct = Number.isFinite(ivaRaw) && ivaRaw > 0 && ivaRaw <= 30 ? Math.round(ivaRaw * 100) / 100 : 0;
   const igtfRaw = Number(content["brand.igtf_pct"]);
   const igtfPct = Number.isFinite(igtfRaw) && igtfRaw > 0 && igtfRaw <= 10 ? Math.round(igtfRaw * 100) / 100 : 0;
   const anchoTicket: TicketWidth = content["brand.ancho_ticket"] === "58mm" ? "58mm" : "80mm";
-  const pieTicket = get("pie_ticket", `¡Gracias por su compra! · ${instagramHandle}`);
+  const pieTicket = get(
+    "pie_ticket",
+    clean && !instagramHandle ? "¡Gracias por su compra!" : `¡Gracias por su compra! · ${instagramHandle}`,
+  );
 
   return {
     nombre,
@@ -130,6 +136,11 @@ export function resolveBrand(content: SiteContentMap = {}): BrandConfig {
     anchoTicket,
     pieTicket,
   };
+}
+
+/** Marca actual para tickets y reportes que no reciben una marca explícita. */
+export function defaultOutputBrand(): BrandConfig {
+  return (isCleanInstallation() ? currentInstallationBrand() : null) ?? resolveBrand();
 }
 
 function hexToRgb(hex: string): [number, number, number] {

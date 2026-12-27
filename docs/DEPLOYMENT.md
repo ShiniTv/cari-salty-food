@@ -2,6 +2,8 @@
 
 Vercel + GitHub Actions. Deploy automático por push a `main`.
 
+El control de publicación requiere activar una de las opciones de la sección **Publicación controlada por CI**. Mientras no se active, Vercel conserva el despliegue automático actual.
+
 ## 1. Pipeline
 
 ```
@@ -20,7 +22,56 @@ push a main ──► GitHub Actions (CI)      ──► Vercel (auto-deploy)
 - **Auto-deploy:** el proyecto Vercel (`cari`) está conectado al repo GitHub `ShiniTv/cari-salty-food`.
 - **Manual:** `npx vercel --prod`.
 
+### Publicación controlada por CI
+
+CI ejecuta tres trabajos:
+
+- `verify`: tipos, lint, pruebas unitarias, build, E2E, auditoría y Lighthouse.
+- `Database migrations and RLS`: compatibilidad de migraciones, migraciones en un Supabase temporal, pruebas de RLS y concurrencia, carga de datos ficticios y ensayo de restauración.
+- `CI gate`: termina correctamente solo si los dos trabajos anteriores terminaron correctamente.
+
+Vercel despliega de forma independiente al recibir un push. El repositorio no desactiva ese despliegue automáticamente, para evitar dejar el proyecto sin una vía de publicación. Elegir **una** de estas opciones:
+
+#### Opción A: Vercel Deployment Checks
+
+1. Integrar este cambio y comprobar que `CI gate` aparece en GitHub.
+2. En Vercel → proyecto → Settings → Deployment Checks, agregar un GitHub Check para **CI gate**.
+3. Crear un despliegue y verificar que Vercel espere a CI antes de asignar el dominio de producción.
+
+#### Opción B: esperar a CI durante el build de Vercel
+
+1. En Vercel → Production, definir `CARI_VERCEL_CI_GATE=true`.
+2. Definir `CARI_GITHUB_REPOSITORY=ShiniTv/cari-salty-food`.
+3. Si el repositorio es privado, definir `CARI_GITHUB_TOKEN` con permiso de lectura de Actions.
+4. Activar las variables de sistema de Vercel para disponer de `VERCEL_GIT_COMMIT_SHA`.
+
+Con esta opción, `scripts/deployment-gate.mjs` espera hasta 30 minutos a que CI apruebe el mismo commit. Si CI falla o no se puede comprobar, el build de producción falla. Un despliegue manual con `npx vercel --prod` que no incluya el commit también queda bloqueado.
+
+#### Opción C: desplegar desde GitHub Actions
+
+1. Crear en GitHub los secretos `VERCEL_TOKEN`, `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID`, preferiblemente en el entorno `production`.
+2. Crear la variable de repositorio `CARI_DEPLOY_MODE=github-actions`.
+3. Verificar un despliegue de prueba del workflow `Deploy production`.
+4. Solo después, desactivar el despliegue automático de producción de Vercel. Por ejemplo, agregar a `vercel.json`:
+
+   ```json
+   "git": { "deploymentEnabled": { "main": false } }
+   ```
+
+   Las demás ramas conservan sus vistas previas.
+5. Para volver atrás, eliminar esa configuración o desactivar la opción equivalente en Vercel.
+
+El workflow `.github/workflows/deploy-production.yml` publica únicamente commits de `main` cuyo CI terminó correctamente y omite commits si `main` ya avanzó.
+
+#### Protección de ramas
+
+En GitHub → Settings → Branches o Rulesets, exigir el check **CI gate** para integrar cambios en `main`.
+
+Las migraciones de base de datos se aplican antes de publicar, siguiendo [MIGRACIONES.md](./MIGRACIONES.md). Ninguno de estos workflows aplica migraciones a producción.
+
 ## 2. Variables de entorno en Vercel
+
+Production y Preview deben usar proyectos Supabase distintos. Ver [ENTORNOS.md](./ENTORNOS.md).
 
 Obligatorias (Production, Preview y Development):
 
@@ -41,7 +92,7 @@ ALERT_WEBHOOK_URL                            # POST JSON en fallos de API (Slack
 
 - **`CRON_SECRET`:** obligatorio en producción. Vercel Cron envía `Authorization: Bearer <CRON_SECRET>`
   a `/api/cron/tasa`. Sin secreto el endpoint responde 503.
-- **KV / Upstash:** sin ellas el rate limit cae a in-memory por instancia (fail-open).
+- **KV / Upstash:** obligatorias en producción. Sin ellas, las solicitudes limitadas responden 503. En desarrollo y pruebas se usa memoria. Ver [SEGURIDAD.md](./SEGURIDAD.md).
 
 Configurar con `npx vercel env add <NAME> production|preview|development` o desde el dashboard.
 
@@ -84,6 +135,8 @@ Headers de seguridad (CSP, HSTS, etc.) también en `vercel.json`.
 - [ ] `npm run build` local verde
 - [ ] `npm run test:unit` y `npm run test:e2e` verdes
 - [ ] Secrets de Vercel seteados (4 vars)
+- [ ] Respaldo de base de datos y Storage antes de migraciones ([RESPALDOS.md](./RESPALDOS.md))
+- [ ] `CI gate` aprobado
 - [ ] `npx vercel --prod` o push a `main`
 - [ ] Post-deploy: `npm run test:verify:prod` (6 prod + 10 botones)
 - [ ] Chequear headers de cache en `/menu` (MISS) y `/design-system` (HIT)

@@ -2,13 +2,14 @@ import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { authorizeStaff } from "../../../lib/staffAuth";
 import { requireCajaUnlock } from "../../../lib/cajaUnlock";
+import { abrirCajaSchema, cerrarCajaSchema, type ArqueoResumen } from "../../../lib/caja";
 import {
-  abrirCajaSchema,
-  cerrarCajaSchema,
-  computeArqueoEsperado,
-  totalContadoUsd,
-  type CajaPedidoInput,
-} from "../../../lib/caja";
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+} from "../../../lib/operaciones";
 import { getUsdVesRate } from "../../../lib/rates";
 import { logError } from "../../../lib/observability";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
@@ -30,21 +31,6 @@ async function resolveStaffName(
     .eq("user_id", userId)
     .maybeSingle();
   return data?.display_name?.trim() || fallbackEmail || "Staff";
-}
-
-async function fetchShiftPedidos(
-  supabase: NonNullable<ReturnType<typeof createServiceClient>>,
-  abiertoAt: string,
-): Promise<CajaPedidoInput[]> {
-  const { data, error } = await supabase
-    .from("pedidos")
-    .select("total_estimado, total_bs, metodo_pago, estado")
-    .not("pagado_at", "is", null)
-    .gte("pagado_at", abiertoAt)
-    .not("estado", "in", "(cancelado,no_disponible)")
-    .limit(1000);
-  if (error) throw error;
-  return (data ?? []) as CajaPedidoInput[];
 }
 
 /**
@@ -94,13 +80,12 @@ export const GET: APIRoute = async ({ request }) => {
     let arqueo = null;
 
     if (turnoAbierto) {
-      const pedidos = await fetchShiftPedidos(supabase, turnoAbierto.abierto_at);
-      arqueo = computeArqueoEsperado({
-        fondoUsd: Number(turnoAbierto.fondo_usd) || 0,
-        fondoVes: Number(turnoAbierto.fondo_ves) || 0,
-        tasaBcv: tasaBcv ?? (turnoAbierto.tasa_bcv ? Number(turnoAbierto.tasa_bcv) : null),
-        pedidos,
+      const { data, error } = await supabase.rpc("ops_arqueo", {
+        p_turno_id: turnoAbierto.id,
+        p_tasa: tasaBcv ?? (turnoAbierto.tasa_bcv ? Number(turnoAbierto.tasa_bcv) : null),
       });
+      if (error) throw error;
+      arqueo = data as unknown as ArqueoResumen;
     }
 
     return json({
@@ -206,6 +191,12 @@ export const PATCH: APIRoute = async ({ request }) => {
   }
 
   try {
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
+    const previous = await leerOperacionPrevia(supabase, "cerrar_caja", auth.userId, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No se pudo verificar el cierre");
+    if (previous.data) return json(previous.data);
+
     const { data: turno, error: findErr } = await supabase
       .from("caja_turnos")
       .select("*")
@@ -218,52 +209,38 @@ export const PATCH: APIRoute = async ({ request }) => {
       return json({ ok: false, error: "Error buscando el turno" }, 500);
     }
     if (!turno) {
+      const replay = await leerOperacionPrevia(supabase, "cerrar_caja", auth.userId, idem);
+      if (replay.error) return respuestaErrorOperacion(replay.error, "No se pudo verificar el cierre");
+      if (replay.data) return json(replay.data);
       return json({ ok: false, error: "El turno ya fue cerrado o no existe" }, 404);
     }
 
-    const [nombre, rate, pedidos] = await Promise.all([
+    const [nombre, rate] = await Promise.all([
       resolveStaffName(supabase, auth.userId, auth.email),
       getUsdVesRate().catch(() => null),
-      fetchShiftPedidos(supabase, turno.abierto_at),
     ]);
 
     const tasaBcv = rate?.tasa ?? (turno.tasa_bcv ? Number(turno.tasa_bcv) : null);
-    const arqueo = computeArqueoEsperado({
-      fondoUsd: Number(turno.fondo_usd) || 0,
-      fondoVes: Number(turno.fondo_ves) || 0,
-      tasaBcv,
-      pedidos,
-    });
-
-    const totalContado = totalContadoUsd(parsed.data.contado, tasaBcv);
-    const diferencia = Math.round((totalContado - arqueo.total_esperado_usd) * 100) / 100;
-
-    const { data: updated, error: updErr } = await supabase
-      .from("caja_turnos")
-      .update({
-        estado: "cerrado",
-        cerrado_por: auth.userId,
-        cerrado_por_nombre: nombre,
-        cerrado_at: new Date().toISOString(),
-        esperado_json: arqueo.esperado_map,
-        contado_json: parsed.data.contado,
-        total_esperado_usd: arqueo.total_esperado_usd,
-        total_contado_usd: totalContado,
-        diferencia_usd: diferencia,
-        tasa_bcv: tasaBcv,
-        notas: parsed.data.notas ?? turno.notas ?? null,
-      })
-      .eq("id", turno.id)
-      .eq("estado", "abierto")
-      .select("*")
-      .single();
+    const { data, error: updErr } = await ejecutarOperacion(
+      supabase,
+      "cerrar_caja",
+      {
+        turno_id: turno.id,
+        tasa: tasaBcv,
+        nombre,
+        contado: parsed.data.contado,
+        notas: parsed.data.notas ?? null,
+      },
+      auth.userId,
+      idem,
+    );
 
     if (updErr) {
       logError("pos.caja.close.update", updErr);
-      return json({ ok: false, error: "No se pudo cerrar el turno" }, 500);
+      return respuestaErrorOperacion(updErr, "No se pudo cerrar el turno");
     }
 
-    return json({ ok: true, turno: updated, arqueo });
+    return json(data);
   } catch (err) {
     logError("pos.caja.close.unexpected", err);
     return json({ ok: false, error: "Error interno cerrando caja" }, 500);

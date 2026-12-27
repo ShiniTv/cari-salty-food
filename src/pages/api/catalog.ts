@@ -3,11 +3,13 @@ import { getCatalog, getActiveDiscountPct, getDeliveryZonas, getSiteContent } fr
 import { resolveBrand } from "../../lib/brand";
 import { getOpenStatus } from "../../lib/hours";
 import { SITE } from "../../data/site";
+import { isCleanInstallation } from "../../lib/installation";
+import { getInstallationState, getPreviewAdmin, getStaffFromRequest } from "../../lib/installationServer";
 
 /**
  * Lightweight catalog snapshot for cart revalidation + checkout UI.
  */
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ request }) => {
   const okHeaders = {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
@@ -18,13 +20,53 @@ export const GET: APIRoute = async () => {
   };
 
   try {
+    const clean = isCleanInstallation();
+    if (clean) {
+      const state = await getInstallationState();
+      if (!state.published) {
+        const allowed =
+          !state.unavailable &&
+          Boolean((await getPreviewAdmin(request)) || (await getStaffFromRequest(request)));
+        if (!allowed) {
+          const content = await getSiteContent();
+          const brand = resolveBrand(content);
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              publicado: false,
+              brand: {
+                nombre: brand.nombre,
+                logoUrl: brand.logoUrl,
+                colorPrimario: brand.colorPrimario,
+                subtitulo: brand.subtitulo,
+              },
+              items: [],
+              zonas: [],
+              descuento_pct: 0,
+              open: { open: false, label: "Próximamente", hours: "" },
+              delivery_local: false,
+              delivery_externo: false,
+            }),
+            { status: 200, headers: noStoreHeaders },
+          );
+        }
+      }
+    }
+
     const [catalog, descuentoPct, zonas, content] = await Promise.all([
       getCatalog(),
       getActiveDiscountPct(),
       getDeliveryZonas(),
       getSiteContent(),
     ]);
-    const open = getOpenStatus(content["ops.horario"] || SITE.openingHours, content["ops.cerrado"] === "1");
+    const open = getOpenStatus(
+      content["ops.horario"] || (clean ? "" : SITE.openingHours),
+      content["ops.cerrado"] === "1",
+    );
+    if (clean && open.reason === "bad_config") {
+      open.open = false;
+      open.label = "Horario por confirmar";
+    }
     const brand = resolveBrand(content);
     const hasItems = catalog.items.length > 0;
 
@@ -40,6 +82,13 @@ export const GET: APIRoute = async () => {
           estado: brand.estado,
           whatsappDisplay: brand.whatsappDisplay,
           whatsappUrl: brand.whatsappUrl,
+          ...(clean
+            ? {
+                whatsappE164: brand.whatsappE164,
+                instagramUrl: brand.instagramUrl,
+                prefijoPedido: brand.prefijoPedido,
+              }
+            : {}),
           instagramHandle: brand.instagramHandle,
           ivaPct: brand.ivaPct,
           igtfPct: brand.igtfPct,
@@ -61,6 +110,9 @@ export const GET: APIRoute = async () => {
           modificadores: i.modificadores ?? [],
           stock: typeof i.stock === "number" ? i.stock : null,
         })),
+        ...(clean
+          ? { categories: [...catalog.categories].sort((a, b) => a.orden - b.orden).map((c) => ({ id: c.id, nombre: c.nombre })) }
+          : {}),
         descuento_pct: descuentoPct,
         zonas,
         open: {
@@ -69,6 +121,7 @@ export const GET: APIRoute = async () => {
           hours: open.hoursRaw,
         },
         delivery_local: content["ops.delivery_local"] !== "0",
+        ...(clean ? { pickup: content["ops.pickup"] !== "0" } : {}),
         delivery_externo: content["ops.delivery_externo"] === "1",
       }),
       { status: 200, headers: hasItems ? okHeaders : noStoreHeaders },

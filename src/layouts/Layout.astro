@@ -12,6 +12,7 @@ import { parseOpeningHours } from "../lib/hours";
 import { resolveMediaSrc } from "../lib/img";
 import { safeJsonLd } from "../lib/jsonLd";
 import { resolveSiteOrigin } from "../lib/siteUrl";
+import { isCleanInstallation, isPreviewInstallation, setInstallationBrand } from "../lib/installation";
 import archivoBlackUrl from "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url";
 import pacificoUrl from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff2?url";
 import dmSans400Url from "@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2?url";
@@ -40,14 +41,20 @@ interface Props {
 const siteContent: Record<string, string> =
   Astro.props.siteContent ?? (await getSiteContent().catch(() => ({})));
 const brand = resolveBrand(siteContent);
+const clean = isCleanInstallation();
+if (clean) setInstallationBrand(brand);
+const preview = clean && isPreviewInstallation();
 const brandCss = buildBrandCssOverride(brand.colorPrimario);
+const locationText = [brand.ciudad, brand.estado].filter(Boolean).join(", ");
 
 const {
   staffTitle,
   title = staffTitle ? `${staffTitle} · ${brand.nombre}` : `${brand.nombre} — ${brand.tagline}`,
-  description = `${brand.tagline}. Burgers, hot dogs y street food en ${brand.ciudad}, ${brand.estado}. Delivery y pick-up directo por WhatsApp.`,
-  image = "/media/burger-bacon.jpg",
-  imageAlt = `${brand.nombre} — Burgers #1 en ${brand.ciudad}`,
+  description = clean
+    ? `${brand.tagline}. ${brand.nombre}${locationText ? ` en ${locationText}` : ""}.`
+    : `${brand.tagline}. Burgers, hot dogs y street food en ${brand.ciudad}, ${brand.estado}. Delivery y pick-up directo por WhatsApp.`,
+  image = clean ? brand.logoUrl || "" : "/media/burger-bacon.jpg",
+  imageAlt = clean ? brand.nombre : `${brand.nombre} — Burgers #1 en ${brand.ciudad}`,
   noCart = false,
   noIndex = false,
   noHeader = false,
@@ -59,19 +66,26 @@ const {
 } = Astro.props;
 
 const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
-const canonical = new URL(Astro.url.pathname, siteOrigin);
+const canonical = new URL(
+  Astro.url.pathname.startsWith("/pedido/") ? "/pedido" : Astro.url.pathname,
+  siteOrigin,
+);
 
 // OpenGraph / WhatsApp crawlers do not render AVIF thumbnails reliably — force JPEG/WebP fallback.
 const rawOgSource = resolveMediaSrc(image) ?? image;
 const safeOgSource = /\.avif(\?|$)/i.test(rawOgSource)
-  ? (resolveMediaSrc("/media/burger-bacon.jpg") ?? "/media/burger-bacon.jpg")
+  ? clean
+    ? rawOgSource
+    : (resolveMediaSrc("/media/burger-bacon.jpg") ?? "/media/burger-bacon.jpg")
   : rawOgSource;
-const ogImage = safeOgSource.startsWith("http")
-  ? safeOgSource
-  : new URL(safeOgSource, siteOrigin).href;
+const ogImage = clean && !safeOgSource
+  ? ""
+  : safeOgSource.startsWith("http")
+    ? safeOgSource
+    : new URL(safeOgSource, siteOrigin).href;
 
 const htmlTheme = forceTheme ?? undefined;
-const hoursParsed = parseOpeningHours(siteContent["ops.horario"] || SITE.openingHours);
+const hoursParsed = parseOpeningHours(siteContent["ops.horario"] || (clean ? "" : SITE.openingHours));
 const opens = hoursParsed
   ? `${String(Math.floor(hoursParsed.openMin / 60)).padStart(2, "0")}:${String(hoursParsed.openMin % 60).padStart(2, "0")}`
   : "17:00";
@@ -121,6 +135,27 @@ const restaurantLd = {
   acceptsReservations: false,
   hasMenu: `${siteOrigin}/menu`,
 };
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const cleanRestaurantLd = {
+  ...restaurantLd,
+  image: ogImage || undefined,
+  servesCuisine: ["Comida venezolana"],
+  geo: undefined,
+  openingHoursSpecification: hoursParsed
+    ? [
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: [...hoursParsed.days].map((d) => DAY_NAMES[d]),
+          opens,
+          closes,
+        },
+      ]
+    : undefined,
+  telephone: brand.whatsappE164 ? `+${brand.whatsappE164}` : undefined,
+  sameAs: brand.instagramUrl ? [brand.instagramUrl] : [],
+};
+const indexable = !noIndex && !preview;
 ---
 
 <!doctype html>
@@ -139,28 +174,44 @@ const restaurantLd = {
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {noIndex ? (
+    {!indexable ? (
       <meta name="robots" content="noindex, nofollow" />
     ) : (
       <link rel="canonical" href={canonical.href} />
     )}
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="manifest" href={clean ? "/app.webmanifest" : "/manifest.webmanifest"} />
+    {clean && (
+      <script
+        is:inline
+        id="installation-data"
+        type="application/json"
+        set:html={safeJsonLd({ clean: true, preview, brand })}
+      />
+    )}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={brand.nombre} />
     <meta property="og:locale" content="es_VE" />
     <meta property="og:url" content={canonical.href} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={imageAlt} />
+    {(!clean || ogImage) && (
+      <>
+        <meta property="og:image" content={ogImage} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={imageAlt} />
+      </>
+    )}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={ogImage} />
-    <meta name="twitter:image:alt" content={imageAlt} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {(!clean || ogImage) && (
+      <>
+        <meta name="twitter:image" content={ogImage} />
+        <meta name="twitter:image:alt" content={imageAlt} />
+      </>
+    )}
+    <link rel="icon" type="image/svg+xml" href={clean ? brand.logoUrl || "/neutral-icon.svg" : "/favicon.svg"} />
     {brandCss && <style is:inline set:html={brandCss} />}
     <ClientRouter fallback="swap" />
     {!noHeader && archivoBlackUrl && (
@@ -183,8 +234,8 @@ const restaurantLd = {
         fetchpriority="high"
       />
     )}
-    {!noIndex && (
-      <script is:inline type="application/ld+json" set:html={safeJsonLd(restaurantLd)} />
+    {indexable && (
+      <script is:inline type="application/ld+json" set:html={safeJsonLd(clean ? cleanRestaurantLd : restaurantLd)} />
     )}
     <slot name="head" />
   </head>
@@ -196,6 +247,18 @@ const restaurantLd = {
       Ir al contenido
     </a>
     {!noHeader && <Header brand={brand} />}
+    {preview && (
+      <div
+        role="status"
+        class:list={[
+          "fixed inset-x-0 z-[110] border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-center text-sm text-[var(--color-white)]",
+          noHeader ? "top-0" : "top-[calc(var(--header-h)+env(safe-area-inset-top))]",
+        ]}
+      >
+        Vista previa privada: el sitio todavía no está publicado.
+        <a href="/gm?tab=instalacion" class="ml-2 underline">Volver a la configuración</a>
+      </div>
+    )}
     <main id="main" class:list={["flex min-h-0 flex-1 flex-col", lockViewport ? "overflow-hidden" : "overflow-x-clip"]}>
       <slot />
     </main>
@@ -308,7 +371,22 @@ const restaurantLd = {
     </style>
     <script>
       import { inject } from "@vercel/analytics";
-      inject();
+      inject({
+        beforeSend(event) {
+          try {
+            const url = new URL(event.url);
+            if (url.pathname.startsWith("/pedido/")) {
+              url.pathname = "/pedido";
+              url.search = "";
+              url.hash = "";
+              return { ...event, url: url.toString() };
+            }
+          } catch {
+            return null;
+          }
+          return event;
+        },
+      });
     </script>
     <script>
       import { initMotion } from "../lib/animations/motion";

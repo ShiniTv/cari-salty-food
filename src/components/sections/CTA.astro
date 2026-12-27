@@ -1,13 +1,16 @@
 ---
 import Button from "../ui/Button.astro";
 import OptImg from "../ui/OptImg.astro";
-import { SITE } from "../../data/site";
+import { getPublicSite } from "../../lib/publicSite";
+import { mediaFallback } from "../../lib/installation";
+
+const { clean, site: SITE } = await getPublicSite();
 ---
 
 <section class="relative isolate flex min-h-[48svh] items-center justify-center overflow-hidden py-12 sm:min-h-[68svh] sm:py-[var(--space-16)]">
   <div class="hero-bg absolute inset-0 -z-10 overflow-hidden cari-grain">
     <OptImg
-      src="/media/burger-bacon.jpg"
+      src={mediaFallback("/media/burger-bacon.jpg")}
       alt=""
       class="absolute inset-0 h-full w-full scale-[1.06] object-cover object-center opacity-[0.55]"
       width={1920}
@@ -35,7 +38,9 @@ import { SITE } from "../../data/site";
     </p>
     <div class="mt-8 flex flex-wrap items-center justify-center gap-4" data-animate="fade-up">
       <Button href="/menu" size="lg">Ver menú</Button>
-      <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+      {(!clean || SITE.whatsappUrl) && (
+        <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+      )}
     </div>
   </div>
 </section>

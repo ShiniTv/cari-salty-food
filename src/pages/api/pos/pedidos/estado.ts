@@ -6,6 +6,13 @@ import { createServiceClient } from "../../../../lib/supabase/client";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { logError } from "../../../../lib/observability";
 import { PEDIDO_ESTADOS, type PedidoEstado } from "../../../../lib/orders";
+import {
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+} from "../../../../lib/operaciones";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 
@@ -17,6 +24,8 @@ const bodySchema = z.object({
   id: z.uuid(),
   estado: z.enum(PEDIDO_ESTADOS),
   motivo: z.string().trim().max(240).optional(),
+  devolver: z.boolean().optional(),
+  estado_anterior: z.enum(PEDIDO_ESTADOS).optional(),
 });
 
 /** Caja changes an order state through the server so a locked register cannot do it from the browser. */
@@ -37,6 +46,12 @@ export const PATCH: APIRoute = async ({ request }) => {
     const parsed = bodySchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ ok: false, error: "Cambio de estado inválido" }, 400);
 
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
+    const previous = await leerOperacionPrevia(supabase, "actualizar_pedido", auth.userId, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos actualizar el pedido");
+    if (previous.data) return json(previous.data);
+
     const { data: current, error: readErr } = await supabase
       .from("pedidos")
       .select("id, codigo, estado, pagado_at")
@@ -51,15 +66,28 @@ export const PATCH: APIRoute = async ({ request }) => {
     const patch: { estado: PedidoEstado; motivo?: string } = { estado: parsed.data.estado };
     if (parsed.data.motivo) patch.motivo = parsed.data.motivo;
 
-    const { data, error } = await supabase
-      .from("pedidos")
-      .update(patch)
-      .eq("id", parsed.data.id)
-      .select("id, codigo, estado")
-      .maybeSingle();
-    if (error) throw error;
+    const cancelando = parsed.data.estado === "cancelado" || parsed.data.estado === "no_disponible";
+    if (parsed.data.devolver && !cancelando) {
+      return json({ ok: false, error: "Solo se puede devolver el pago al cancelar un pedido" }, 400);
+    }
+    const { data, error } = await ejecutarOperacion(
+      supabase,
+      "actualizar_pedido",
+      {
+        id: parsed.data.id,
+        patch,
+        esperado: {
+          estado: parsed.data.estado_anterior ?? current.estado,
+          pagado_at: current.pagado_at,
+        },
+        devolver: parsed.data.devolver ?? false,
+      },
+      auth.userId,
+      idem,
+    );
+    if (error) return respuestaErrorOperacion(error, "No pudimos actualizar el pedido");
     if (!data) return json({ ok: false, error: "Pedido no encontrado" }, 404);
-    return json({ ok: true, pedido: data });
+    return json(data);
   } catch (err) {
     logError("api.pos.pedidos.estado", err);
     return json({ ok: false, error: "No pudimos actualizar el pedido" }, 500);

@@ -1,3 +1,4 @@
+import { isCleanInstallation } from "../../lib/installation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
@@ -39,7 +40,7 @@ export function CombosPanel({
   const [loading, setLoading] = useState(true);
   const [titulo, setTitulo] = useState("");
   const [precio, setPrecio] = useState("");
-  const [categoria, setCategoria] = useState<MenuCategoryId>(categories[0]?.id ?? "burgers");
+  const [categoria, setCategoria] = useState<MenuCategoryId>(categories[0]?.id ?? (isCleanInstallation() ? "" as MenuCategoryId : "burgers"));
   const [componentes, setComponentes] = useState<ComponentDraft[]>([
     { item_id: catalogItems[0]?.id ?? "", cantidad: 1 },
   ]);

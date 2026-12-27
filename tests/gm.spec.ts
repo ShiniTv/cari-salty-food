@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { completeGmMfa } from "./helpers/mfa";
 
 /**
  * GM panel E2E — requires real Supabase test accounts.
@@ -121,4 +122,5 @@ async function login(page: Page, email: string, password: string) {
     const body = await res.text().catch(() => "");
     throw new Error(`Supabase Auth sign-in falló (${res.status()}): ${body.slice(0, 200)}`);
   }
+  if (email === GM_EMAIL) await completeGmMfa(page);
 }

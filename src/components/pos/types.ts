@@ -16,6 +16,7 @@ export type DeliveryZona = { id: string; nombre: string; costo_usd: number };
 
 export type CatalogSnapshot = {
   items: CatalogItem[];
+  categories?: { id: string; nombre: string }[];
   descuento_pct: number;
   zonas: DeliveryZona[];
 };

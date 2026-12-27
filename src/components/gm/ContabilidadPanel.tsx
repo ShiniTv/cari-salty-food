@@ -24,6 +24,8 @@ import {
   type VistaPeriodo,
 } from "../../lib/contabilidad";
 import { labelMetodoPago } from "../../lib/pos";
+import { fetchPaginasReporte, verificarDetallePagos, type ReportePago } from "../../lib/reportes";
+import { ConciliacionReportePanel } from "./ConciliacionReporte";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle } from "./ui";
 import { MenuSelect } from "./MenuSelect";
@@ -220,39 +222,70 @@ export function ContabilidadPanel({
     [proveedores],
   );
 
-  function buildContabilidadPayload(): ContabilidadWorkbookInput {
-    const activeGastos = gastos.filter((g) => !g.anulado);
-    const gastosPorCategoria: Record<string, number> = {};
-    if (resumen?.por_categoria?.length) {
-      for (const c of resumen.por_categoria) {
-        gastosPorCategoria[c.nombre || c.categoria_id] = c.total_usd;
-      }
-    } else {
-      for (const g of activeGastos) {
-        const label = categoriaById.get(g.categoria_id) || g.categoria_id;
-        gastosPorCategoria[label] = (gastosPorCategoria[label] || 0) + Number(g.monto_usd || 0);
-      }
+  async function loadContabilidadPayload(): Promise<{ payload: ContabilidadWorkbookInput; resumen: ResumenContable }> {
+    const token = await getToken();
+    if (!token) throw new Error("Sesión expirada. Recargá la página.");
+    const res = await fetch(
+      `/api/gm/contabilidad/resumen?vista=${encodeURIComponent(vista)}&fecha=${encodeURIComponent(fecha)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      resumen?: ResumenContable;
+      error?: string;
+    } | null;
+    if (!res.ok || !json?.ok || !json.resumen) {
+      throw new Error(json?.error || "No pudimos cargar el resumen");
+    }
+    const actual = json.resumen;
+    const range = { desde: actual.periodo.startDate, hasta: actual.periodo.endDate };
+    const [allGastos, allFacturas, allProveedores, pagos] = await Promise.all([
+      fetchPaginasReporte<GastoRow & { categoria_nombre?: string }>(
+        "/api/gm/contabilidad/gastos", range, token, "gastos",
+      ),
+      fetchPaginasReporte<FacturaWithSaldo & { proveedor_nombre?: string | null }>(
+        "/api/gm/contabilidad/facturas", range, token, "facturas",
+      ),
+      fetchPaginasReporte<ProveedorRow>("/api/gm/contabilidad/proveedores", {}, token, "proveedores"),
+      fetchPaginasReporte<ReportePago>(
+        "/api/gm/reportes/ventas", { ...range, detalle: "pagos" }, token, "pagos",
+      ),
+    ]);
+
+    verificarDetallePagos(pagos, { total_usd: actual.ingresos_usd });
+    const activeGastos = allGastos.filter((g) => !g.anulado);
+    const gastosCents = activeGastos.reduce((sum, g) => sum + Math.round(Number(g.monto_usd || 0) * 100), 0);
+    if (
+      activeGastos.length !== actual.egresos_count ||
+      Math.abs(gastosCents - Math.round(actual.egresos_usd * 100)) > 1
+    ) {
+      throw new Error("Los gastos cambiaron durante la exportación. Volvé a exportar el reporte.");
     }
 
-    const totalGastos =
-      resumen?.egresos_usd ?? activeGastos.reduce((s, g) => s + Number(g.monto_usd || 0), 0);
-    const totalIngresos = resumen?.ingresos_usd ?? 0;
+    const gastosPorCategoria: Record<string, number> = {};
+    for (const c of actual.por_categoria) {
+      const label = c.nombre || c.categoria_id;
+      gastosPorCategoria[label] = (gastosPorCategoria[label] || 0) + c.total_usd;
+    }
+    const proveedoresMap = new Map(allProveedores.map((p) => [p.id, p.nombre]));
 
-    return {
+    const payload: ContabilidadWorkbookInput = {
       brand,
-      periodoLabel: resumen
-        ? `${fechaVe(resumen.periodo.startDate)} al ${fechaVe(resumen.periodo.endDate)}`
-        : fecha || "Período actual",
-      ingresosUsd: totalIngresos,
-      ingresosPedidos: resumen?.ingresos_count ?? 0,
-      gastosUsd: totalGastos,
-      resultadoNetoUsd: resumen?.resultado_usd ?? totalIngresos - totalGastos,
-      porPagarUsd: resumen?.por_pagar_usd ?? 0,
-      porPagarFacturas: resumen?.facturas_por_pagar.length ?? 0,
+      periodoLabel: `${fechaVe(actual.periodo.startDate)} al ${fechaVe(actual.periodo.endDate)}`,
+      ingresosUsd: actual.ingresos_usd,
+      ingresosPedidos: actual.ingresos_count,
+      gastosUsd: actual.egresos_usd,
+      egresosCount: actual.egresos_count,
+      resultadoNetoUsd: actual.resultado_usd,
+      porPagarUsd: actual.por_pagar_usd,
+      porPagarFacturas: actual.facturas_por_pagar.length,
       gastosPorCategoria,
+      porMetodo: actual.por_metodo,
+      pagos,
+      conciliacion: actual.conciliacion,
       gastos: activeGastos.map((g) => ({
         fecha: g.fecha,
-        categoria: categoriaById.get(g.categoria_id) || g.categoria_id,
+        categoria: g.categoria_nombre || categoriaById.get(g.categoria_id) || g.categoria_id,
         concepto: g.concepto,
         moneda: g.moneda,
         monto_original: Number(g.monto || 0),
@@ -262,16 +295,16 @@ export function ContabilidadPanel({
         referencia: g.referencia,
         notas: null,
       })),
-      facturas: facturas.map((f) => ({
+      facturas: allFacturas.map((f) => ({
         numero: f.numero,
         fecha_emision: f.fecha,
         fecha_vencimiento: f.vencimiento,
         monto_usd: Number(f.monto_usd || 0),
         monto_pagado_usd: Number(f.pagado_usd || 0),
         estado: FACTURA_ESTADO_LABELS[f.estado] || f.estado,
-        proveedores: { nombre: proveedorById.get(f.proveedor_id) || "Proveedor" },
+        proveedores: { nombre: f.proveedor_nombre || proveedoresMap.get(f.proveedor_id) || "Proveedor" },
       })),
-      proveedores: proveedores.map((p) => ({
+      proveedores: allProveedores.map((p) => ({
         nombre: p.nombre,
         rif: null,
         telefono: p.telefono,
@@ -279,6 +312,29 @@ export function ContabilidadPanel({
         notas: p.nota,
       })),
     };
+    return { payload, resumen: actual };
+  }
+
+  async function exportContabilidad(format: "excel" | "pdf") {
+    setExporting(format);
+    setError(null);
+    try {
+      const { payload, resumen: actual } = await loadContabilidadPayload();
+      setResumen(actual);
+      if (format === "excel") {
+        const wb = await buildContabilidadWorkbook(payload);
+        await downloadWorkbook(
+          wb,
+          `contabilidad-${actual.periodo.startDate}_a_${actual.periodo.endDate}.xlsx`,
+        );
+      } else {
+        printExecutiveReport(buildContabilidadReportHtml(payload));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error exportando contabilidad");
+    } finally {
+      setExporting(null);
+    }
   }
 
   async function onSelectFacturaEnGasto(facturaId: string) {
@@ -622,19 +678,7 @@ export function ContabilidadPanel({
           <button
             type="button"
             disabled={loading || exporting !== null}
-            onClick={async () => {
-              setExporting("excel");
-              try {
-                const payload = buildContabilidadPayload();
-                const wb = await buildContabilidadWorkbook(payload);
-                await downloadWorkbook(
-                  wb,
-                  `contabilidad-${resumen ? `${resumen.periodo.startDate}_a_${resumen.periodo.endDate}` : fecha || "reporte"}.xlsx`,
-                );
-              } finally {
-                setExporting(null);
-              }
-            }}
+            onClick={() => void exportContabilidad("excel")}
             className="inline-flex h-8 items-center gap-1.5 border border-[var(--color-orange)]/50 bg-[var(--color-orange)]/15 px-2.5 text-[11px] font-semibold text-white transition hover:bg-[var(--color-orange)]/25 disabled:opacity-40"
           >
             {exporting === "excel" ? <Spinner /> : null}
@@ -643,15 +687,7 @@ export function ContabilidadPanel({
           <button
             type="button"
             disabled={loading || exporting !== null}
-            onClick={() => {
-              setExporting("pdf");
-              try {
-                const html = buildContabilidadReportHtml(buildContabilidadPayload());
-                printExecutiveReport(html);
-              } finally {
-                setExporting(null);
-              }
-            }}
+            onClick={() => void exportContabilidad("pdf")}
             className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-white/85 transition hover:border-white/35 hover:text-white disabled:opacity-40"
           >
             PDF / Imprimir
@@ -666,6 +702,12 @@ export function ContabilidadPanel({
         <div className="mt-2 shrink-0 border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[12px] text-red-200" role="alert">
           {error}
         </div>
+      )}
+
+      {!loading && ((segment === "gastos" && gastos.length >= 300) || (segment === "facturas" && facturas.length >= 300)) && (
+        <p className="mt-2 shrink-0 text-[12px] text-amber-200" role="status">
+          Esta lista muestra los 300 registros más recientes. Las exportaciones incluyen todos los registros del período del resumen.
+        </p>
       )}
 
       {loading ? (
@@ -695,7 +737,9 @@ export function ContabilidadPanel({
                   bsClassName="mt-0.5 text-[11px] text-white/45 tabular-nums"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-white/35">{resumen.ingresos_count} pedidos</p>
+              <p className="mt-1 text-[11px] text-white/35">
+                {resumen.ingresos_count} pedidos · neto de devoluciones
+              </p>
             </Card>
             <Card className="p-3">
               <p className="text-[11px] uppercase tracking-wider text-white/45">Egresos pagados</p>
@@ -732,6 +776,8 @@ export function ContabilidadPanel({
               </p>
             </Card>
           </div>
+
+          {resumen.conciliacion && <ConciliacionReportePanel conciliacion={resumen.conciliacion} />}
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <Card className="p-3">

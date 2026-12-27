@@ -1,6 +1,8 @@
 ---
 import LegalPage from "../components/ui/LegalPage.astro";
-import { SITE } from "../data/site";
+import { getPublicSite } from "../lib/publicSite";
+
+const { clean, site: SITE } = await getPublicSite();
 ---
 
 <LegalPage
@@ -28,8 +30,18 @@ import { SITE } from "../data/site";
   <section>
     <h2>Delivery y pick-up</h2>
     <p>
-      {SITE.deliveryNote}. Las zonas, tiempos y costos de envío se confirman al pedir. Pick-up en{" "}
-      {SITE.address}, {SITE.city}. Horarios: {SITE.hoursPlaceholder}.
+      {clean ? (
+        <>
+          {SITE.deliveryNote}. Las zonas, tiempos y costos de envío se confirman al pedir.
+          {SITE.address && <> Retiro en {[SITE.address, SITE.city].filter(Boolean).join(", ")}.</>}
+          {" "}Horarios: {SITE.hoursPlaceholder}.
+        </>
+      ) : (
+        <>
+          {SITE.deliveryNote}. Las zonas, tiempos y costos de envío se confirman al pedir. Pick-up en{" "}
+          {SITE.address}, {SITE.city}. Horarios: {SITE.hoursPlaceholder}.
+        </>
+      )}
     </p>
   </section>
 
@@ -54,10 +66,8 @@ import { SITE } from "../data/site";
   <section>
     <h2>Contacto</h2>
     <p>
-      <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
-      {" · "}
-      <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>
-      {" · "}
+      {(!clean || SITE.whatsappUrl) && <><a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>{" · "}</>}
+      {(!clean || SITE.instagramUrl) && <><a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>{" · "}</>}
       <a href="/contacto">Contacto</a>.
     </p>
   </section>

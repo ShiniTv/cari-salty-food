@@ -11,8 +11,13 @@
   useSyncExternalStore,
 } from "react";
 import { cartStore, useCart } from "../../lib/cart";
-import { formatPrice, getItemById, MENU_ITEMS } from "../../data/menu";
+import { formatPrice, getItemById as originalItemById, MENU_ITEMS } from "../../data/menu";
+import { businessName, isCleanInstallation } from "../../lib/installation";
+
+const getItemById = (id: string) => (isCleanInstallation() ? undefined : originalItemById(id));
 import { buildWhatsAppUrl, itemToCartLine, pedidoPortalPath, type CartLine } from "../../lib/whatsapp";
+import { isPortalToken, portalAccessKey } from "../../lib/portalLinks";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import type { MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
 import { formatHoursForCustomer } from "../../lib/hours";
@@ -98,6 +103,7 @@ export function CartTicket() {
   const [repartoExterno, setRepartoExterno] = useState(false);
   const [deliveryLocal, setDeliveryLocal] = useState(true);
   const [deliveryExternoOn, setDeliveryExternoOn] = useState(false);
+  const [pickupOn, setPickupOn] = useState(true);
   const [zonaId, setZonaId] = useState("");
   const [pin, setPin] = useState<LatLng | null>(null);
   const [referencia, setReferencia] = useState("");
@@ -168,7 +174,7 @@ export function CartTicket() {
                 modificadores: parseModifierGroups(i.modificadores),
               }) satisfies MenuItem,
           )
-        : MENU_ITEMS,
+        : isCleanInstallation() ? [] : MENU_ITEMS,
     [liveItems],
   );
 
@@ -401,6 +407,7 @@ export function CartTicket() {
   useEffect(() => {
     if (!activeOrder) return;
     const codigo = activeOrder.codigo;
+    const accessKey = portalAccessKey(activeOrder);
     const updatedAt = activeOrder.updatedAt;
     let cancelled = false;
 
@@ -409,7 +416,7 @@ export function CartTicket() {
       if (now - Math.max(updatedAt, lastOrderRefreshRef.current) < 30_000) return;
       lastOrderRefreshRef.current = now;
       try {
-        const res = await fetch(`/api/pedidos/${encodeURIComponent(codigo)}`);
+        const res = await fetch(`/api/pedidos/${encodeURIComponent(accessKey)}`);
         if (cancelled) return;
         if (res.status === 404) {
           activeOrderStore.clearIfMatches(codigo);
@@ -424,6 +431,10 @@ export function CartTicket() {
         if (isTerminalPedidoEstado(pedido.estado)) {
           activeOrderStore.clearIfMatches(codigo);
         } else {
+          const current = activeOrderStore.getSnapshot();
+          if (current?.codigo === codigo && isPortalToken(data.portal_token)) {
+            activeOrderStore.save({ ...current, portalToken: data.portal_token });
+          }
           activeOrderStore.syncStatus(
             codigo,
             pedido.estado,
@@ -445,7 +456,7 @@ export function CartTicket() {
       cancelled = true;
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [activeOrder?.codigo, activeOrder?.updatedAt]);
+  }, [activeOrder?.codigo, activeOrder?.portalToken, activeOrder?.updatedAt]);
 
   const fetchLiveCatalog = useCallback(async () => {
     setCatalogStatus("loading");
@@ -462,6 +473,14 @@ export function CartTicket() {
       const localOn = d.delivery_local !== false;
       const externoOn = d.delivery_externo === true;
       setDeliveryLocal(localOn);
+      if (isCleanInstallation()) {
+        const pickup = d.pickup !== false;
+        setPickupOn(pickup);
+        if (!pickup && (localOn || externoOn)) {
+          setTipo((current) => current === "pickup" ? "delivery" : current);
+          setRetiroTercero(false);
+        }
+      }
       setDeliveryExternoOn(externoOn);
       if (!externoOn) setRepartoExterno(false);
       if (!localOn) {
@@ -700,7 +719,7 @@ export function CartTicket() {
     };
 
     try {
-      const res = await fetch("/api/pedidos", {
+      const res = await fetchIdempotente("/api/pedidos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -727,6 +746,14 @@ export function CartTicket() {
       }
 
       const codigo = String(data.codigo).toUpperCase();
+      if (!isPortalToken(data.portal_token)) {
+        setServerError(
+          `Tu pedido ${codigo} fue guardado, pero no pudimos abrir el seguimiento. Escribinos por WhatsApp con ese código para recibir el enlace seguro.`,
+        );
+        setSending(false);
+        return;
+      }
+      const portalToken: string = data.portal_token;
       const serverTotal = typeof data.total === "number" ? data.total : grandTotal;
       window.dispatchEvent(
         new CustomEvent("cari:analytics", {
@@ -735,6 +762,7 @@ export function CartTicket() {
       );
       activeOrderStore.save({
         codigo,
+        portalToken,
         estado: "nuevo",
         estado_label: ESTADO_LABELS.nuevo,
         total: serverTotal,
@@ -766,7 +794,7 @@ export function CartTicket() {
       setOpen(false);
       setSheetView(1);
       releaseScrollLock();
-      window.location.assign(pedidoPortalPath(codigo));
+      window.location.assign(pedidoPortalPath(portalToken));
       return;
     } catch {
       setServerError(
@@ -834,7 +862,7 @@ export function CartTicket() {
             {showActiveOrderBar && activeOrder && (
               <div className="pointer-events-auto cari-frost flex w-full items-center gap-2 rounded-[var(--radius-lg)] py-2 pl-3 pr-1.5 shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-orange)]/35">
                 <a
-                  href={pedidoPortalPath(activeOrder.codigo)}
+                  href={pedidoPortalPath(portalAccessKey(activeOrder))}
                   aria-label={`Seguir pedido ${activeOrder.codigo}, ${activeOrder.estado_label}`}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
                 >
@@ -963,7 +991,7 @@ export function CartTicket() {
 
             {count === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center sm:px-5">
-                <p className="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">cari</p>
+                <p className="font-script text-[length:var(--text-xl)] text-[var(--color-orange)]">{businessName("cari")}</p>
                 <p className="mt-4 font-display text-2xl uppercase text-white">Tu pedido está vacío</p>
                 <p className="mt-2 max-w-[16rem] text-[13px] leading-relaxed text-white/45">
                   Agregá algo del menú — te lo armamos acá.
@@ -1371,7 +1399,7 @@ export function CartTicket() {
                             Motorizado externo
                           </button>
                         )}
-                        <button
+                        {pickupOn && <button
                           type="button"
                           onClick={() => {
                             setTipo("pickup");
@@ -1386,8 +1414,8 @@ export function CartTicket() {
                           }`}
                         >
                           Yo mando el delivery
-                        </button>
-                        <button
+                        </button>}
+                        {pickupOn && <button
                           type="button"
                           onClick={() => {
                             setTipo("pickup");
@@ -1403,7 +1431,7 @@ export function CartTicket() {
                         >
                           <CariMorphIcon from="home" to="check" active={tipo === "pickup" && !retiroTercero} size={14} />
                           Pick-up
-                        </button>
+                        </button>}
                       </div>
                       )}
                       {tipo === "delivery" && !repartoExterno && zonas.length > 0 && (

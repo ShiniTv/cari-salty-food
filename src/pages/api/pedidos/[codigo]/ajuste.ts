@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { portalErrorResponse, precheckPortal, resolvePortalAccess } from "../../../../lib/portalAccess";
 import { createServiceClient } from "../../../../lib/supabase/client";
 import {
   applyClienteAjuste,
@@ -13,9 +14,15 @@ import {
 } from "../../../../lib/orders";
 import { getActiveDiscountPct, getAllItemsForPricing } from "../../../../lib/catalog";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
-import { isValidPedidoCodigo } from "../../../../lib/portalPrivacy";
 import { getUsdVesRate, toVes } from "../../../../lib/rates";
 import { logError } from "../../../../lib/observability";
+import {
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+} from "../../../../lib/operaciones";
 
 const HEADERS = {
   "Content-Type": "application/json",
@@ -33,13 +40,8 @@ export const POST: APIRoute = async ({ params, request }) => {
       });
     }
 
-    const codigo = (params.codigo || "").toUpperCase().trim();
-    if (!codigo || !isValidPedidoCodigo(codigo)) {
-      return new Response(JSON.stringify({ ok: false, error: "Pedido no encontrado" }), {
-        status: 404,
-        headers: HEADERS,
-      });
-    }
+    const invalid = precheckPortal(params.codigo);
+    if (invalid) return invalid;
 
     const parsed = clienteAjusteRequestSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
@@ -58,10 +60,22 @@ export const POST: APIRoute = async ({ params, request }) => {
       });
     }
 
+    const access = await resolvePortalAccess(supabase, params.codigo);
+    if (!access.ok) return portalErrorResponse(access.status, access.error);
+    const codigo = access.codigo;
+
+    const idem = leerIdempotencia(request, { accion: "cliente_ajuste", codigo, body });
+    if (idem.invalida) return idempotenciaInvalida();
+    const previous = await leerOperacionPrevia(supabase, "actualizar_pedido", null, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos verificar tu respuesta", 502);
+    if (previous.data) {
+      return new Response(JSON.stringify(previous.data), { status: 200, headers: HEADERS });
+    }
+
     const { data: pedido, error: lookupErr } = await supabase
       .from("pedidos")
       .select(
-        "id, codigo, estado, items_json, ajuste_json, tipo, costo_envio, descuento_pct, cupon_descuento, zona_id",
+        "id, codigo, estado, items_json, ajuste_json, tipo, costo_envio, descuento_pct, cupon_descuento, zona_id, version",
       )
       .eq("codigo", codigo)
       .maybeSingle();
@@ -101,15 +115,16 @@ export const POST: APIRoute = async ({ params, request }) => {
     }
 
     if (applied.cancel) {
-      const { error: cancelErr } = await supabase
-        .from("pedidos")
-        .update({
+      const { error: cancelErr } = await ejecutarOperacion(supabase, "actualizar_pedido", {
+        id: pedido.id,
+        esperado: { version: pedido.version },
+        patch: {
           estado: "cancelado",
           motivo: applied.motivo || "Cancelado por el cliente",
           ajuste_json: null,
-        })
-        .eq("id", pedido.id)
-        .eq("estado", "ajuste_pendiente");
+        },
+        respuesta: { ok: true, estado: "cancelado", codigo },
+      }, null, idem);
 
       if (cancelErr) {
         logError("api.pedidos.ajuste.cancel", cancelErr, { codigo });
@@ -127,9 +142,10 @@ export const POST: APIRoute = async ({ params, request }) => {
 
     const nextEstado = nextEstadoAfterAjuste(pedido.tipo, applied.lines.length);
     if (nextEstado === "cancelado" || applied.lines.length === 0) {
-      const { error: emptyErr } = await supabase
-        .from("pedidos")
-        .update({
+      const { error: emptyErr } = await ejecutarOperacion(supabase, "actualizar_pedido", {
+        id: pedido.id,
+        esperado: { version: pedido.version },
+        patch: {
           estado: "cancelado",
           motivo: "Sin productos tras el ajuste",
           ajuste_json: null,
@@ -138,9 +154,9 @@ export const POST: APIRoute = async ({ params, request }) => {
           subtotal: 0,
           descuento: 0,
           total_bs: 0,
-        })
-        .eq("id", pedido.id)
-        .eq("estado", "ajuste_pendiente");
+        },
+        respuesta: { ok: true, estado: "cancelado", codigo },
+      }, null, idem);
 
       if (emptyErr) {
         logError("api.pedidos.ajuste.empty", emptyErr, { codigo });
@@ -172,9 +188,10 @@ export const POST: APIRoute = async ({ params, request }) => {
     const rate = await getUsdVesRate();
     const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
 
-    const { error: updErr } = await supabase
-      .from("pedidos")
-      .update({
+    const { error: updErr } = await ejecutarOperacion(supabase, "actualizar_pedido", {
+      id: pedido.id,
+      esperado: { version: pedido.version },
+      patch: {
         estado: nextEstado,
         items_json: priced.items,
         total_estimado: priced.total,
@@ -186,9 +203,15 @@ export const POST: APIRoute = async ({ params, request }) => {
         tasa_usd_ves: rate?.tasa ?? null,
         ajuste_json: null,
         motivo: null,
-      })
-      .eq("id", pedido.id)
-      .eq("estado", "ajuste_pendiente");
+      },
+      respuesta: {
+        ok: true,
+        codigo,
+        estado: nextEstado,
+        total: priced.total,
+        items: priced.items,
+      },
+    }, null, idem);
 
     if (updErr) {
       logError("api.pedidos.ajuste.update", updErr, { codigo });

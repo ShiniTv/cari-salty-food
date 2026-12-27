@@ -6,6 +6,13 @@ import { buildAjusteJson, staffAjusteRequestSchema } from "../../../../lib/ajust
 import { isValidPedidoCodigo } from "../../../../lib/portalPrivacy";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { logError } from "../../../../lib/observability";
+import {
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+} from "../../../../lib/operaciones";
 
 const HEADERS = {
   "Content-Type": "application/json",
@@ -65,9 +72,17 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const idem = leerIdempotencia(request, body);
+    if (idem.invalida) return idempotenciaInvalida();
+    const previous = await leerOperacionPrevia(supabase, "actualizar_pedido", auth.userId, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos verificar el ajuste", 502);
+    if (previous.data) {
+      return new Response(JSON.stringify(previous.data), { status: 200, headers: HEADERS });
+    }
+
     let query = supabase
       .from("pedidos")
-      .select("id, codigo, estado, items_json, canal, telefono")
+      .select("id, codigo, estado, items_json, canal, telefono, version")
       .limit(1);
     if (body.id) query = query.eq("id", body.id);
     else query = query.eq("codigo", body.codigo!.toUpperCase().trim());
@@ -116,46 +131,39 @@ export const POST: APIRoute = async ({ request }) => {
     }
     const ajuste = built as Exclude<typeof built, { ok: false; error: string }>;
 
-    const { error: updErr } = await supabase
-      .from("pedidos")
-      .update({
-        estado: "ajuste_pendiente",
-        ajuste_json: ajuste,
-        motivo: ajuste.lineas.map((l) => `${l.titulo}: ${l.motivo}`).join(" · ").slice(0, 500),
-      })
-      .eq("id", pedido.id);
+    const respuesta = {
+      ok: true,
+      codigo: pedido.codigo,
+      estado: "ajuste_pendiente",
+      ajuste,
+      telefono: pedido.telefono,
+    };
+    const { error: updErr } = await ejecutarOperacion(
+      supabase,
+      "actualizar_pedido",
+      {
+        id: pedido.id,
+        respuesta,
+        esperado: { version: pedido.version },
+        patch: {
+          estado: "ajuste_pendiente",
+          ajuste_json: ajuste,
+          motivo: ajuste.lineas.map((l) => `${l.titulo}: ${l.motivo}`).join(" · ").slice(0, 500),
+        },
+        agotados: body.marcar_agotados
+          ? [...new Set(ajuste.lineas.map((l) => l.id).filter(Boolean))]
+          : [],
+      },
+      auth.userId,
+      idem,
+    );
 
     if (updErr) {
       logError("api.pos.pedidos.ajuste.update", updErr, { userId: auth.userId, pedidoId: pedido.id });
-      return new Response(JSON.stringify({ ok: false, error: "No pudimos guardar el ajuste" }), {
-        status: 502,
-        headers: HEADERS,
-      });
+      return respuestaErrorOperacion(updErr, "No pudimos guardar el ajuste", 502);
     }
 
-    if (body.marcar_agotados) {
-      const ids = [...new Set(ajuste.lineas.map((l) => l.id).filter(Boolean))];
-      if (ids.length) {
-        const { error: stockErr } = await supabase
-          .from("items")
-          .update({ disponible: false })
-          .in("id", ids);
-        if (stockErr) {
-          logError("api.pos.pedidos.ajuste.agotados", stockErr, { ids });
-        }
-      }
-    }
-
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        codigo: pedido.codigo,
-        estado: "ajuste_pendiente",
-        ajuste,
-        telefono: pedido.telefono,
-      }),
-      { status: 200, headers: HEADERS },
-    );
+    return new Response(JSON.stringify(respuesta), { status: 200, headers: HEADERS });
   } catch (err) {
     logError("api.pos.pedidos.ajuste", err);
     return new Response(JSON.stringify({ ok: false, error: "Error interno" }), {

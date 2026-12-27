@@ -12,10 +12,18 @@
  *   node --env-file=.env.local scripts/reset-demo-data.mjs --yes
  */
 import { createClient } from "@supabase/supabase-js";
+import { assertTestDataTarget } from "../src/lib/environmentGuard.mjs";
 
 const url = process.env.PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const apply = process.argv.includes("--yes");
+
+try {
+  assertTestDataTarget(process.env, url, key);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Operación bloqueada.");
+  process.exit(1);
+}
 
 if (!url || !key) {
   console.error("Faltan PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (hace falta la service role: borra filas).");
@@ -46,16 +54,23 @@ if (pedidosErr) {
   const proofs = pedidos.map((p) => p.comprobante_url).filter(Boolean);
   console.log(`pedidos          ${pedidos.length} (${proofs.length} con comprobante)`);
 
-  if (apply && proofs.length) {
-    const { error } = await sb.storage.from("payment-proofs").remove(proofs);
-    if (error) fail("borrar comprobantes", error);
-    else console.log(`  ✓ ${proofs.length} comprobante(s) borrados de payment-proofs`);
-  }
+  if (apply) {
+    const check = await sb.rpc("ops_limpiar_pedidos_prueba", { p_solo_verificar: true });
+    if (check.error) {
+      console.error(`  ✗ limpieza bloqueada: ${check.error.message}`);
+      console.error("  Ver docs/ENTORNOS.md para habilitar la limpieza en una base de pruebas.");
+      process.exit(1);
+    }
 
-  if (apply && pedidos.length) {
-    const { error } = await sb.from("pedidos").delete().not("id", "is", null);
-    if (error) fail("borrar pedidos", error);
-    else console.log(`  ✓ ${pedidos.length} pedido(s) borrados`);
+    if (proofs.length) {
+      const { error } = await sb.storage.from("payment-proofs").remove(proofs);
+      if (error) fail("borrar comprobantes", error);
+      else console.log(`  ✓ ${proofs.length} comprobante(s) borrados de payment-proofs`);
+    }
+
+    const { data, error } = await sb.rpc("ops_limpiar_pedidos_prueba", { p_solo_verificar: false });
+    if (error) fail("borrar pedidos y pagos", error);
+    else console.log(`  ✓ ${data?.pedidos ?? 0} pedido(s) y sus pagos borrados`);
   }
 }
 

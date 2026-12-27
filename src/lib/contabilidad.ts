@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ConciliacionReporte } from "./reportes";
 
 export const MONEDAS = ["USD", "VES"] as const;
 export type Moneda = (typeof MONEDAS)[number];
@@ -311,7 +312,55 @@ export type ResumenContable = {
   por_categoria: { categoria_id: string; nombre: string; total_usd: number; count: number }[];
   por_pagar_usd: number;
   facturas_por_pagar: FacturaPorPagarItem[];
+  cobros_usd?: number;
+  devoluciones_usd?: number;
+  ajustes_historicos_usd?: number;
+  conciliacion?: ConciliacionReporte;
 };
+
+/** Normaliza el resumen contable agregado por PostgreSQL. */
+export function resumenContableFromSql(periodo: PeriodoRange, data: unknown): ResumenContable {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Resumen contable inválido");
+  }
+  const d = data as Record<string, unknown>;
+  const num = (v: unknown): number => {
+    const n = Number(v ?? 0);
+    if (!Number.isFinite(n)) throw new Error("Importe contable inválido");
+    return n;
+  };
+  const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+  return {
+    periodo,
+    ingresos_usd: num(d.ingresos_usd),
+    ingresos_count: num(d.ingresos_count),
+    egresos_usd: num(d.egresos_usd),
+    egresos_count: num(d.egresos_count),
+    resultado_usd: num(d.resultado_usd),
+    por_metodo: arr<ResumenContable["por_metodo"][number]>(d.por_metodo).map((m) => ({
+      ...m,
+      total_usd: num(m.total_usd),
+      count: num(m.count),
+    })),
+    por_categoria: arr<ResumenContable["por_categoria"][number]>(d.por_categoria).map((c) => ({
+      ...c,
+      total_usd: num(c.total_usd),
+      count: num(c.count),
+    })),
+    por_pagar_usd: num(d.por_pagar_usd),
+    facturas_por_pagar: arr<FacturaPorPagarItem>(d.facturas_por_pagar).map((f) => ({
+      ...f,
+      monto_usd: num(f.monto_usd),
+      pagado_usd: num(f.pagado_usd),
+      saldo_usd: num(f.saldo_usd),
+    })),
+    cobros_usd: num(d.cobros_usd),
+    devoluciones_usd: num(d.devoluciones_usd),
+    ajustes_historicos_usd: num(d.ajustes_historicos_usd),
+    ...(d.conciliacion ? { conciliacion: d.conciliacion as ConciliacionReporte } : {}),
+  };
+}
 
 const EXCLUDED_PEDIDO_ESTADOS = new Set(["cancelado", "no_disponible"]);
 

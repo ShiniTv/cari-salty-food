@@ -4,16 +4,22 @@ import Button from "../components/ui/Button.astro";
 import OptImg from "../components/ui/OptImg.astro";
 import { SITE } from "../data/site";
 import { resolveBrand } from "../lib/brand";
+import { isCleanInstallation, mediaFallback } from "../lib/installation";
+import { formatHoursForCustomer } from "../lib/hours";
 import { getSiteContent } from "../lib/catalog";
 import { safeJsonLd } from "../lib/jsonLd";
 import { resolveSiteOrigin } from "../lib/siteUrl";
 
 const content = await getSiteContent();
 const brand = resolveBrand(content);
+const clean = isCleanInstallation();
 const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
-const horarios = content["contacto.horarios"] || SITE.hoursPlaceholder;
+const horarios = content["contacto.horarios"] ||
+  (clean
+    ? content["ops.horario"] ? formatHoursForCustomer(content["ops.horario"]) : "Consultá los horarios del negocio"
+    : SITE.hoursPlaceholder);
 const zonasRaw = content["contacto.zonas_delivery"] || "Consultar por WhatsApp al pedir";
-const mapImg = content["media.contacto_map"] || "/media/burger-close.jpg";
+const mapImg = content["media.contacto_map"] || mediaFallback("/media/burger-close.jpg");
 const mapsQuery = encodeURIComponent(`${brand.direccion}, ${brand.ciudad}, ${brand.estado}`);
 const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 
@@ -28,8 +34,10 @@ const breadcrumbLd = {
 ---
 
 <Layout
-  title={`Contacto, Ubicación y Delivery — ${brand.nombre} (${brand.ciudad})`}
-  description={`Ubicación, horarios, zonas de delivery y WhatsApp de ${brand.nombre} en ${brand.ciudad}, ${brand.estado}. Pedí directo sin apps intermedias.`}
+  title={clean ? `Contacto — ${brand.nombre}` : `Contacto, Ubicación y Delivery — ${brand.nombre} (${brand.ciudad})`}
+  description={clean
+    ? `Ubicación, horarios y contacto de ${brand.nombre}.`
+    : `Ubicación, horarios, zonas de delivery y WhatsApp de ${brand.nombre} en ${brand.ciudad}, ${brand.estado}. Pedí directo sin apps intermedias.`}
   image={mapImg}
   siteContent={content}
   forceTheme="dark"
@@ -48,7 +56,7 @@ const breadcrumbLd = {
     ></div>
 
     <div class="mx-auto w-[var(--container)] text-center">
-      <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">cari</p>
+      <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">{clean ? brand.nombre : "cari"}</p>
       <h1 class="font-display mt-4 text-[clamp(2.75rem,7vw,5rem)] uppercase leading-[0.92] tracking-tight text-white">
         Delivery & <span class="text-[var(--color-orange)]">pick-up</span>
       </h1>
@@ -57,12 +65,15 @@ const breadcrumbLd = {
       </p>
       <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
         <Button href="/menu" size="lg">Ver menú</Button>
-        <Button href={brand.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+        {(!clean || brand.whatsappUrl) && (
+          <Button href={brand.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+        )}
       </div>
     </div>
   </section>
 
   {/* Map as the visual plane — touch scroll guard prevents map from hijacking vertical swipe */}
+{(!clean || brand.direccion || brand.ciudad) && (<>
   <section class="pb-[var(--space-unit)]">
     <div class="mx-auto w-[var(--container-wide)]" data-animate="fade-up">
       <div class="relative overflow-hidden rounded-[var(--radius-xl)] ring-1 ring-white/10">
@@ -94,6 +105,7 @@ const breadcrumbLd = {
       </p>
     </div>
   </section>
+</>)}
   <script>
     document.addEventListener("astro:page-load", () => {
       const guard = document.getElementById("contacto-map-guard");
@@ -112,7 +124,7 @@ const breadcrumbLd = {
           Cómo <span class="text-[var(--color-orange)]">encontrarnos</span>
         </h2>
         <p class="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
-          Escribinos, pasá a buscar o pedí delivery. Respondemos por WhatsApp e Instagram.
+          {clean ? 'Consultá los horarios y las opciones de entrega de nuestro negocio.' : 'Escribinos, pasá a buscar o pedí delivery. Respondemos por WhatsApp e Instagram.'}
         </p>
         <div class="mt-8 overflow-hidden rounded-[var(--radius-xl)]" data-animate="img-reveal">
           <OptImg
@@ -129,6 +141,7 @@ const breadcrumbLd = {
       </div>
 
       <div class="divide-y divide-white/[0.06] border-y border-white/[0.06]" data-animate="fade-up">
+{(!clean || brand.whatsappUrl) && (<>
         <a
           href={brand.whatsappUrl}
           target="_blank"
@@ -143,7 +156,9 @@ const breadcrumbLd = {
           </div>
           <span class="text-[13px] text-white/55 transition group-hover:text-[var(--color-orange)]" aria-hidden="true">→</span>
         </a>
+</>)}
 
+{(!clean || brand.instagramUrl) && (<>
         <a
           href={brand.instagramUrl}
           target="_blank"
@@ -158,7 +173,9 @@ const breadcrumbLd = {
           </div>
           <span class="text-[13px] text-white/55 transition group-hover:text-[var(--color-orange)]" aria-hidden="true">→</span>
         </a>
+</>)}
 
+{(!clean || brand.direccion || brand.ciudad) && (<>
         <a
           href={mapsLink}
           target="_blank"
@@ -174,6 +191,7 @@ const breadcrumbLd = {
           </div>
           <span class="text-[13px] text-white/55 transition group-hover:text-[var(--color-orange)]" aria-hidden="true">→</span>
         </a>
+</>)}
 
         <div class="flex items-baseline justify-between gap-6 py-5">
           <div>

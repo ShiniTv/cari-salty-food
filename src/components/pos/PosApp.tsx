@@ -1,4 +1,8 @@
+import { fetchStaffCatalog } from "../../lib/catalogClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchIdempotente } from "../../lib/idempotenciaClient";
+import type { OpcionesAnulacion } from "../staff/ConfirmDeletePedido";
+import type { PartePago } from "./CobroPanel";
 import type { PedidoEstado } from "../../lib/orders";
 import { cobrarStaffPedidos, isCuentaAbierta, isDespachoCaja, deleteStaffPedido, type MetodoPago } from "../../lib/pos";
 import type { MesaRow } from "../../lib/mesas";
@@ -23,6 +27,8 @@ import { PEDIDO_COLUMNS, PEDIDO_COLUMNS_LEGACY, type CatalogSnapshot, type PosPe
 import { CajaPinLock } from "./CajaPinLock";
 import { cajaAuthHeaders, clearCajaUnlockToken, saveCajaUnlockToken } from "../../lib/cajaPinClient";
 import { PIN_IDLE_MS } from "../../lib/cajaPinShared";
+import { AvisoSuscripcion, IndicadorConexion, informarConexion, useConexion } from "../staff/EstadoConexion";
+import { limpiarBorradoresPosVencidos } from "../../lib/posBorrador";
 
 const POLL_MS = 30_000;
 
@@ -103,10 +109,10 @@ function Desk({ session }: { session: StaffSession }) {
   const loadCatalog = useCallback(async () => {
     setCatalogError(null);
     try {
-      const r = await fetch("/api/catalog");
+      const r = await fetchStaffCatalog();
       const data = await r.json();
       if (data?.ok) {
-        setCatalog({ items: data.items ?? [], descuento_pct: data.descuento_pct ?? 0, zonas: data.zonas ?? [] });
+        setCatalog({ items: data.items ?? [], descuento_pct: data.descuento_pct ?? 0, zonas: data.zonas ?? [], ...(Array.isArray(data.categories) ? { categories: data.categories } : {}) });
       } else {
         setCatalogError("No pudimos cargar el catálogo");
       }
@@ -118,6 +124,15 @@ function Desk({ session }: { session: StaffSession }) {
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  const reconectar = useCallback(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+  const { conexion, comprobar } = useConexion(reconectar);
+
+  useEffect(() => {
+    limpiarBorradoresPosVencidos();
+  }, []);
 
   const refreshPin = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -369,25 +384,43 @@ function Desk({ session }: { session: StaffSession }) {
   /* ---- Actions ---- */
 
   const createPedido = useCallback(
-    async (payload: Record<string, unknown>) => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
+    async (payload: Record<string, unknown>, clave?: string) => {
+      let token: string | undefined;
+      try {
+        const { data } = await supabase.auth.getSession();
+        token = data.session?.access_token;
+      } catch {
+        return { ok: false as const, error: "No pudimos verificar la sesión. El borrador se conserva." };
+      }
       if (!token) return { ok: false as const, error: "Sesión expirada. Volvé a entrar." };
 
       try {
-        const res = await fetch("/api/pos/pedidos", {
+        const res = await fetchIdempotente("/api/pos/pedidos", {
           method: "POST",
           headers: cajaAuthHeaders(token, true),
           body: JSON.stringify(payload),
-        });
-        const json = await res.json();
+          signal: AbortSignal.timeout(20_000),
+        }, { persistente: true, clave });
+        const json = await res.json().catch(() => null);
         if (!res.ok || !json?.ok) {
-          return { ok: false as const, error: json?.error || `Error ${res.status}` };
+          const incierto = res.status >= 500 || res.status === 408 || res.status === 429 || res.ok;
+          if (res.status >= 500) informarConexion("offline");
+          return {
+            ok: false as const,
+            error: json?.error || `Error ${res.status}. El borrador se conserva.`,
+            incierto,
+          };
         }
+        informarConexion("online");
         void loadPedidos();
         return { ok: true as const, codigo: json.codigo as string, total: json.total as number };
       } catch {
-        return { ok: false as const, error: "Sin conexión con el servidor" };
+        informarConexion("offline");
+        return {
+          ok: false as const,
+          error: "No se pudo confirmar el envío. El borrador se conserva; reintentá el mismo pedido.",
+          incierto: true,
+        };
       }
     },
     [supabase, loadPedidos],
@@ -396,8 +429,18 @@ function Desk({ session }: { session: StaffSession }) {
   const setEstado = useCallback(
     async (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => {
       setBusyId(pedido.id);
-      const patch: { estado: PedidoEstado; motivo?: string } = { estado };
+      const patch: { estado: PedidoEstado; motivo?: string; devolver?: boolean } = { estado };
       if (motivo) patch.motivo = motivo;
+      if (
+        (estado === "cancelado" || estado === "no_disponible") &&
+        pedido.pagado_at &&
+        pedido.estado !== "cancelado" &&
+        pedido.estado !== "no_disponible"
+      ) {
+        patch.devolver = window.confirm(
+          `${pedido.codigo} ya está cobrado. ¿Se devuelve el dinero al cliente?\n\nAceptar registra la devolución. Cancelar conserva el cobro original.`,
+        );
+      }
       if (estado === "en_camino" && !pedido.repartidor_id) {
         setError("Asigná un repartidor antes de marcar En camino.");
         setBusyId(null);
@@ -411,7 +454,7 @@ function Desk({ session }: { session: StaffSession }) {
         return;
       }
       try {
-        const res = await fetch("/api/pos/pedidos/estado", {
+        const res = await fetchIdempotente("/api/pos/pedidos/estado", {
           method: "PATCH",
           headers: cajaAuthHeaders(token, true),
           body: JSON.stringify({ id: pedido.id, ...patch }),
@@ -443,7 +486,7 @@ function Desk({ session }: { session: StaffSession }) {
         const { data: sessionData } = await supabase.auth.getSession();
         const token = sessionData.session?.access_token;
         if (!token) return { ok: false, error: "Sesión expirada" };
-        const res = await fetch("/api/pos/pedidos/ajuste", {
+        const res = await fetchIdempotente("/api/pos/pedidos/ajuste", {
           method: "POST",
           headers: cajaAuthHeaders(token, true),
           body: JSON.stringify({
@@ -471,16 +514,22 @@ function Desk({ session }: { session: StaffSession }) {
         const phone = (pedido.telefono || "").replace(/\D/g, "");
         let waUrl: string | undefined;
         if (phone && json.ajuste?.lineas) {
-          const portalUrl = `${window.location.origin}/pedido/${pedido.codigo}`;
-          const { buildAjusteWhatsAppText } = await import("../../lib/ajuste");
-          const text = encodeURIComponent(
-            buildAjusteWhatsAppText({
-              codigo: pedido.codigo,
-              portalUrl,
-              lineas: json.ajuste.lineas,
-            }),
-          );
-          waUrl = `https://wa.me/${phone}?text=${text}`;
+          try {
+            const { getStaffPortalUrl } = await import("../../lib/portalLinksClient");
+            const portalUrl = await getStaffPortalUrl(supabase, pedido.codigo);
+            const { buildAjusteWhatsAppText } = await import("../../lib/ajuste");
+            const text = encodeURIComponent(
+              buildAjusteWhatsAppText({
+                codigo: pedido.codigo,
+                portalUrl,
+                lineas: json.ajuste.lineas,
+              }),
+            );
+            waUrl = `https://wa.me/${phone}?text=${text}`;
+          } catch {
+            // The adjustment was saved; staff can still share the link from the order.
+            setError("El ajuste se guardó, pero no pudimos obtener el enlace seguro. Reintentá desde el pedido.");
+          }
         }
         return { ok: true, waUrl };
       } catch {
@@ -493,7 +542,7 @@ function Desk({ session }: { session: StaffSession }) {
   );
 
   const cobrar = useCallback(
-    async (rondas: PosPedidoRow[], metodo: MetodoPago) => {
+    async (rondas: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => {
       const first = rondas[0];
       if (!first) return;
       setBusyId(first.id);
@@ -508,6 +557,10 @@ function Desk({ session }: { session: StaffSession }) {
         token,
         rondas.map((p) => p.id),
         metodo,
+        {
+          total_esperado: Math.round(rondas.reduce((sum, p) => sum + Number(p.total_estimado), 0) * 100) / 100,
+          ...(partes ? { partes } : {}),
+        },
       );
       if (!result.ok) setError(result.error);
       else {
@@ -528,7 +581,7 @@ function Desk({ session }: { session: StaffSession }) {
   );
 
   const borrar = useCallback(
-    async (pedido: PosPedidoRow) => {
+    async (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => {
       setBusyId(pedido.id);
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -537,11 +590,11 @@ function Desk({ session }: { session: StaffSession }) {
         setBusyId(null);
         return;
       }
-      const result = await deleteStaffPedido(token, pedido.codigo);
+      const result = await deleteStaffPedido(token, pedido.codigo, opciones);
       if (!result.ok) setError(result.error);
       else {
         setPedidos((prev) => prev.filter((p) => p.id !== pedido.id));
-        setFlash(`${pedido.codigo} eliminado`);
+        setFlash(`${pedido.codigo} anulado`);
       }
       setBusyId(null);
     },
@@ -595,7 +648,7 @@ function Desk({ session }: { session: StaffSession }) {
         return;
       }
       try {
-        const res = await fetch("/api/pos/pedidos/retiro", {
+        const res = await fetchIdempotente("/api/pos/pedidos/retiro", {
           method: "POST",
           headers: cajaAuthHeaders(token, true),
           body: JSON.stringify({ pedido_id: pedido.id }),
@@ -742,6 +795,9 @@ function Desk({ session }: { session: StaffSession }) {
         })}
       </nav>
 
+      <IndicadorConexion conexion={conexion} onCheck={() => void comprobar()} />
+      <AvisoSuscripcion supabase={supabase} />
+
       <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">{activeView.label}</h1>
 
@@ -763,6 +819,9 @@ function Desk({ session }: { session: StaffSession }) {
         {catalog ? (
           <div className={`min-h-0 flex-1 overflow-hidden ${view === "caja" ? "flex flex-col" : "hidden"}`} aria-hidden={view !== "caja"}>
             <Register
+              key={user.id}
+              draftUserId={user.id}
+              conexion={conexion}
               catalog={catalog}
               mesas={mesas}
               usdVes={usdVes}

@@ -2,6 +2,7 @@
 import Logo from "./Logo.astro";
 import Button from "./Button.astro";
 import { SITE } from "../../data/site";
+import { isCleanInstallation } from "../../lib/installation";
 import { resolveBrand, type BrandConfig } from "../../lib/brand";
 
 interface Props {
@@ -9,7 +10,11 @@ interface Props {
 }
 
 const brand = Astro.props.brand ?? resolveBrand();
-const isCustomBrand = brand.nombre !== SITE.name;
+const clean = isCleanInstallation();
+const isCustomBrand = clean || brand.nombre !== SITE.name;
+const addressText = [brand.direccion, [brand.ciudad, brand.estado].filter(Boolean).join(", ")]
+  .filter(Boolean)
+  .join(" · ");
 const year = new Date().getFullYear();
 const legal = [
   { href: "/copyright", label: "Copyright" },
@@ -44,22 +49,30 @@ const legal = [
     </div>
 
     <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[14px] text-white/75">
-      <a class="inline-flex min-h-11 items-center px-1 transition hover:text-[var(--color-orange)]" href={brand.whatsappUrl} target="_blank" rel="noopener">
-        WhatsApp {brand.whatsappDisplay}
-      </a>
-      <span class="hidden text-white/35 sm:inline" aria-hidden="true">·</span>
-      <a class="inline-flex min-h-11 items-center px-1 transition hover:text-[var(--color-orange)]" href={brand.instagramUrl} target="_blank" rel="noopener">
-        {brand.instagramHandle}
-      </a>
+      {(!clean || brand.whatsappUrl) && (
+        <a class="inline-flex min-h-11 items-center px-1 transition hover:text-[var(--color-orange)]" href={brand.whatsappUrl} target="_blank" rel="noopener">
+          WhatsApp {brand.whatsappDisplay}
+        </a>
+      )}
+      {(!clean || (brand.whatsappUrl && brand.instagramUrl)) && (
+        <span class="hidden text-white/35 sm:inline" aria-hidden="true">·</span>
+      )}
+      {(!clean || brand.instagramUrl) && (
+        <a class="inline-flex min-h-11 items-center px-1 transition hover:text-[var(--color-orange)]" href={brand.instagramUrl} target="_blank" rel="noopener">
+          {brand.instagramHandle}
+        </a>
+      )}
     </div>
 
     <div data-magnetic="0.12">
       <Button href="/menu" size="lg">Ver menú</Button>
     </div>
 
-    <p class="text-[13px] text-white/60">
-      {brand.direccion} · {brand.ciudad}, {brand.estado}
-    </p>
+    {(!clean || addressText) && (
+      <p class="text-[13px] text-white/60">
+        {clean ? addressText : `${brand.direccion} · ${brand.ciudad}, ${brand.estado}`}
+      </p>
+    )}
   </div>
 
   <div class="border-t border-white/10 py-3">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { resolveBrand, type BrandConfig } from "./brand";
+import { currentInstallationBrand, isCleanInstallation, setInstallationBrand } from "./installation";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 let cachedBrand: { value: BrandConfig; at: number } | null = null;
@@ -19,6 +20,7 @@ function fetchBrand(): Promise<BrandConfig | null> {
           ...(data.brand as Partial<BrandConfig>),
         };
         cachedBrand = { value: merged, at: Date.now() };
+        if (isCleanInstallation()) setInstallationBrand(merged);
         return merged;
       })
       .catch(() => null)
@@ -35,7 +37,9 @@ function fetchBrand(): Promise<BrandConfig | null> {
  * deduplication so mounting N cards never triggers N simultaneous fetches.
  */
 export function useBrand(): BrandConfig {
-  const [brand, setBrand] = useState<BrandConfig>(() => cachedBrand?.value ?? resolveBrand());
+  const [brand, setBrand] = useState<BrandConfig>(
+    () => cachedBrand?.value ?? (isCleanInstallation() ? currentInstallationBrand() : null) ?? resolveBrand(),
+  );
 
   useEffect(() => {
     let alive = true;

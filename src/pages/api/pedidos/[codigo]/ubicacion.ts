@@ -1,15 +1,16 @@
 import type { APIRoute } from "astro";
+import { portalErrorResponse, precheckPortal, resolvePortalAccess } from "../../../../lib/portalAccess";
 import { createServiceClient } from "../../../../lib/supabase/client";
 import { getClientIp, type PedidoEstado } from "../../../../lib/orders";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { logError } from "../../../../lib/observability";
-import { isValidPedidoCodigo } from "../../../../lib/portalPrivacy";
 import { firstName, publicTracking } from "../../../../lib/reparto";
-import { isValidLatLng } from "../../../../lib/geo";
+import { isValidLatLng, roundForPublic } from "../../../../lib/geo";
 
 /**
- * Customer tracker for a delivery. The order code is the only credential, the same as the
- * portal. Returns the courier's first name and a rounded position, and only while the order
+ * Customer tracker for a delivery. The portal token is the credential, the same as the
+ * portal (short codes work only during the transition).
+ * Returns the courier's first name and a rounded position, and only while the order
  * is on the road. Exact coordinates and any other courier data never reach the browser.
  */
 export const GET: APIRoute = async ({ params, request }) => {
@@ -27,13 +28,8 @@ export const GET: APIRoute = async ({ params, request }) => {
       });
     }
 
-    const codigo = (params.codigo || "").toUpperCase().trim();
-    if (!codigo || !isValidPedidoCodigo(codigo)) {
-      return new Response(JSON.stringify({ ok: false, error: "Pedido no encontrado" }), {
-        status: 404,
-        headers,
-      });
-    }
+    const invalid = precheckPortal(params.codigo);
+    if (invalid) return invalid;
 
     const supabase = createServiceClient();
     if (!supabase) {
@@ -42,6 +38,10 @@ export const GET: APIRoute = async ({ params, request }) => {
         headers,
       });
     }
+
+    const access = await resolvePortalAccess(supabase, params.codigo);
+    if (!access.ok) return portalErrorResponse(access.status, access.error);
+    const codigo = access.codigo;
 
     const { data: pedido, error } = await supabase
       .from("pedidos")
@@ -87,7 +87,7 @@ export const GET: APIRoute = async ({ params, request }) => {
       estado === "en_camino" &&
       pedido.lat != null &&
       pedido.lng != null
-        ? { lat: Number(pedido.lat), lng: Number(pedido.lng) }
+        ? roundForPublic({ lat: Number(pedido.lat), lng: Number(pedido.lng) })
         : null;
 
     return new Response(

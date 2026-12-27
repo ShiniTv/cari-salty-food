@@ -1,4 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { PortalLinkActions } from "../staff/PortalLinkActions";
+import type { OpcionesAnulacion } from "../staff/ConfirmDeletePedido";
+import type { PartePago } from "./CobroPanel";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
@@ -27,8 +30,8 @@ export function OpenTabs({
   now: number;
   usdVes: number | null;
   busyId: string | null;
-  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
-  onDelete: (pedido: PosPedidoRow) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
+  onDelete: (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => Promise<void>;
 }) {
   const brand = useBrand();
   const groups = useMemo(() => {
@@ -97,7 +100,7 @@ function MesaGroup({
   group: { label: string; items: PosPedidoRow[]; total: number };
   usdVes: number | null;
   busyId: string | null;
-  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
   children: ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
@@ -127,8 +130,8 @@ function MesaGroup({
               busy={busy}
               ariaPrefix={`Cobrar ${group.label} con`}
               confirmLabel="Confirmar cobro de la mesa"
-              onConfirm={(metodo) => {
-                void onCobrar(group.items, metodo).finally(() => setPicking(false));
+              onConfirm={(metodo, partes) => {
+                void onCobrar(group.items, metodo, partes).finally(() => setPicking(false));
               }}
               onCancel={() => setPicking(false)}
             />
@@ -163,8 +166,8 @@ function TabCard({
   now: number;
   usdVes: number | null;
   busy: boolean;
-  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
-  onDelete: (pedido: PosPedidoRow) => Promise<void>;
+  onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
+  onDelete: (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => Promise<void>;
 }) {
   const [picking, setPicking] = useState(false);
   const lines = pedidoLines(pedido);
@@ -208,6 +211,11 @@ function TabCard({
         ))}
       </ul>
 
+      <details className="mt-3">
+        <summary className="cursor-pointer text-[12px] text-white/65">Enlace de seguimiento</summary>
+        <PortalLinkActions codigo={pedido.codigo} telefono={pedido.telefono} />
+      </details>
+
       <div className="mt-auto pt-3">
         <div className="flex items-end justify-between border-t border-white/10 pt-2.5">
           <span className="text-[13px] uppercase tracking-wider text-white/35">Total</span>
@@ -222,8 +230,8 @@ function TabCard({
               tasa={usdVes}
               busy={busy}
               ariaPrefix={`Cobrar ${pedido.codigo} con`}
-              onConfirm={(metodo) => {
-                void onCobrar([pedido], metodo).finally(() => setPicking(false));
+              onConfirm={(metodo, partes) => {
+                void onCobrar([pedido], metodo, partes).finally(() => setPicking(false));
               }}
               onCancel={() => setPicking(false)}
             />
@@ -265,7 +273,7 @@ function TabCard({
             >
               Imprimir cuenta
             </button>
-            <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={() => onDelete(pedido)} />
+            <ConfirmDeletePedido codigo={pedido.codigo} busy={busy} onDelete={(opciones) => onDelete(pedido, opciones)} />
           </div>
         )}
       </div>

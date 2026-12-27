@@ -1,7 +1,7 @@
 ---
 import Label from "../ui/Label.astro";
 import Button from "../ui/Button.astro";
-import { SITE } from "../../data/site";
+import { getPublicSite } from "../../lib/publicSite";
 
 export type Resena = {
   id: string;
@@ -15,6 +15,7 @@ interface Props {
   items?: Resena[];
 }
 
+const { clean, site: SITE } = await getPublicSite();
 const { items = [] } = Astro.props;
 const starCount = (n: number) => Math.min(5, Math.max(1, Number(n) || 5));
 const stars = (n: number) => "★".repeat(starCount(n));
@@ -59,13 +60,13 @@ const avg = hasReviews
                 {stars(Math.round(parseFloat(avg!)))}
               </p>
               <p class="mt-2 text-[13px] text-white/50">
-                {visible.length} {visible.length === 1 ? "reseña" : "reseñas"} reales · {SITE.city}
+                {visible.length} {visible.length === 1 ? "reseña" : "reseñas"} reales{SITE.city ? ` · ${SITE.city}` : ""}
               </p>
             </>
           ) : (
             <>
               <p class="font-script mt-3 text-[length:var(--text-xl)] leading-none text-[var(--color-orange)]">
-                cari
+                {clean ? SITE.name : "cari"}
               </p>
               <h2
                 class="font-display mt-4 text-[length:var(--text-3xl)] uppercase leading-[0.95] tracking-tight text-white"
@@ -79,7 +80,11 @@ const avg = hasReviews
 
         <p class="mt-5 text-sm leading-relaxed text-white/60" data-animate="fade-up">
           {
-            hasReviews
+            clean
+              ? hasReviews
+                ? `Lo que dicen los clientes de ${SITE.name}.`
+                : "Dejá tu reseña cuando pruebes nuestro menú."
+              : hasReviews
               ? "Lo que dicen quienes ya probaron las burgers #1 de la ciudad."
               : "Seguinos en Instagram y dejá tu reseña cuando pruebes las burgers #1 de la ciudad."
           }
@@ -92,9 +97,11 @@ const avg = hasReviews
             </Button>
           ) : (
             <>
-              <Button href={SITE.instagramUrl} variant="link" target="_blank" rel="noopener">
-                Ver en Instagram
-              </Button>
+              {(!clean || SITE.instagramUrl) && (
+                <Button href={SITE.instagramUrl} variant="link" target="_blank" rel="noopener">
+                  Ver en Instagram
+                </Button>
+              )}
               <Button href="/menu" variant="link">
                 Ver menú
               </Button>

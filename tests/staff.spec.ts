@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { completeGmMfa } from "./helpers/mfa";
 
 /**
  * Staff circuit E2E — the walk a dine-in order actually takes:
@@ -146,6 +147,7 @@ async function staffLogin(page: Page, route: "/pos" | "/cocina") {
     const body = await res.text().catch(() => "");
     throw new Error(`Supabase Auth sign-in falló (${res.status()}): ${body.slice(0, 200)}`);
   }
+  await completeGmMfa(page);
 }
 
 /**

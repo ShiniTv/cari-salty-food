@@ -1,5 +1,8 @@
 import { createServiceClient } from "./supabase/client";
 import https from "node:https";
+import tls from "node:tls";
+import { BCV_INTERMEDIATE_CERT } from "./bcvCertificate";
+import { logError, sendAlert } from "./observability";
 
 export { formatVes, toVes } from "./money";
 
@@ -80,7 +83,25 @@ const BCV_MAX_BYTES = 512 * 1024;
 function isTlsCertError(err: unknown): boolean {
   const rec = err as { code?: string; message?: string; cause?: { code?: string; message?: string } } | null;
   const text = `${rec?.code ?? ""} ${rec?.message ?? ""} ${rec?.cause?.code ?? ""} ${rec?.cause?.message ?? ""}`;
-  return /UNABLE_TO_VERIFY|CERT_|SELF_SIGNED|DEPTH_ZERO|TLS|SSL/i.test(text);
+  return /UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT/i.test(text);
+}
+
+export function bcvTlsOptions(url: string): https.RequestOptions {
+  const parsed = new URL(url);
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname !== "www.bcv.org.ve" ||
+    (parsed.port !== "" && parsed.port !== "443") ||
+    parsed.username ||
+    parsed.password
+  ) {
+    throw new Error("La cadena de certificados del BCV solo se usa para https://www.bcv.org.ve");
+  }
+  return {
+    rejectUnauthorized: true,
+    servername: "www.bcv.org.ve",
+    ca: [...tls.rootCertificates, BCV_INTERMEDIATE_CERT],
+  };
 }
 
 /**
@@ -94,16 +115,16 @@ export function isRateCurrent(fecha: string, today = todayCaracas()): boolean {
 /**
  * BCV publica su sitio con un certificado TLS de cadena incompleta; Node lo
  * rechaza con `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. Intentamos primero un fetch
- * estándar (verificación estricta) y solo ante error de certificado reintentamos
- * con verificación relajada vía `node:https` para este origen público.
+ * estándar y solo ante un certificado intermedio faltante reintentamos con la
+ * cadena completa, manteniendo la verificación TLS, exclusivamente para el BCV.
  */
-function getBcvWithRelaxedTls(url: string, timeoutMs: number): Promise<string | null> {
+function getBcvWithIntermediate(url: string, timeoutMs: number): Promise<string | null> {
   return new Promise((resolve) => {
     const req = https.get(
       url,
       {
+        ...bcvTlsOptions(url),
         headers: { "User-Agent": BCV_UA, Accept: "text/html" },
-        rejectUnauthorized: false,
       },
       (res) => {
         if (res.statusCode !== 200) {
@@ -126,7 +147,10 @@ function getBcvWithRelaxedTls(url: string, timeoutMs: number): Promise<string | 
         res.on("end", () => resolve(body));
       },
     );
-    req.on("error", () => resolve(null));
+    req.on("error", (err) => {
+      logError("rates.bcv.tls", err);
+      resolve(null);
+    });
     req.setTimeout(timeoutMs, () => req.destroy());
   });
 }
@@ -141,7 +165,7 @@ async function fetchBcvHtml(): Promise<string | null> {
     return await res.text();
   } catch (err) {
     if (!isTlsCertError(err)) return null;
-    return getBcvWithRelaxedTls(BCV_URL, BCV_TIMEOUT_MS);
+    return getBcvWithIntermediate(BCV_URL, BCV_TIMEOUT_MS);
   }
 }
 
@@ -191,8 +215,19 @@ let refreshPromise: Promise<UsdVesRate | null> | null = null;
  * - else the stored Supabase rate, refreshing from BCV when it's not from today;
  * - on any failure returns the last known value (stale) instead of failing.
  */
+export function alertIfRateStale(moneda: "USD" | "USDT", rate: UsdVesRate | null): void {
+  if (rate && !rate.stale && isRateCurrent(rate.fecha)) return;
+  void sendAlert(
+    "rates.stale",
+    rate ? `La tasa ${moneda}/VES está desactualizada` : `La tasa ${moneda}/VES no está disponible`,
+    { moneda, fecha: rate?.fecha ?? null, fuente: rate?.fuente ?? null },
+    { key: `rates.stale:${moneda}` },
+  );
+}
+
 export async function getUsdVesRate(opts?: { force?: boolean }): Promise<UsdVesRate | null> {
   if (memoryCache && Date.now() - memoryCache.at < MEMORY_TTL_MS && !opts?.force) {
+    alertIfRateStale("USD", memoryCache.value);
     return memoryCache.value;
   }
 
@@ -208,6 +243,7 @@ export async function getUsdVesRate(opts?: { force?: boolean }): Promise<UsdVesR
   if (result) {
     memoryCache = { value: result, at: Date.now() };
   }
+  alertIfRateStale("USD", result);
   return result;
 }
 
@@ -405,6 +441,7 @@ export async function getUsdtVesRate(opts?: {
   if (result) {
     usdtMemoryCache = { value: result, at: Date.now() };
   }
+  alertIfRateStale("USDT", result);
   return result;
 }
 

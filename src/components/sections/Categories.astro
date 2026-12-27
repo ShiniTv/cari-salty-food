@@ -3,6 +3,7 @@ import Label from "../ui/Label.astro";
 import OptImg from "../ui/OptImg.astro";
 import type { MenuCategory } from "../../data/menu";
 import { getCatalog, getSiteContent } from "../../lib/catalog";
+import { isCleanInstallation, NEUTRAL_IMAGE } from "../../lib/installation";
 
 interface Props {
   categories?: MenuCategory[];
@@ -12,6 +13,7 @@ interface Props {
 const categories = Astro.props.categories ?? (await getCatalog()).categories;
 const content = Astro.props.content ?? (await getSiteContent());
 const ordered = [...categories].sort((a, b) => a.orden - b.orden);
+const clean = isCleanInstallation();
 
 const CAT_IMG: Record<string, string> = {
   burgers: "/media/burger-bacon.jpg",
@@ -36,8 +38,8 @@ const TAGLINES: Record<string, string> = {
 const cats = ordered.map((c, i) => ({
   id: c.id,
   label: c.nombre,
-  tagline: TAGLINES[c.id] || "Imperdible",
-  img: content[`media.cat_${c.id}`] || CAT_IMG[c.id] || "/media/burger-bacon.jpg",
+  tagline: clean ? "Ver menú" : TAGLINES[c.id] || "Imperdible",
+  img: content[`media.cat_${c.id}`] || (clean ? NEUTRAL_IMAGE : CAT_IMG[c.id] || "/media/burger-bacon.jpg"),
   num: String(i + 1).padStart(2, "0"),
   class:
     i === 0

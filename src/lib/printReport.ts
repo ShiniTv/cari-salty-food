@@ -1,9 +1,33 @@
-import { resolveBrand } from "./brand";
+import { defaultOutputBrand } from "./brand";
 import { ESTADO_LABELS, type PedidoEstado } from "./orders";
 import { labelMetodoPago, TIPO_LABELS } from "./pos";
 import { escapeHtml } from "./printTicket";
 import { formatVes } from "./money";
 import type { ContabilidadWorkbookInput, VentasWorkbookInput } from "./exportExcel";
+import {
+  lineasConciliacion,
+  TIPO_MOVIMIENTO_LABELS,
+  type ConciliacionReporte,
+  type ReportePago,
+} from "./reportes";
+
+function conciliacionHtml(c?: ConciliacionReporte): string {
+  if (!c) return "";
+  const rows = lineasConciliacion(c)
+    .map(
+      (l) => `<tr${l.total ? ' class="total-row"' : ""}>
+        <td>${escapeHtml(l.concepto)}</td>
+        <td class="num">${fmtUsd(l.monto)}</td>
+        <td>${escapeHtml(l.explicacion)}</td>
+      </tr>`,
+    )
+    .join("");
+  return `<h2>Conciliación con el reporte anterior</h2>
+    <table>
+      <thead><tr><th>Concepto</th><th class="num">USD</th><th>Explicación</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
 
 const EXCLUDED_ESTADOS = new Set(["cancelado", "no_disponible"]);
 
@@ -149,21 +173,61 @@ function reportShell(
 </html>`;
 }
 
+function pagosHtml(pagos?: ReportePago[], total?: number): string {
+  if (!pagos) return "";
+  const rows = pagos
+    .map(
+      (p) => `<tr>
+        <td>${escapeHtml(fmtDateTimeVe(p.created_at))}</td>
+        <td>${escapeHtml(p.pedido_codigo)}</td>
+        <td>${escapeHtml(TIPO_MOVIMIENTO_LABELS[p.tipo] || p.tipo)}</td>
+        <td>${escapeHtml(p.metodo_pago ? labelMetodoPago(p.metodo_pago) : "Sin método")}</td>
+        <td>${escapeHtml(p.referencia || "—")}</td>
+        <td class="num">${fmtUsd(Number(p.monto_usd))}</td>
+      </tr>`,
+    )
+    .join("");
+  return `<h2>Registro de Pagos (${pagos.length})</h2>
+    <table>
+      <thead><tr><th>Fecha (VE)</th><th>Pedido</th><th>Movimiento</th><th>Método</th><th>Referencia</th><th class="num">USD</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6">Sin movimientos</td></tr>`}
+      ${total !== undefined ? `<tr class="total-row"><td colspan="5">TOTAL NETO</td><td class="num">${fmtUsd(total)}</td></tr>` : ""}
+      </tbody>
+    </table>`;
+}
+
 /** Builds an A4 executive HTML report for Sales & Cash Shifts (ready for Save as PDF). */
 export function buildVentasReportHtml(input: VentasWorkbookInput): string {
-  const brand = { ...resolveBrand(), ...(input.brand ?? {}) };
+  const brand = { ...defaultOutputBrand(), ...(input.brand ?? {}) };
+  const sql = input.resumen;
   const effective = input.pedidos.filter((p) => !EXCLUDED_ESTADOS.has(p.estado));
-  const cancelled = input.pedidos.length - effective.length;
-  const totalUsd = effective.reduce((s, p) => s + Number(p.total_estimado || 0), 0);
-  const totalBs = effective.reduce((s, p) => s + Number(p.total_bs || 0), 0);
-  const avg = effective.length > 0 ? totalUsd / effective.length : 0;
+  const cancelled = sql ? sql.pedidos_cancelados : input.pedidos.length - effective.length;
+  const effectiveCount = sql ? sql.pedidos : effective.length;
+  const totalUsd = sql ? sql.total_usd : effective.reduce((s, p) => s + Number(p.total_estimado || 0), 0);
+  const totalBs = sql ? sql.total_bs : effective.reduce((s, p) => s + Number(p.total_bs || 0), 0);
+  const avg = sql ? sql.ticket_promedio : effective.length > 0 ? totalUsd / effective.length : 0;
 
   const byChannel = new Map<string, { count: number; usd: number }>();
   const byMethod = new Map<string, { count: number; usd: number }>();
   const prodMap = new Map<string, { qty: number; rev: number }>();
 
-  const ORIGEN: Record<string, string> = { web: "Web", pos: "Caja POS", salon: "Salón" };
-  for (const p of effective) {
+  const ORIGEN: Record<string, string> = {
+    web: "Web",
+    pos: "Caja POS",
+    salon: "Salón",
+    eliminado: "Pedido eliminado",
+  };
+  if (sql) {
+    for (const c of sql.por_canal) byChannel.set(ORIGEN[c.clave] || c.clave, { count: c.count, usd: c.usd });
+    for (const m of sql.por_metodo) {
+      byMethod.set(m.metodo === "sin_especificar" ? "Sin método" : labelMetodoPago(m.metodo), {
+        count: m.count,
+        usd: m.total_usd,
+      });
+    }
+    for (const p of sql.productos) prodMap.set(p.title, { qty: p.qty, rev: p.usd });
+  }
+  for (const p of sql ? [] : effective) {
     const u = Number(p.total_estimado || 0);
     const ch = ORIGEN[p.origen || "web"] || p.origen || "Web";
     const mt = p.metodo_pago ? labelMetodoPago(p.metodo_pago) : "Sin método";
@@ -250,7 +314,7 @@ export function buildVentasReportHtml(input: VentasWorkbookInput): string {
       <div class="kpi">
         <div class="kpi-label">Ingresos (USD)</div>
         <div class="kpi-val">${fmtUsd(totalUsd)}</div>
-        <div class="kpi-sub">${effective.length} pedidos efectivos</div>
+        <div class="kpi-sub">${effectiveCount} pedidos efectivos${sql ? " · neto de devoluciones" : ""}</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Ingresos (Bs)</div>
@@ -265,7 +329,7 @@ export function buildVentasReportHtml(input: VentasWorkbookInput): string {
       <div class="kpi">
         <div class="kpi-label">Cancelados / N.D.</div>
         <div class="kpi-val">${cancelled}</div>
-        <div class="kpi-sub">De ${input.pedidos.length} recibidos</div>
+        <div class="kpi-sub">${sql ? "Cobrados en el período" : `De ${input.pedidos.length} recibidos`}</div>
       </div>
     </div>
 
@@ -301,6 +365,8 @@ export function buildVentasReportHtml(input: VentasWorkbookInput): string {
       <thead><tr><th>Código</th><th>Fecha (VE)</th><th>Tipo</th><th>Cliente</th><th>Estado</th><th>Pago</th><th class="num">Total USD</th></tr></thead>
       <tbody>${recentPedidos || `<tr><td colspan="7">Sin pedidos</td></tr>`}</tbody>
     </table>
+    ${conciliacionHtml(sql?.conciliacion)}
+    ${pagosHtml(input.pagos, sql?.total_usd)}
   `;
 
   return reportShell(
@@ -315,7 +381,7 @@ export function buildVentasReportHtml(input: VentasWorkbookInput): string {
 
 /** Builds an A4 executive HTML report for Accounting (ready for Save as PDF). */
 export function buildContabilidadReportHtml(input: ContabilidadWorkbookInput): string {
-  const brand = { ...resolveBrand(), ...(input.brand ?? {}) };
+  const brand = { ...defaultOutputBrand(), ...(input.brand ?? {}) };
   const margen = input.ingresosUsd > 0 ? (input.resultadoNetoUsd / input.ingresosUsd) * 100 : 0;
 
   const catRows = Object.entries(input.gastosPorCategoria)
@@ -365,7 +431,7 @@ export function buildContabilidadReportHtml(input: ContabilidadWorkbookInput): s
       <div class="kpi">
         <div class="kpi-label">Gastos</div>
         <div class="kpi-val neg">${fmtUsd(input.gastosUsd)}</div>
-        <div class="kpi-sub">${input.gastos.length} egresos registrados</div>
+        <div class="kpi-sub">${input.egresosCount ?? input.gastos.length} egresos registrados</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Resultado Neto</div>
@@ -403,6 +469,8 @@ export function buildContabilidadReportHtml(input: ContabilidadWorkbookInput): s
            </table>`
         : ""
     }
+    ${conciliacionHtml(input.conciliacion)}
+    ${pagosHtml(input.pagos, input.ingresosUsd)}
   `;
 
   return reportShell(

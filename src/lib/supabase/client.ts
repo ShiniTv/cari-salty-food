@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { parseStaffRole, type StaffRole } from "../roles";
 import type { Database } from "./database.types";
+import { checkSupabaseEnvironment } from "../environmentRuntime";
 
 export type { Database };
 
@@ -9,6 +10,9 @@ let browserClient: SupabaseClient<Database> | null = null;
 export function getSupabaseEnv() {
   const url = import.meta.env.PUBLIC_SUPABASE_URL as string | undefined;
   const anon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined;
+  if (url || anon) {
+    checkSupabaseEnvironment({ PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_ANON_KEY: anon });
+  }
   return { url, anon, configured: Boolean(url && anon) };
 }
 
@@ -33,6 +37,7 @@ export function createServiceClient(): SupabaseClient<Database> | null {
     (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined);
   const key = import.meta.env.SUPABASE_SERVICE_ROLE_KEY as string | undefined;
   if (!url || !key) return null;
+  checkSupabaseEnvironment({ SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key });
   return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });

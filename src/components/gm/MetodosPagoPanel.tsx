@@ -1,3 +1,4 @@
+import { businessName } from "../../lib/installation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
@@ -630,7 +631,7 @@ export function MetodosPagoPanel({
                       type="text"
                       value={titular}
                       onChange={(e) => setTitular(e.target.value)}
-                      placeholder="Cari Salty Food"
+                      placeholder={businessName("Cari Salty Food")}
                       className={fieldCls}
                     />
                   </div>

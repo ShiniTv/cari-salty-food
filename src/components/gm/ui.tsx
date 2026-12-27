@@ -1,3 +1,4 @@
+import { businessName } from "../../lib/installation";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { resolveMediaSrc } from "../../lib/img";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
@@ -14,9 +15,9 @@ export function ScriptLogo({ size = "text-3xl" }: { size?: string }) {
   return (
     <span
       className={`font-display ${size} uppercase leading-none text-[var(--color-orange)]`}
-      aria-label="Cari Salty Food"
+      aria-label={businessName("Cari Salty Food")}
     >
-      cari
+      {businessName("cari")}
     </span>
   );
 }

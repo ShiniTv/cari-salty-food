@@ -1,6 +1,8 @@
 ---
 import LegalPage from "../components/ui/LegalPage.astro";
-import { SITE } from "../data/site";
+import { getPublicSite } from "../lib/publicSite";
+
+const { clean, site: SITE } = await getPublicSite();
 ---
 
 <LegalPage
@@ -11,7 +13,7 @@ import { SITE } from "../data/site";
   <section>
     <h2>Quiénes somos</h2>
     <p>
-      {SITE.name} opera delivery y pick-up en {SITE.city}, {SITE.state}. Esta nota explica qué datos
+      {clean ? <>{SITE.name} recibe pedidos por este sitio. </> : <>{SITE.name} opera delivery y pick-up en {SITE.city}, {SITE.state}. </>} Esta nota explica qué datos
       tocamos cuando pedís por este sitio o por WhatsApp.
     </p>
   </section>
@@ -24,10 +26,27 @@ import { SITE } from "../data/site";
       <li>Comprobantes de pago que subas al portal de pedido, solo para validar el cobro.</li>
       <li>Pin de entrega y referencia que elijas al pedir delivery, y la ubicación aproximada del repartidor durante una entrega (ver abajo).</li>
       <li>Datos técnicos mínimos del navegador necesarios para que el sitio funcione (p. ej. carrito local).</li>
+      <li>Fichas de clientes, con teléfono, nombre y notas relacionadas con sus pedidos.</li>
+      <li>Datos de las cuentas del personal y registros de cambios necesarios para la seguridad y la auditoría.</li>
     </ul>
     <p>
       No vendemos bases de datos ni usamos redes de publicidad de terceros en este sitio. El canal
-      principal de conversación es WhatsApp ({SITE.whatsappDisplay}).
+      principal de conversación es WhatsApp{!clean || SITE.whatsappDisplay ? ` (${SITE.whatsappDisplay})` : ""}.
+    </p>
+  </section>
+
+  <section>
+    <h2>Fichas de clientes</h2>
+    <p>
+      Cuando un pedido incluye un teléfono, el local puede crear o actualizar una ficha asociada a ese
+      número. La ficha guarda el teléfono, el nombre y notas útiles para atender el pedido, y se vincula
+      con el historial de pedidos. Se usa para identificar pedidos, coordinar entregas y atender consultas.
+    </p>
+    <p>
+      Las fichas solo están disponibles para la administración y la recepción del local. No se publican
+      en el sitio ni en el portal de seguimiento. No incluyas en las notas información sensible que no sea
+      necesaria para tu pedido. Podés solicitar acceso, corrección o eliminación de tu ficha mediante los
+      contactos indicados al final de esta página.
     </p>
   </section>
 
@@ -39,8 +58,15 @@ import { SITE } from "../data/site";
     </p>
     <p>
       Durante su turno, el repartidor comparte su ubicación desde su celular para que el local pueda
-      coordinar la entrega. Esa ubicación solo la ven el personal del local encargado del reparto y
-      no se guarda historial: se conserva únicamente la última posición y se borra a las 24 horas.
+      coordinar la entrega. Se registran la posición, su precisión, la dirección del movimiento y la hora
+      de actualización. Solo acceden a estos datos el propio repartidor, la administración y la recepción.
+      El repartidor debe dejar de compartir su ubicación al terminar el turno y puede retirar el permiso
+      de ubicación desde su dispositivo.
+    </p>
+    <p>
+      El sistema guarda únicamente la última posición de cada repartidor, sin historial de recorridos.
+      Las posiciones con más de 24 horas se eliminan mediante una limpieza programada cada seis horas
+      cuando esa tarea está habilitada; si no lo está, la eliminación requiere una revisión manual.
     </p>
     <p>
       En la página de tu pedido, mientras va en camino, se muestra una posición aproximada del
@@ -64,11 +90,50 @@ import { SITE } from "../data/site";
   </section>
 
   <section>
-    <h2>Conservación y terceros</h2>
+    <h2>Plazos de conservación</h2>
+    <ul>
+      <li><strong>Fichas de clientes:</strong> hasta 24 meses desde el último pedido o hasta que el cliente solicite su eliminación, si no existe una obligación de conservarlas.</li>
+      <li><strong>Pedidos, pagos y contabilidad:</strong> durante el plazo que exijan las obligaciones contables, fiscales o legales aplicables, que debe confirmar el negocio con su contador.</li>
+      <li><strong>Comprobantes de pago:</strong> hasta 12 meses después del pedido, salvo que deban conservarse por una obligación legal o una disputa.</li>
+      <li><strong>Ubicación de repartidores:</strong> solo la última posición; se elimina cuando supera las 24 horas, según el procedimiento descrito arriba.</li>
+      <li><strong>Borradores de pedidos en caja:</strong> se guardan en el navegador del dispositivo y vencen a las 48 horas. Si un envío quedó sin confirmar, pueden conservarse hasta 7 días para permitir un reintento seguro. Se eliminan al volver a abrir la caja después de ese plazo.</li>
+      <li><strong>Cuentas del personal:</strong> mientras la persona trabaje con el local; después se desactivan o eliminan, conservando los registros de auditoría necesarios.</li>
+      <li><strong>Auditoría y accesos de soporte:</strong> hasta 24 meses. Cada acceso temporal de soporte vence como máximo a las 24 horas.</li>
+      <li><strong>Respaldos:</strong> según el ciclo de respaldos del servicio, con una retención prevista de hasta 12 meses para las copias mensuales.</li>
+    </ul>
     <p>
-      Guardamos la información del pedido el tiempo necesario para operarlo y cumplir obligaciones
-      básicas. WhatsApp, Instagram y el hosting del sitio son proveedores externos con sus propias
-      políticas; al escribirnos por esas apps también aplican las de Meta / el proveedor.
+      Salvo la limpieza de ubicaciones y de borradores descrita, el local revisa y elimina o anonimiza
+      periódicamente los datos vencidos mediante un procedimiento manual. Si termina el contrato con el
+      proveedor de la plataforma, el local puede exportar sus datos antes de solicitar la eliminación.
+    </p>
+  </section>
+
+  <section>
+    <h2>Proveedores y acceso de soporte</h2>
+    <p>
+      El sitio utiliza proveedores de alojamiento, base de datos y almacenamiento, servicios de mapas
+      y canales de comunicación como WhatsApp e Instagram. Estos proveedores procesan los datos necesarios
+      para prestar sus servicios y pueden almacenarlos fuera del país.
+    </p>
+    <p>
+      El personal de soporte del proveedor solo recibe acceso temporal de consulta cuando la administración
+      del local lo autoriza. Ese acceso vence automáticamente, puede revocarse y cada consulta queda registrada.
+    </p>
+  </section>
+
+  <section>
+    <h2>Respuesta a incidentes</h2>
+    <p>
+      Si detectamos un acceso, una pérdida, una alteración o una divulgación no autorizada de datos
+      personales, contenemos el incidente, revocamos los accesos afectados y conservamos la información
+      necesaria para investigarlo. El proveedor de la plataforma debe informar al local sin demora y,
+      como máximo, dentro de las 24 horas posteriores a conocer el incidente.
+    </p>
+    <p>
+      El local evaluará el riesgo y comunicará el incidente a las personas afectadas y a las autoridades
+      cuando corresponda, dentro de los plazos legales aplicables. La comunicación indicará qué ocurrió,
+      qué datos fueron afectados y qué medidas pueden tomar las personas. Después se registrarán las causas
+      y las acciones correctivas. Para informar un posible incidente, usá los contactos de esta página.
     </p>
   </section>
 
@@ -76,9 +141,18 @@ import { SITE } from "../data/site";
     <h2>Tus opciones</h2>
     <p>
       Podés pedirnos corrección o borrado de datos de contacto no indispensables escribiéndonos a{" "}
-      <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
-      {" "}o{" "}
-      <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>.
+      {clean ? (
+        <>
+          {SITE.whatsappUrl && <><a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a> o </>}
+          <a href="/contacto">la página de contacto</a>.
+        </>
+      ) : (
+        <>
+          <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
+          {" "}o{" "}
+          <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>.
+        </>
+      )}
       Algunos datos de pedidos recientes pueden conservarse por razones operativas o legales.
     </p>
   </section>

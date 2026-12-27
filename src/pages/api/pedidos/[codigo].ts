@@ -1,10 +1,13 @@
+import { isCleanInstallation } from "../../../lib/installation";
+import { resolveBrand } from "../../../lib/brand";
 import type { APIRoute } from "astro";
+import { getPortalToken, portalErrorResponse, precheckPortal, resolvePortalAccess } from "../../../lib/portalAccess";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { ESTADO_LABELS, getClientIp, type PedidoEstado } from "../../../lib/orders";
 import { getAllItemsForPricing, getSiteContent } from "../../../lib/catalog";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
-import { isValidPedidoCodigo, maskPhoneLike } from "../../../lib/portalPrivacy";
+import { maskPhoneLike } from "../../../lib/portalPrivacy";
 import { getUsdtVesRate } from "../../../lib/rates";
 import { parseAjusteJson } from "../../../lib/ajuste";
 import { estimatePedidoEspera, shouldShowPedidoEspera } from "../../../lib/pedidoEspera";
@@ -40,13 +43,8 @@ export const GET: APIRoute = async ({ params, request }) => {
       });
     }
 
-    const codigo = (params.codigo || "").toUpperCase().trim();
-    if (!codigo || !isValidPedidoCodigo(codigo)) {
-      return new Response(JSON.stringify({ ok: false, error: "Pedido no encontrado" }), {
-        status: 404,
-        headers,
-      });
-    }
+    const invalid = precheckPortal(params.codigo);
+    if (invalid) return invalid;
 
     const supabase = createServiceClient();
     if (!supabase) {
@@ -55,6 +53,10 @@ export const GET: APIRoute = async ({ params, request }) => {
         headers,
       });
     }
+
+    const access = await resolvePortalAccess(supabase, params.codigo);
+    if (!access.ok) return portalErrorResponse(access.status, access.error);
+    const codigo = access.codigo;
 
     const { data, error } = await supabase.from("pedidos").select("*").eq("codigo", codigo).maybeSingle();
     if (error || !data) {
@@ -98,7 +100,7 @@ export const GET: APIRoute = async ({ params, request }) => {
       ]);
 
       pago = {
-        titular: content["pago.titular"] || "Cari Salty Food",
+        titular: content["pago.titular"] || (isCleanInstallation() ? resolveBrand(content).nombre : "Cari Salty Food"),
         pago_movil: content["pago.pago_movil"] || "",
         banco: content["pago.banco"] || "",
         instrucciones: content["pago.instrucciones"] || "",
@@ -161,9 +163,13 @@ export const GET: APIRoute = async ({ params, request }) => {
       }
     }
 
+    // Durante la transición, quien posee un enlace antiguo puede cambiarlo por el seguro.
+    const legacyToken = access.legacy ? await getPortalToken(supabase, { id: data.id }) : null;
+
     return new Response(
       JSON.stringify({
         ok: true,
+        ...(legacyToken ? { portal_token: legacyToken } : {}),
         pedido: {
           codigo: data.codigo,
           estado: data.estado,

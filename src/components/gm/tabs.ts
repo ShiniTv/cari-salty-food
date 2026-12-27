@@ -14,7 +14,10 @@ export type Tab =
   | "reseñas"
   | "equipo"
   | "contabilidad"
-  | "pagos";
+  | "pagos"
+  | "auditoria"
+  | "suscripcion"
+  | "instalacion";
 
 export type TabItem = { id: Tab; label: string; short: string; description: string };
 
@@ -60,6 +63,9 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
       { id: "contabilidad", label: "Contabilidad", short: "K", description: "Gastos, proveedores, facturas y resultado" },
       { id: "pagos", label: "Métodos de pago", short: "G", description: "Bancos, Pago Móvil, Binance, Zelle y tasa USDT" },
       { id: "equipo", label: "Equipo", short: "E", description: "Cuentas de staff y roles" },
+      { id: "instalacion", label: "Instalación", short: "N", description: "Configuración inicial, importación, publicación y pruebas" },
+      { id: "auditoria", label: "Auditoría", short: "U", description: "Historial de cambios y responsables" },
+      { id: "suscripcion", label: "Suscripción y datos", short: "Y", description: "Suscripción, exportación y soporte temporal" },
     ],
   },
 ];

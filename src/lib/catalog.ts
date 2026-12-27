@@ -8,6 +8,7 @@ import {
   type MenuCategoryId,
 } from "../data/menu";
 import { SITE } from "../data/site";
+import { isCleanInstallation } from "./installation";
 import { parseModifierGroups, type ModifierGroup } from "./modificadores";
 import { logError } from "./observability";
 import { comboCatalogId, comboDisponible, comboStock } from "./combos";
@@ -122,7 +123,7 @@ function rowToItem(r: {
     title: r.titulo,
     description: r.descripcion || "",
     price: Number(r.precio),
-    image: resolveItemImage(r) || getItemById(r.id)?.image,
+    image: resolveItemImage(r) || (isCleanInstallation() ? undefined : getItemById(r.id)?.image),
     mediaId: r.media_id || undefined,
     disponible: r.disponible,
     stock: typeof r.stock === "number" ? r.stock : null,
@@ -154,11 +155,11 @@ export async function getCatalog(): Promise<{ categories: MenuCategory[]; items:
   return cachedSsr("catalog", async () => {
     const { configured } = getSupabaseEnv();
     if (!configured) {
-      return { categories: CATEGORIES, items: MENU_ITEMS };
+      return isCleanInstallation() ? { categories: [], items: [] } : { categories: CATEGORIES, items: MENU_ITEMS };
     }
 
     const client = createServiceClient() || createBrowserClient();
-    if (!client) return { categories: CATEGORIES, items: MENU_ITEMS };
+    if (!client) return isCleanInstallation() ? { categories: [], items: [] } : { categories: CATEGORIES, items: MENU_ITEMS };
 
     try {
       const [{ data: cats }, { data: items }] = await Promise.all([
@@ -196,6 +197,7 @@ export async function getAllItemsForPricing(): Promise<
 > {
   const { configured } = getSupabaseEnv();
   if (!configured) {
+    if (isCleanInstallation()) return [];
     return MENU_ITEMS.map((i) => ({
       id: i.id,
       titulo: i.title,
@@ -226,7 +228,7 @@ export async function getAllItemsForPricing(): Promise<
     titulo: r.titulo,
     precio: Number(r.precio),
     disponible: r.disponible,
-    imagen_url: resolveItemImage(r) || getItemById(r.id)?.image || null,
+    imagen_url: resolveItemImage(r) || (isCleanInstallation() ? null : getItemById(r.id)?.image) || null,
     modificadores: parseModifierGroups(r.modificadores),
     stock: typeof (r as { stock?: number | null }).stock === "number" ? (r as { stock: number }).stock : null,
   }));
@@ -348,10 +350,11 @@ const FALLBACK_ZONAS: DeliveryZona[] = [
 
 export async function getDeliveryZonas(): Promise<DeliveryZona[]> {
   const { configured } = getSupabaseEnv();
-  if (!configured) return FALLBACK_ZONAS;
+  const fallback = isCleanInstallation() ? [] : FALLBACK_ZONAS;
+  if (!configured) return fallback;
 
   const client = createServiceClient() || createBrowserClient();
-  if (!client) return FALLBACK_ZONAS;
+  if (!client) return fallback;
 
   try {
     const { data } = await client
@@ -359,7 +362,7 @@ export async function getDeliveryZonas(): Promise<DeliveryZona[]> {
       .select("id, nombre, costo_usd, activa, orden")
       .eq("activa", true)
       .order("orden");
-    if (!data?.length) return FALLBACK_ZONAS;
+    if (!data?.length) return fallback;
     return data.map((r) => ({
       id: r.id,
       nombre: r.nombre,
@@ -368,7 +371,7 @@ export async function getDeliveryZonas(): Promise<DeliveryZona[]> {
       orden: r.orden,
     }));
   } catch {
-    return FALLBACK_ZONAS;
+    return fallback;
   }
 }
 
@@ -419,6 +422,21 @@ export async function getSiteContent(): Promise<SiteContentMap> {
       "media.cat_extras": "/media/food-5.jpg",
       "media.cat_bebidas": "/media/food-6.jpg",
     };
+
+    if (isCleanInstallation()) {
+      for (const key of Object.keys(defaults)) {
+        if (key.startsWith("media.") || key.startsWith("nosotros.") || key.startsWith("pago.")) defaults[key] = "";
+      }
+      Object.assign(defaults, {
+        "home.tagline": "",
+        "home.slogan": "",
+        "ops.horario": "",
+        "ops.delivery_local": "0",
+        "ops.delivery_externo": "0",
+        "ops.pickup": "1",
+        "pago.instrucciones": "Realizá el pago con uno de los métodos disponibles y subí el comprobante en tu enlace de pedido.",
+      });
+    }
 
     const { configured } = getSupabaseEnv();
     if (!configured) return defaults;
@@ -471,10 +489,11 @@ export function getFeaturedFromItems(items: MenuItem[], limit = 4): MenuItem[] {
 
 export async function getReseñas(): Promise<Resena[]> {
   const { configured } = getSupabaseEnv();
-  if (!configured) return FALLBACK_RESENAS;
+  const fallback = isCleanInstallation() ? [] : FALLBACK_RESENAS;
+  if (!configured) return fallback;
 
   const client = createServiceClient() || createBrowserClient();
-  if (!client) return FALLBACK_RESENAS;
+  if (!client) return fallback;
 
   try {
     const { data } = await client
@@ -498,8 +517,8 @@ export async function getReseñas(): Promise<Resena[]> {
           r.autor.length > 0 &&
           !LEGACY_PLACEHOLDER_AUTHORS.has(r.autor),
       );
-    return mapped.length ? mapped : FALLBACK_RESENAS;
+    return mapped.length ? mapped : fallback;
   } catch {
-    return FALLBACK_RESENAS;
+    return fallback;
   }
 }

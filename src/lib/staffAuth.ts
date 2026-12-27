@@ -1,8 +1,14 @@
 import { createServiceClient } from "./supabase/client";
 import { parseStaffRole, type StaffRole } from "./roles";
+import { hasAal2, MFA_REQUIRED_ERROR } from "./mfa";
 
 export type StaffAuthOk = { ok: true; userId: string; email: string | null; role: StaffRole };
-export type StaffAuthFail = { ok: false; status: 401 | 403 | 503; error: string };
+export type StaffAuthFail = {
+  ok: false;
+  status: 401 | 403 | 503;
+  error: string;
+  code?: "mfa_required";
+};
 
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get("authorization") || request.headers.get("Authorization");
@@ -44,6 +50,11 @@ export async function authorizeStaff(
   const role = parseStaffRole(profile?.role);
   if (!allowed.includes(role)) {
     return { ok: false, status: 403, error: "Tu rol no permite esta acción" };
+  }
+
+  // getUser() verified this exact token with Supabase; only then read its claims.
+  if (role === "gm" && !hasAal2(token, user.id)) {
+    return { ok: false, status: 403, error: MFA_REQUIRED_ERROR, code: "mfa_required" };
   }
 
   return { ok: true, userId: user.id, email: user.email ?? null, role };

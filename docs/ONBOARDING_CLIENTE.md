@@ -4,14 +4,9 @@ Checklist operativo para clonar e instalar este sistema a un nuevo local de comi
 
 ## 1. Proyecto Supabase dedicado para el cliente
 1. Crear un nuevo proyecto en [Supabase](https://supabase.com/) (ej. `restaurante-xyz-prod`).
-2. Aplicar todas las migraciones de `supabase/migrations/` en orden numérico (desde `000001` hasta la última) vía CLI (`supabase db push`) o SQL Editor.
+2. Instalar el esquema sin datos de CARI con el instalador de [INSTALACION_LIMPIA.md](./INSTALACION_LIMPIA.md). No aplicar directamente las migraciones históricas a un cliente nuevo: contienen las semillas del negocio original.
 3. Crear la cuenta inicial del dueño en **Authentication → Users** (email + contraseña).
-4. Asignar rol `gm` en `public.profiles`:
-   ```sql
-   insert into public.profiles (user_id, role, display_name)
-   values ('<UUID_DEL_DUEÑO>', 'gm', 'Dueño')
-   on conflict (user_id) do update set role = 'gm';
-   ```
+4. Asignar rol `gm` repitiendo el comando de instalación con `--owner-email <correo-del-dueño>`. Repetirlo sobre el mismo negocio conserva sus datos.
    > No setear `app_metadata.role` en cuentas nuevas; el rol vive solo en `public.profiles`.
 5. Copiar las credenciales del proyecto:
    - `PUBLIC_SUPABASE_URL`
@@ -21,20 +16,24 @@ Checklist operativo para clonar e instalar este sistema a un nuevo local de comi
 ## 2. Deploy en Vercel
 1. Importar el repositorio en Vercel (proyecto separado por cliente).
 2. Configurar variables de entorno en **Settings → Environment Variables**:
+   - `PUBLIC_CARI_INSTALLATION=clean`
+   - `PUBLIC_SITE_URL` (URL pública del cliente, por ejemplo `https://<cliente>.vercel.app`)
    - `PUBLIC_SUPABASE_URL`
    - `PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `CRON_SECRET` (secreto aleatorio para `/api/cron/tasa`)
-   - *(Opcional)* `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (rate-limit durable)
+   - `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (obligatorias en producción para rate-limit durable)
    - *(Opcional)* `ALERT_WEBHOOK_URL` (Discord/Slack webhook para alertas de API)
-3. Desplegar. El sitio arranca listo en `https://<cliente>.vercel.app`.
-4. **Dominio personalizado (cuando el cliente compre el servicio con dominio):**
+3. Configurar **Preview** con un proyecto Supabase de pruebas separado, siguiendo [ENTORNOS.md](./ENTORNOS.md). Activar una de las opciones de publicación controlada por CI de [DEPLOYMENT.md](./DEPLOYMENT.md).
+4. Desplegar. El sitio queda sin publicar en `https://<cliente>.vercel.app` hasta que el dueño lo confirme en **GM → Instalación**.
+5. **Dominio personalizado (cuando el cliente compre el servicio con dominio):**
    - Agregar el dominio en **Vercel → Settings → Domains** y apuntar los DNS del cliente.
-   - Actualizar `site` en `astro.config.mjs` (o variable de entorno) para canonical/OG/sitemap.
+   - Actualizar `PUBLIC_SITE_URL` y volver a desplegar para actualizar canonical/OG/sitemap.
 
 ## 3. Configuración inicial desde `/gm` (sin código)
-Entrar a `/gm` con la cuenta del dueño y completar en orden:
+Entrar a `/gm` con la cuenta del dueño, activar MFA y completar en orden:
 
+0. **Administración → Instalación (`N`)**: configurar nombre, WhatsApp, horarios y entrega, e importar el catálogo con la plantilla CSV.
 1. **Sitio → Marca (`B`)**:
    - Nombre del negocio, subtítulo, slogan, tagline SEO.
    - Color principal de marca (presets o color hex exacto).
@@ -57,4 +56,9 @@ Entrar a `/gm` con la cuenta del dueño y completar en orden:
 - [ ] Hacer 1 pedido web de prueba con cupón o extra y verificar `/pedido/[codigo]`.
 - [ ] Subir comprobante de prueba, abrirlo en `/pos` o `/gm` y aprobarlo.
 - [ ] Abrir turno en `/pos` → **Arqueo**, imprimir un ticket de prueba y cerrar turno.
-- [ ] Limpiar pedidos de prueba con `npm run data:reset-demo -- --yes` (apuntando al `.env.local` del cliente).
+- [ ] Hacer las pruebas con la vista previa del dueño o con **GM → Instalación → Crear pedido de prueba**.
+- [ ] En **GM → Instalación → Datos de prueba**, seleccionar y borrar únicamente los pedidos y turnos marcados como prueba. Los pedidos reales se conservan.
+- [ ] Confirmar pagos, WhatsApp, horarios y entrega, y publicar el sitio desde **GM → Instalación**.
+- [ ] Registrar la versión desplegada en **GM → Instalación**.
+- [ ] Configurar los respaldos de base de datos y Storage según [RESPALDOS.md](./RESPALDOS.md).
+- [ ] Verificar la organización, la sucursal y la caja iniciales según [MULTIEMPRESA.md](./MULTIEMPRESA.md).

@@ -3,6 +3,8 @@ import { createServiceClient, type Database } from "../../../../lib/supabase/cli
 import { authorizeStaff } from "../../../../lib/staffAuth";
 import { createProveedorSchema, updateProveedorSchema } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
+import { parseCursorReporte } from "../../../../lib/reportes";
+import { leerPaginaReporte } from "../../../../lib/reportesServer";
 
 const HEADERS = {
   "Content-Type": "application/json",
@@ -23,6 +25,24 @@ export const GET: APIRoute = async ({ request }) => {
     if (!supabase) {
       return new Response(JSON.stringify({ ok: false, error: "Backend no configurado" }), {
         status: 503,
+        headers: HEADERS,
+      });
+    }
+
+    const url = new URL(request.url);
+    if (url.searchParams.get("paginado") === "1") {
+      let cursor;
+      try {
+        cursor = parseCursorReporte(url.searchParams.get("cursor"));
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "Cursor de paginación inválido" }), {
+          status: 400,
+          headers: HEADERS,
+        });
+      }
+      const page = await leerPaginaReporte<unknown>(supabase, "proveedores", { cursor });
+      return new Response(JSON.stringify({ ok: true, proveedores: page.rows, next: page.next }), {
+        status: 200,
         headers: HEADERS,
       });
     }

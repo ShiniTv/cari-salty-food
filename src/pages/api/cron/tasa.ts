@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getUsdVesRate, getUsdtVesRate } from "../../../lib/rates";
-import { logError } from "../../../lib/observability";
+import { flushAlerts, logError } from "../../../lib/observability";
 import { authorizeCron } from "../../../lib/cronAuth";
 
 /**
@@ -28,6 +28,7 @@ export const GET: APIRoute = async ({ request }) => {
       getUsdVesRate({ force: true }),
       getUsdtVesRate({ force: true }),
     ]);
+    await flushAlerts();
     if (!rate) {
       return new Response(JSON.stringify({ ok: false, error: "No se pudo refrescar la tasa" }), {
         status: 502,
@@ -40,6 +41,7 @@ export const GET: APIRoute = async ({ request }) => {
         tasa: rate.tasa,
         fecha: rate.fecha,
         fuente: rate.fuente,
+        stale: rate.stale === true,
         usdt: usdt ? { tasa: usdt.tasa, fecha: usdt.fecha, fuente: usdt.fuente } : null,
       }),
       { status: 200, headers },

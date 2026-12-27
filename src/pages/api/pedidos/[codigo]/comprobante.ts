@@ -1,11 +1,11 @@
 import type { APIRoute } from "astro";
+import { portalErrorResponse, precheckPortal, resolvePortalAccess } from "../../../../lib/portalAccess";
 import { createServiceClient } from "../../../../lib/supabase/client";
 import { getClientIp } from "../../../../lib/orders";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { extForMime, sniffProofMime } from "../../../../lib/fileMagic";
 import { logError } from "../../../../lib/observability";
 import { getUsdtVesRate } from "../../../../lib/rates";
-import { isValidPedidoCodigo } from "../../../../lib/portalPrivacy";
 import { z } from "zod";
 
 const UUID_SCHEMA = z.uuid();
@@ -18,13 +18,8 @@ export const POST: APIRoute = async ({ params, request }) => {
   };
 
   try {
-    const codigo = (params.codigo || "").toUpperCase().trim();
-    if (!codigo || !isValidPedidoCodigo(codigo)) {
-      return new Response(JSON.stringify({ ok: false, error: "Código inválido" }), {
-        status: 400,
-        headers,
-      });
-    }
+    const invalid = precheckPortal(params.codigo, 400);
+    if (invalid) return invalid;
 
     const ip = getClientIp(request);
     if (!(await checkRateLimitDurable(`comprobante:${ip}`, 10, 60_000))) {
@@ -41,6 +36,10 @@ export const POST: APIRoute = async ({ params, request }) => {
         headers,
       });
     }
+
+    const access = await resolvePortalAccess(supabase, params.codigo);
+    if (!access.ok) return portalErrorResponse(access.status, access.error);
+    const codigo = access.codigo;
 
     const { data: pedido, error: findErr } = await supabase
       .from("pedidos")

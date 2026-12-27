@@ -6,6 +6,13 @@ import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
 import { assertLoteCobro, cobrarPedidoRequestSchema, planCobro, type CobroPedidoInput } from "../../../lib/pedidoCobro";
 import type { PedidoEstado } from "../../../lib/orders";
+import {
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+} from "../../../lib/operaciones";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 
@@ -13,11 +20,7 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: HEADERS });
 }
 
-/**
- * Records a counter or GM payment. The browser never writes `pagado_at`:
- * recepción is blocked from that column, and forcing `estado = pagado` would
- * send a cooked ticket back to the kitchen queue.
- */
+/** Records a counter or GM payment atomically, including split payments. */
 export const POST: APIRoute = async ({ request }) => {
   try {
     const auth = await authorizeStaff(request, ["gm", "recepcion"]);
@@ -28,6 +31,8 @@ export const POST: APIRoute = async ({ request }) => {
 
     const parsed = cobrarPedidoRequestSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ ok: false, error: "Cobro inválido" }, 400);
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
 
     const supabase = createServiceClient();
     if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);
@@ -35,63 +40,71 @@ export const POST: APIRoute = async ({ request }) => {
     const unlock = await requireCajaUnlock(request, auth, supabase);
     if (!unlock.ok) return json({ ok: false, error: unlock.error }, unlock.status);
 
+    const previous = await leerOperacionPrevia(supabase, "cobrar", auth.userId, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos verificar el cobro");
+    if (previous.data) return json(previous.data);
+
     const ids = [...new Set(parsed.data.pedido_ids)];
     const { data, error } = await supabase
       .from("pedidos")
-      .select("id, codigo, estado, canal, mesa_id, pagado_at, metodo_pago")
+      .select("id, codigo, estado, canal, mesa_id, pagado_at, metodo_pago, total_estimado")
       .in("id", ids);
     if (error) throw error;
 
-    const rows = (data ?? []) as CobroPedidoInput[];
+    const rows = (data ?? []) as (CobroPedidoInput & { total_estimado: number })[];
     if (rows.length !== ids.length) return json({ ok: false, error: "Pedido no encontrado" }, 404);
 
     const lote = assertLoteCobro(rows);
     if (!lote.ok) return json({ ok: false, error: lote.error }, lote.status);
 
+    const total = Math.round(rows.reduce((sum, row) => sum + Number(row.total_estimado), 0) * 100) / 100;
+    if (parsed.data.total_esperado !== undefined && Math.abs(parsed.data.total_esperado - total) >= 0.005) {
+      return json({ ok: false, error: "El total del pedido cambió. Actualizá e intentá de nuevo." }, 409);
+    }
+
     const nowIso = new Date().toISOString();
-    const planned: { row: CobroPedidoInput; patch: { metodo_pago: string; pagado_at: string; estado?: PedidoEstado } }[] = [];
+    const planned: {
+      id: string;
+      esperado: Record<string, unknown>;
+      patch: { metodo_pago: string; pagado_at: string; estado?: PedidoEstado };
+    }[] = [];
     for (const row of rows) {
       const plan = planCobro(row, parsed.data.metodo_pago, nowIso);
-      if (!plan.ok) return json({ ok: false, error: plan.error }, plan.status);
-      planned.push({ row, patch: plan.patch });
-    }
-
-    const written: CobroPedidoInput[] = [];
-    for (const item of planned) {
-      const { data: updated, error: updErr } = await supabase
-        .from("pedidos")
-        .update(item.patch)
-        .eq("id", item.row.id)
-        .is("pagado_at", null)
-        .select("id, codigo, estado, canal, mesa_id, pagado_at, metodo_pago")
-        .maybeSingle();
-      if (updErr || !updated) {
-        for (const prev of written) {
-          await supabase
-            .from("pedidos")
-            .update({
-              estado: prev.estado,
-              metodo_pago: prev.metodo_pago,
-              pagado_at: prev.pagado_at,
-            })
-            .eq("id", prev.id);
-        }
-        if (updErr) throw updErr;
-        return json({ ok: false, error: `${item.row.codigo} ya está cobrado` }, 409);
+      if (!plan.ok) {
+        // Una solicitud idéntica pudo completarse entre la primera consulta y esta lectura.
+        const replay = await leerOperacionPrevia(supabase, "cobrar", auth.userId, idem);
+        if (replay.data) return json(replay.data);
+        return json({ ok: false, error: plan.error }, plan.status);
       }
-      written.push(item.row);
+      planned.push({
+        id: row.id,
+        esperado: {
+          estado: row.estado,
+          total_estimado: row.total_estimado,
+          canal: row.canal,
+          mesa_id: row.mesa_id,
+        },
+        patch: plan.patch,
+      });
     }
 
-    return json({
-      ok: true,
-      cobrados: planned.map((item) => ({
-        id: item.row.id,
-        codigo: item.row.codigo,
-        estado: item.patch.estado ?? item.row.estado,
+    const result = await ejecutarOperacion(
+      supabase,
+      "cobrar",
+      {
+        pedidos: planned,
         metodo_pago: parsed.data.metodo_pago,
-        pagado_at: nowIso,
-      })),
-    });
+        referencia: parsed.data.referencia ?? null,
+        ...(parsed.data.partes ? { partes: parsed.data.partes } : {}),
+      },
+      auth.userId,
+      idem,
+    );
+    if (result.error) {
+      logError("api.pos.cobrar", result.error);
+      return respuestaErrorOperacion(result.error, "No pudimos registrar el cobro");
+    }
+    return json(result.data);
   } catch (err) {
     logError("api.pos.cobrar", err);
     return json({ ok: false, error: "No pudimos registrar el cobro" }, 500);

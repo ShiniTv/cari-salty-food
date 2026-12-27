@@ -9,6 +9,7 @@ import PromoBanner from "../components/sections/PromoBanner.astro";
 import CTA from "../components/sections/CTA.astro";
 import { getImage } from "astro:assets";
 import { resolveBrand } from "../lib/brand";
+import { isCleanInstallation, NEUTRAL_IMAGE } from "../lib/installation";
 import { LOCAL_MEDIA, isRemoteImage, resolveMediaKey } from "../lib/img";
 import { safeJsonLd } from "../lib/jsonLd";
 import { resolveSiteOrigin } from "../lib/siteUrl";
@@ -28,11 +29,12 @@ const [{ categories, items }, content, promotions, resenas] = await Promise.all(
 ]);
 
 const brand = resolveBrand(content);
+const clean = isCleanInstallation();
 const siteOrigin = resolveSiteOrigin(Astro.url, Astro.site);
 const featured = getFeaturedFromItems(items, 3);
 const tagline = content["home.tagline"] || brand.tagline;
 const slogan = content["home.slogan"] || brand.slogan;
-const heroImage = content["media.hero_bg"] || "/media/hero-bg.avif";
+const heroImage = content["media.hero_bg"] || (clean ? NEUTRAL_IMAGE : "/media/hero-bg.avif");
 
 const heroKey = resolveMediaKey(heroImage);
 const heroBase = heroKey ? heroKey.replace(/\.[^.]+$/, "") : "";
@@ -60,14 +62,18 @@ if (heroLocal) {
 }
 
 // WhatsApp / social crawlers prefer JPEG/WebP over AVIF for link preview thumbnails.
-const ogImage = /\.avif(\?|$)/i.test(heroImage) ? "/media/burger-bacon.jpg" : heroImage;
+const ogImage = /\.avif(\?|$)/i.test(heroImage)
+  ? clean ? NEUTRAL_IMAGE : "/media/burger-bacon.jpg"
+  : heroImage;
 
-const galleryImages = [
-  content["media.social_1"] || "/media/burger-duo.jpg",
-  content["media.social_2"] || "/media/burger-close.jpg",
-  content["media.social_3"] || "/media/food-3.jpg",
-  content["media.social_4"] || "/media/burger-bacon.jpg",
-];
+const galleryImages = clean
+  ? [1, 2, 3, 4].map((i) => content[`media.social_${i}`] || NEUTRAL_IMAGE)
+  : [
+      content["media.social_1"] || "/media/burger-duo.jpg",
+      content["media.social_2"] || "/media/burger-close.jpg",
+      content["media.social_3"] || "/media/food-3.jpg",
+      content["media.social_4"] || "/media/burger-bacon.jpg",
+    ];
 
 const reviewsLd =
   resenas.length > 0
@@ -100,8 +106,10 @@ const reviewsLd =
 ---
 
 <Layout
-  title={`${brand.nombre} — Burgers #1 en ${brand.ciudad}`}
-  description={`${tagline}. Pedí burgers, hot dogs y street food con delivery y pick-up en ${brand.ciudad}, ${brand.estado}. Armá tu pedido en línea sin apps.`}
+  title={clean ? `${brand.nombre} — ${tagline}` : `${brand.nombre} — Burgers #1 en ${brand.ciudad}`}
+  description={clean
+    ? `${tagline}. Armá tu pedido en ${brand.nombre} en línea.`
+    : `${tagline}. Pedí burgers, hot dogs y street food con delivery y pick-up en ${brand.ciudad}, ${brand.estado}. Armá tu pedido en línea sin apps.`}
   image={ogImage}
   siteContent={content}
   forceTheme="dark"

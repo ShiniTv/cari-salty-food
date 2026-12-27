@@ -5,6 +5,13 @@ import { authorizeStaff } from "../../../../lib/staffAuth";
 import { requireCajaUnlock } from "../../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { logError } from "../../../../lib/observability";
+import {
+  ejecutarOperacion,
+  idempotenciaInvalida,
+  leerIdempotencia,
+  leerOperacionPrevia,
+  respuestaErrorOperacion,
+} from "../../../../lib/operaciones";
 
 const bodySchema = z.object({ pedido_id: z.uuid() });
 
@@ -29,6 +36,12 @@ export const POST: APIRoute = async ({ request }) => {
     const unlock = await requireCajaUnlock(request, auth, supabase);
     if (!unlock.ok) return json({ ok: false, error: unlock.error }, unlock.status);
 
+    const idem = leerIdempotencia(request, parsed.data);
+    if (idem.invalida) return idempotenciaInvalida();
+    const previous = await leerOperacionPrevia(supabase, "actualizar_pedido", auth.userId, idem);
+    if (previous.error) return respuestaErrorOperacion(previous.error, "No pudimos verificar el cambio");
+    if (previous.data) return json(previous.data);
+
     const { data: pedido, error } = await supabase
       .from("pedidos")
       .select("id, codigo, tipo, estado, reparto_modo, repartidor_id")
@@ -44,18 +57,30 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: false, error: "Ese pedido ya no puede pasar a retiro" }, 409);
     }
 
-    const { error: updErr } = await supabase
-      .from("pedidos")
-      .update({
-        tipo: "pickup",
-        retiro_tercero: true,
-        reparto_modo: null,
-        repartidor_id: null,
-        asignado_at: null,
-      })
-      .eq("id", pedido.id)
-      .is("repartidor_id", null);
-    if (updErr) throw updErr;
+    const { error: updErr } = await ejecutarOperacion(
+      supabase,
+      "actualizar_pedido",
+      {
+        id: pedido.id,
+        respuesta: { ok: true, codigo: pedido.codigo },
+        esperado: {
+          tipo: pedido.tipo,
+          estado: pedido.estado,
+          reparto_modo: pedido.reparto_modo,
+          repartidor_id: null,
+        },
+        patch: {
+          tipo: "pickup",
+          retiro_tercero: true,
+          reparto_modo: null,
+          repartidor_id: null,
+          asignado_at: null,
+        },
+      },
+      auth.userId,
+      idem,
+    );
+    if (updErr) return respuestaErrorOperacion(updErr, "No pudimos pasar el pedido a retiro");
 
     return json({ ok: true, codigo: pedido.codigo });
   } catch (err) {

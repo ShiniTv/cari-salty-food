@@ -1,14 +1,19 @@
 ---
 import Button from "../ui/Button.astro";
 import OptImg from "../ui/OptImg.astro";
-import { SITE } from "../../data/site";
+import { getPublicSite } from "../../lib/publicSite";
+import { NEUTRAL_IMAGE } from "../../lib/installation";
 
 interface Props {
   tagline?: string;
   image?: string;
 }
 
-const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
+const { clean, site: SITE, brand } = await getPublicSite();
+const {
+  tagline = SITE.tagline,
+  image = clean ? NEUTRAL_IMAGE : "/media/hero-bg.avif",
+} = Astro.props;
 ---
 
 <section class="relative isolate flex min-h-[82svh] flex-col justify-between overflow-hidden bg-[var(--color-bg)] pt-[var(--header-h)] pb-6 sm:min-h-[100svh] sm:pb-10">
@@ -20,7 +25,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
       <OptImg
         id="hero-img"
         src={image}
-        alt={`Hamburguesas y comida callejera de ${SITE.name} en ${SITE.city}`}
+        alt={clean ? `Comida de ${SITE.name}` : `Hamburguesas y comida callejera de ${SITE.name} en ${SITE.city}`}
         class="absolute inset-0 h-full w-full scale-[1.04] object-cover object-[center_40%] opacity-[0.9]"
         data-animate="hero-zoom"
         width={1920}
@@ -41,28 +46,40 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
     data-animate="hero-exit"
   >
     <p class="font-script text-[length:var(--text-xl)] leading-none text-[var(--color-orange)] md:text-[length:var(--text-2xl)]">
-      cari
+      {clean ? brand.nombre : "cari"}
     </p>
-    <p class="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-white/70 md:text-xs">
-      bakery &amp; salty
-    </p>
+    {(!clean || brand.subtitulo) && (
+      <p class="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-white/70 md:text-xs">
+        {clean ? brand.subtitulo : "bakery & salty"}
+      </p>
+    )}
 
     <h1 class="font-display mt-5 max-w-[16ch] text-[length:var(--text-hero)] uppercase leading-[0.92] tracking-tight md:mt-6">
-      <span class="block"><span class="text-shine">Las burgers</span></span>
-      <span class="block"
-        ><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span
-      >
+      {clean ? (
+        <span class="block text-shine">{tagline}</span>
+      ) : (
+        <>
+          <span class="block"><span class="text-shine">Las burgers</span></span>
+          <span class="block"
+            ><span class="text-[var(--color-orange)]">#1</span> de la ciudad</span
+          >
+        </>
+      )}
     </h1>
 
     <p class="mt-5 max-w-md text-[length:var(--text-base)] leading-relaxed text-white/75 md:mt-6 md:max-w-lg md:text-[length:var(--text-lg)]">
-      {tagline}. Delivery &amp; pick-up en {SITE.city}.
+      {clean
+        ? `${brand.slogan}${SITE.city ? `. En ${SITE.city}.` : "."}`
+        : <>{tagline}. Delivery &amp; pick-up en {SITE.city}.</>}
     </p>
 
     <div class="mt-7 flex flex-wrap items-center justify-center gap-4 md:mt-8">
       <div data-magnetic="0.18">
         <Button href="/menu" size="lg">Ver menú</Button>
       </div>
-      <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+      {(!clean || SITE.whatsappUrl) && (
+        <Button href={SITE.whatsappUrl} variant="link" target="_blank" rel="noopener">WhatsApp</Button>
+      )}
     </div>
   </div>
 
@@ -72,7 +89,7 @@ const { tagline = SITE.tagline, image = "/media/hero-bg.avif" } = Astro.props;
       <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
         <span class="inline-flex items-center gap-1.5">
           <span class="h-1.5 w-1.5 rounded-[1px] bg-[var(--color-orange)]" aria-hidden="true"></span>
-          Delivery en {SITE.city}
+          {clean ? (SITE.city ? `Pedidos en ${SITE.city}` : "Pedidos en línea") : `Delivery en ${SITE.city}`}
         </span>
         <span class="hidden text-white/25 sm:inline" aria-hidden="true">·</span>
         <span class="inline-flex items-center gap-1.5">

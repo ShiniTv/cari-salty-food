@@ -43,6 +43,8 @@ npm run data:reset-demo # dry run: solo reporta qué borraría
 npm run data:reset-demo -- --yes # borra de verdad
 ```
 
+Solo funciona con `CARI_ENV=local` o `CARI_ENV=test` y un destino autorizado; además, la base debe tener habilitada la limpieza. Ver [docs/ENTORNOS.md](docs/ENTORNOS.md).
+
 Vacía **todos** los pedidos (y sus comprobantes en `payment-proofs`) y los restos que dejan los E2E (`items` con id `e2e-…` y su media). No toca catálogo, reseñas, contenido, tasas, perfiles ni zonas de delivery. Necesita `SUPABASE_SERVICE_ROLE_KEY` en `.env.local`; es irreversible.
 
 ### Deploy
@@ -85,7 +87,7 @@ npx vercel --prod         # deploy manual alternativo
 - **Pedidos del POS nunca se insertan desde el navegador**: `pedidos` no tiene policy de insert para `anon`/`authenticated` a propósito (es lo que impide manipular precios). El POS entra por `POST /api/pos/pedidos`, que valida el JWT del empleado en el server y recalcula igual que el checkout público. Borrar una carga errónea o un duplicado entra por `DELETE /api/pos/pedidos` (solo `gm`/`recepcion`); tampoco hay policy de delete en RLS.
 - **El trigger `pedidos_guard_staff_update`** bloquea que `recepcion`/`cocina` toquen montos, `items_json`, `codigo` o `telefono`: RLS es a nivel de fila, así que la restricción por columna se hace en el trigger.
 - **Edge function `create-pedido`** fue eliminada del repo; los pedidos entran solo por `/api/pedidos`.
-- **Rate limit** de pedidos/portal/comprobante es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); fallback in-memory cuando no hay KV o falla (nunca fail-closed). Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
+- **Rate limit** de pedidos/portal/comprobante es durable via Upstash/Vercel KV REST (`src/lib/ratelimit.ts`); en producción es obligatorio y responde 503 si no está disponible. Solo desarrollo y pruebas usan fallback in-memory. Config: `KV_REST_API_URL`/`KV_REST_API_TOKEN` o `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`.
 - **CI no puede crear pedidos**: el step de `test:e2e` exporta solo `PUBLIC_SUPABASE_*` y las credenciales `GM_TEST_*`, no `SUPABASE_SERVICE_ROLE_KEY`. Sin esa key `createServiceClient()` es `null`: `/api/pos/pedidos` responde **503**; el checkout público puede devolver `200` con `stored:false` (código fantasma). El carrito **no** vacía el pedido en ese caso. Los tests que crean pedidos (`smoke.spec.ts` "recalculates known item" y todo `staff.spec.ts`) hacen **skip** en CI sin la key. Localmente alcanza con tenerla en el entorno junto a `GM_TEST_EMAIL`/`GM_TEST_PASSWORD`.
 - **Comprobantes en POS**: la política `payment_proofs_staff_read` permite solo a `gm`, `recepcion` y `cocina` firmar URLs del bucket privado (el rol `mesero` queda excluido explícitamente en la migración `20261128000014_mesero_salon.sql`).
 - **`CRON_SECRET`** es obligatorio en producción: sin él `/api/cron/tasa` responde 503.
@@ -100,7 +102,7 @@ npx vercel --prod         # deploy manual alternativo
 - **Leaflet solo con import dinámico** (`loadLeaflet()`): importarlo estático rompe el SSR por `window`.
 - **`site` en `astro.config.mjs`** apunta a `https://carisaltyfood.com` (canonical/OG/sitemap) aunque el dominio aún no está conectado en Vercel (sirve en `https://cari-five.vercel.app`).
 - **`test:verify` cuelga en `networkidle`** contra el dev server: el WebSocket de HMR de Vite (`ws://localhost:4321`) nunca cierra y `waitUntil: "networkidle"` de Playwright lo cuenta como conexión activa. Es ambiental (no es una regresión); para correrlos localmente hay que apuntar a un server sin HMR (ej. `node scripts/verify-buttons.mjs http://<prod>`) o usar un timepo más generoso.
-- **Tasa BCV tiene un cert TLS de cadena incompleta** (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`): el `fetch` estándar de Node lo rechaza y `/api/tasa` quedaba en 503. `src/lib/rates.ts` reintenta con `rejectUnauthorized: false` vía `node:https` **solo para ese origen público**; no generalizar la relajación. La tasa se persiste en `exchange_rates` (cron en `vercel.json` 11:00/17:00 UTC + stale-while-revalidate en `/api/tasa`).
+- **Tasa BCV tiene un cert TLS de cadena incompleta** (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`): el `fetch` estándar de Node lo rechaza y `/api/tasa` quedaba en 503. `src/lib/rates.ts` agrega el certificado intermedio de `src/lib/bcvCertificate.ts` vía `node:https` **solo para ese origen público**, manteniendo `rejectUnauthorized: true`. La tasa se persiste en `exchange_rates` (cron en `vercel.json` 11:00/17:00 UTC + stale-while-revalidate en `/api/tasa`).
 - **`astro preview` falla con el adapter Vercel** (en cualquier OS): error "the @astrojs/vercel adapter does not support the preview command". El gate LHCI en CI levanta el **dev server** (`npm run dev -- --port 4321 --host 127.0.0.1`) vía `lighthouserc.json`; si lo tocás, no vuelvas a apuntar a `npm run preview`. Los asserts son solo a11y/CLS (independientes del modo), performance va en `warn`.
 
 ## 5. Conteo de archivos clave
@@ -119,4 +121,16 @@ npx vercel --prod         # deploy manual alternativo
 - Mesas del salón: `src/pages/api/gm/mesas.ts` (GET staff, POST/PATCH/DELETE gm-only) + `src/components/gm/MesasPanel.tsx` (pestaña **Salón**) + `src/lib/mesas.ts`.
 - Chrome de staff: `src/components/staff/StaffHeader.tsx` exporta `StaffHeader` (barra frosted igual a la pública + flyout estilo Apple, animado en `global.css` con `.staff-flyout*`) y `StaffHero` (banda con el título de la pantalla). Lo usan POS, cocina y GM; el GM ya no tiene barra lateral y sus secciones salen de `src/components/gm/tabs.ts`.
 - Migraciones Supabase: `supabase/migrations/` (schema · seed · GM/security · pedidos ops · rates · reseñas · realtime · delivery/ops · indexes · staff roles).
-- CI: `.github/workflows/ci.yml` (Node 22, typecheck, lint, vitest, build, playwright chromium, audit, LHCI).
+- CI: `.github/workflows/ci.yml` (Node 22, typecheck, lint, vitest, build, playwright chromium, audit, LHCI, migraciones en Supabase temporal, RLS, concurrencia y restauración).
+
+## 6. Preparación para plataforma comercial
+
+- Entornos separados: [docs/ENTORNOS.md](docs/ENTORNOS.md). Respaldos cifrados y restauración: [docs/RESPALDOS.md](docs/RESPALDOS.md) (`npm run test:restore`).
+- Migraciones compatibles: [docs/MIGRACIONES.md](docs/MIGRACIONES.md) (`npm run check:migrations`, `npm run test:db`). Publicación controlada por CI: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- Organizaciones, sucursales, cajas y membresías: [docs/MULTIEMPRESA.md](docs/MULTIEMPRESA.md).
+- Pagos de solo agregado, auditoría, anulaciones e idempotencia: [docs/PAGOS_AUDITORIA.md](docs/PAGOS_AUDITORIA.md). Las operaciones del servidor pasan por `public.ops_ejecutar` (`src/lib/operaciones.ts`).
+- Validación comercial: [docs/VALIDACION_COMERCIAL.md](docs/VALIDACION_COMERCIAL.md).
+- Seguridad y monitoreo: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). Los administradores requieren MFA; el portal usa tokens largos y los enlaces antiguos vencen el 28 de febrero de 2027.
+- Reportes: `supabase/migrations/20261227000036_reportes_sql.sql` calcula ventas y contabilidad en SQL; las exportaciones recorren todas las páginas (`src/lib/reportes.ts`).
+- Instalación limpia de negocios nuevos: [docs/INSTALACION_LIMPIA.md](docs/INSTALACION_LIMPIA.md) (`npm run install:business`, `PUBLIC_CARI_INSTALLATION=clean`). Sin esa configuración se conserva CARI.
+- Suscripciones de pilotos, exportación y costos: [docs/SUSCRIPCIONES.md](docs/SUSCRIPCIONES.md). Solo la plataforma cambia la suscripción (`scripts/plataforma.mjs`); sin suscripción configurada no hay restricciones. Soporte y continuidad: [docs/SOPORTE_PILOTOS.md](docs/SOPORTE_PILOTOS.md).

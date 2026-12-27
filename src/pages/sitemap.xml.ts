@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { resolveSiteOrigin } from "../lib/siteUrl";
+import { getInstallationState } from "../lib/installationServer";
 
 const PUBLIC_ROUTES: { path: string; changefreq: string; priority: string }[] = [
   { path: "/", changefreq: "daily", priority: "1.0" },
@@ -11,11 +12,13 @@ const PUBLIC_ROUTES: { path: string; changefreq: string; priority: string }[] = 
   { path: "/copyright", changefreq: "yearly", priority: "0.3" },
 ];
 
-export const GET: APIRoute = ({ url, site }) => {
+export const GET: APIRoute = async ({ url, site }) => {
   const origin = resolveSiteOrigin(url, site);
   const lastmod = new Date().toISOString().slice(0, 10);
+  const installation = await getInstallationState();
+  const routes = installation.clean && !installation.published ? [] : PUBLIC_ROUTES;
 
-  const urls = PUBLIC_ROUTES.map(
+  const urls = routes.map(
     (r) => `  <url>
     <loc>${origin}${r.path}</loc>
     <lastmod>${lastmod}</lastmod>
@@ -34,7 +37,9 @@ ${urls}
     status: 200,
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+      "Cache-Control": installation.clean
+        ? "no-store"
+        : "public, max-age=3600, stale-while-revalidate=86400",
     },
   });
 };

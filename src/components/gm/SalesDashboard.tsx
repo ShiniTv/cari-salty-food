@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
@@ -18,19 +18,14 @@ import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
 import { GmSalesSkeleton } from "../ui/Skeletons";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
-
-type PedidoRow = {
-  id: string;
-  codigo: string;
-  items_json: unknown;
-  total_estimado: number;
-  total_bs: number | null;
-  estado: string;
-  created_at: string;
-  pagado_at: string | null;
-};
-
-type PedidoLine = { id?: string; title?: string; price?: number; qty?: number };
+import {
+  esFechaValida,
+  fetchExportacionVentas,
+  fetchResumenVentas,
+  type ReporteVentas,
+} from "../../lib/reportes";
+import { labelMetodoPago } from "../../lib/pos";
+import { ConciliacionReportePanel } from "./ConciliacionReporte";
 
 function caracasDate(d: string | Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -45,13 +40,9 @@ function daysAgoCaracas(n: number): string {
   return caracasDate(new Date(Date.now() - n * 86_400_000));
 }
 
-function parseLines(pedido: PedidoRow): PedidoLine[] {
-  if (!Array.isArray(pedido.items_json)) return [];
-  return pedido.items_json as PedidoLine[];
+function money(n: number): string {
+  return `${n < 0 ? "-" : ""}${formatPrice(Math.abs(n))}`;
 }
-
-const EXCLUDED = new Set(["cancelado", "no_disponible"]);
-const SAMPLE_CAP = 500;
 
 export function SalesDashboard({
   supabase,
@@ -60,7 +51,8 @@ export function SalesDashboard({
   supabase: SupabaseClient<Database>;
   onOpenPedido?: (codigo: string) => void;
 }) {
-  const [pedidos, setPedidos] = useState<PedidoRow[]>([]);
+  const [resumen, setResumen] = useState<ReporteVentas | null>(null);
+  const requestSeq = useRef(0);
   const [cierres, setCierres] = useState<CajaTurnoRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -88,79 +80,64 @@ export function SalesDashboard({
   }, [exportRange, desde, hasta]);
 
   const load = useCallback(async (silent = false) => {
+    const seq = ++requestSeq.current;
     if (!silent) setRefreshing(true);
     setLoadError(null);
-    const fromIso = `${windowRange.desde}T00:00:00-04:00`;
-    const toIso = `${windowRange.hasta}T23:59:59.999-04:00`;
-    const [pedRes, cajaRes] = await Promise.all([
-      supabase
-        .from("pedidos")
-        .select("id, codigo, items_json, total_estimado, total_bs, estado, created_at, pagado_at")
-        .not("pagado_at", "is", null)
-        .gte("pagado_at", fromIso)
-        .lte("pagado_at", toIso)
-        .order("pagado_at", { ascending: false })
-        .limit(SAMPLE_CAP),
-      supabase
-        .from("caja_turnos")
-        .select("*")
-        .order("abierto_at", { ascending: false })
-        .limit(12),
-    ]);
-    const firstErr = pedRes.error || cajaRes.error;
-    if (firstErr) {
-      setLoadError(firstErr.message);
+    try {
+      if (!esFechaValida(windowRange.desde) || !esFechaValida(windowRange.hasta) || windowRange.desde > windowRange.hasta) {
+        throw new Error("Rango de fechas inválido.");
+      }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Sesión expirada. Recargá el panel.");
+
+      const [ventas, cajaRes] = await Promise.all([
+        fetchResumenVentas(windowRange.desde, windowRange.hasta, token),
+        supabase
+          .from("caja_turnos")
+          .select("*")
+          .order("abierto_at", { ascending: false })
+          .limit(12),
+      ]);
+      if (seq !== requestSeq.current) return;
+      setResumen(ventas);
+      if (cajaRes.error) setLoadError(cajaRes.error.message);
+      else setCierres((cajaRes.data as unknown as CajaTurnoRow[]) || []);
+    } catch (err) {
+      if (seq !== requestSeq.current) return;
+      setResumen(null);
+      setLoadError(err instanceof Error ? err.message : "No pudimos cargar las ventas.");
+    } finally {
+      if (seq === requestSeq.current) {
+        setRefreshing(false);
+        setLoading(false);
+      }
     }
-    if (!pedRes.error) setPedidos((pedRes.data as PedidoRow[]) || []);
-    if (!cajaRes.error) setCierres((cajaRes.data as unknown as CajaTurnoRow[]) || []);
-    setRefreshing(false);
-    setLoading(false);
   }, [supabase, windowRange.desde, windowRange.hasta]);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestSeq.current += 1;
+    };
   }, [load]);
 
-  const cobrados = useMemo(
-    () => pedidos.filter((p) => p.pagado_at && !EXCLUDED.has(p.estado)),
-    [pedidos],
-  );
+  const cobrados = resumen?.recientes ?? [];
 
   const stats = useMemo(() => {
-    let usd = 0;
-    let bs = 0;
-    const byEstado = new Map<string, number>();
-    const topMap = new Map<string, { title: string; qty: number; usd: number }>();
-
-    for (const p of cobrados) {
-      byEstado.set(p.estado, (byEstado.get(p.estado) || 0) + 1);
-      usd += Number(p.total_estimado) || 0;
-      bs += p.total_bs ?? 0;
-      for (const l of parseLines(p)) {
-        const key = l.id || l.title || "?";
-        const prev = topMap.get(key) || { title: l.title || key, qty: 0, usd: 0 };
-        prev.qty += l.qty || 0;
-        prev.usd += (l.price || 0) * (l.qty || 0);
-        topMap.set(key, prev);
-      }
-    }
-
-    const top = [...topMap.values()].sort((a, b) => b.qty - a.qty).slice(0, 8);
-    const count = cobrados.length;
-    const ticket = count > 0 ? usd / count : 0;
-    const estadoMax = Math.max(0, ...byEstado.values());
+    const estados = (resumen?.por_estado ?? []).filter((e) => e.count > 0);
     return {
-      usd: Math.round(usd * 100) / 100,
-      bs: Math.round(bs * 100) / 100,
-      count,
-      ticket: Math.round(ticket * 100) / 100,
-      byEstado,
-      estadoMax,
-      top,
+      usd: resumen?.total_usd ?? 0,
+      bs: resumen?.total_bs ?? 0,
+      count: resumen?.pedidos ?? 0,
+      ticket: resumen?.ticket_promedio ?? 0,
+      estados,
+      estadoMax: Math.max(0, ...estados.map((e) => e.count)),
+      top: resumen?.top_items ?? [],
     };
-  }, [cobrados]);
+  }, [resumen]);
 
-  const estados = [...stats.byEstado.entries()].sort((a, b) => b[1] - a[1]);
+  const estados = stats.estados.map((e) => [e.estado, e.count] as [string, number]);
 
   async function runVentasExport(format: "excel" | "pdf") {
     setExporting(format);
@@ -171,22 +148,15 @@ export function SalesDashboard({
       if (!token) throw new Error("Sesión expirada. Recargá el panel.");
 
       const win = windowRange;
-      const res = await fetch(
-        `/api/gm/reportes/ventas?desde=${encodeURIComponent(win.desde)}&hasta=${encodeURIComponent(win.hasta)}`,
-        { headers: { Authorization: `Bearer ${token}` } },
+      const data = await fetchExportacionVentas<VentasExportPedido, VentasExportTurno>(
+        win.desde,
+        win.hasta,
+        token,
       );
-      const json = (await res.json().catch(() => null)) as {
-        pedidos?: VentasExportPedido[];
-        turnos?: VentasExportTurno[];
-        error?: string;
-      } | null;
-      if (!res.ok || !json) throw new Error(json?.error || "No pudimos generar el reporte.");
-
       const payload = {
         brand,
         periodoLabel: win.label,
-        pedidos: json.pedidos ?? [],
-        turnos: json.turnos ?? [],
+        ...data,
       };
 
       if (format === "excel") {
@@ -216,14 +186,14 @@ export function SalesDashboard({
               )}
             </p>
             <p className="mt-1 text-[12px] text-white/55">
-              {windowRange.label} · {formatPrice(stats.usd)}
-              <span className="ml-2">{pedidos.length} en muestra</span>
+              {windowRange.label} · {money(stats.usd)} neto
+              {resumen && (
+                <span className="ml-2">
+                  Cobros {money(resumen.cobros_usd)} · Devoluciones y ajustes{" "}
+                  {money(resumen.devoluciones_usd + resumen.ajustes_historicos_usd)}
+                </span>
+              )}
             </p>
-            {pedidos.length >= SAMPLE_CAP && (
-              <p className="mt-1 text-[12px] text-amber-200" role="status">
-                Se muestran los {SAMPLE_CAP} cobros más recientes de este período. El total puede quedar corto.
-              </p>
-            )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <StaffTotal
@@ -235,7 +205,7 @@ export function SalesDashboard({
             />
             <button
               type="button"
-              disabled={loading || exporting !== null}
+              disabled={loading || exporting !== null || !resumen}
               onClick={() => void runVentasExport("excel")}
               className="inline-flex h-8 items-center gap-1.5 border border-[var(--color-orange)]/50 bg-[var(--color-orange)]/15 px-2.5 text-[11px] font-semibold text-white transition hover:bg-[var(--color-orange)]/25 disabled:opacity-40"
             >
@@ -244,7 +214,7 @@ export function SalesDashboard({
             </button>
             <button
               type="button"
-              disabled={loading || exporting !== null}
+              disabled={loading || exporting !== null || !resumen}
               onClick={() => void runVentasExport("pdf")}
               className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-white/85 transition hover:border-white/35 hover:text-white disabled:opacity-40"
             >
@@ -314,6 +284,21 @@ export function SalesDashboard({
         )}
       </header>
 
+      {!loading && resumen && (
+        <div className="mb-2.5 shrink-0">
+          <ConciliacionReportePanel conciliacion={resumen.conciliacion} />
+          {resumen.por_metodo.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-white/70" aria-label="Ingresos por método de pago">
+              {resumen.por_metodo.map((m) => (
+                <li key={m.metodo}>
+                  {labelMetodoPago(m.metodo)}: <span className="tabular-nums text-white">{money(m.total_usd)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <GmSalesSkeleton />
       ) : (
@@ -336,7 +321,7 @@ export function SalesDashboard({
                   <li key={estado}>
                     <div className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
                       <span className="min-w-0 truncate text-white/80">
-                        {ESTADO_LABELS[estado as PedidoEstado] || estado}
+                        {estado === "eliminado" ? "Eliminado" : ESTADO_LABELS[estado as PedidoEstado] || estado}
                       </span>
                       <span className="shrink-0 tabular-nums text-white">{n}</span>
                     </div>
@@ -368,7 +353,7 @@ export function SalesDashboard({
               <ul className="lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
                 {stats.top.map((t) => (
                   <li
-                    key={t.title}
+                    key={t.clave}
                     className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] py-2.5 text-[13px]"
                   >
                     <span className="min-w-0 truncate text-white/85">{t.title}</span>
@@ -448,7 +433,9 @@ export function SalesDashboard({
 
       {cobrados.length > 0 && (
         <div className="shrink-0 border-t border-white/10 pt-2">
-          <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-white/55">Cobros del período</p>
+          <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-white/55">
+            Últimos movimientos del período ({cobrados.length} de {resumen?.movimientos ?? 0})
+          </p>
           <ul className="cari-scroll-ghost flex max-h-28 gap-2 overflow-x-auto pb-1">
             {cobrados.map((p) => (
               <li key={p.id}>
@@ -458,7 +445,8 @@ export function SalesDashboard({
                   className="min-h-11 border border-white/10 px-2.5 text-left text-[12px] text-white/80 hover:border-[var(--color-orange)]/50"
                 >
                   <span className="font-semibold text-white">{p.codigo}</span>
-                  <span className="ml-2 tabular-nums text-[var(--color-orange)]">{formatPrice(Number(p.total_estimado))}</span>
+                  {p.tipo !== "cobro" && <span className="ml-2 text-white/55">Devolución</span>}
+                  <span className="ml-2 tabular-nums text-[var(--color-orange)]">{money(Number(p.monto_usd))}</span>
                 </button>
               </li>
             ))}
@@ -467,7 +455,7 @@ export function SalesDashboard({
       )}
 
       <p className="shrink-0 pt-2 text-[11px] text-white/55">
-        Totales por fecha de cobro · zona America/Caracas · excluye cancelados / no disponibles.
+        Totales del registro de pagos por fecha de movimiento · zona America/Caracas · incluye devoluciones.
       </p>
     </div>
   );
