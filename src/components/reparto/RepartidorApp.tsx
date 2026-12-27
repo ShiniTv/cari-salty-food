@@ -639,7 +639,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                         {p.notas && <p className="text-[13px] text-amber-200/80">Nota: {p.notas}</p>}
                         <p className="text-[12px] text-white/40">
                           {pin ? "Pin marcado por el cliente" : "Sin pin: usá la búsqueda por dirección"} ·{" "}
-                          {itemCount(p.items_json)} ítems
+                          {itemCount(p.items_json) === 1 ? "1 ítem" : `${itemCount(p.items_json)} ítems`}
                         </p>
                       </div>
 

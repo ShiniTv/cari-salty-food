@@ -7,6 +7,7 @@ import {
   type ContabilidadWorkbookInput,
 } from "../../lib/exportExcel";
 import { buildContabilidadReportHtml, printExecutiveReport } from "../../lib/printReport";
+import { formatPrice } from "../../data/menu";
 import { useBrand } from "../../lib/useBrand";
 import {
   caracasToday,
@@ -25,6 +26,7 @@ import {
 import { labelMetodoPago } from "../../lib/pos";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { StaffTotal } from "../staff/StaffTotal";
@@ -45,7 +47,12 @@ const labelCls = "mb-1 block text-[11px] uppercase tracking-wider text-white/65"
 
 function fmtUsd(n: number): string {
   const sign = n < 0 ? "-" : "";
-  return `${sign}$${Math.abs(n).toFixed(2)}`;
+  return `${sign}${formatPrice(Math.abs(n))}`;
+}
+
+function fechaVe(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
 }
 
 function estadoTone(estado: FacturaEstado): "green" | "orange" | "red" | "neutral" {
@@ -234,7 +241,7 @@ export function ContabilidadPanel({
     return {
       brand,
       periodoLabel: resumen
-        ? `${resumen.periodo.startDate} al ${resumen.periodo.endDate}`
+        ? `${fechaVe(resumen.periodo.startDate)} al ${fechaVe(resumen.periodo.endDate)}`
         : fecha || "Período actual",
       ingresosUsd: totalIngresos,
       ingresosPedidos: resumen?.ingresos_count ?? 0,
@@ -531,7 +538,7 @@ export function ContabilidadPanel({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto">
           {segments.map((s) => (
             <button
               key={s.id}
@@ -572,6 +579,9 @@ export function ContabilidadPanel({
                 aria-label="Hasta"
                 className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white"
               />
+              <span className="text-[11px] tabular-nums text-white/55">
+                {fechaVe(libroDesde)} – {fechaVe(libroHasta)}
+              </span>
             </>
           )}
           {segment === "resumen" && (
@@ -604,6 +614,9 @@ export function ContabilidadPanel({
                 aria-label="Fecha de corte"
                 className="h-8 border border-white/10 bg-black/40 px-2 text-[12px] text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
               />
+              {fecha && (
+                <span className="text-[11px] tabular-nums text-white/55">{fechaVe(fecha)}</span>
+              )}
             </>
           )}
           <button
@@ -706,7 +719,7 @@ export function ContabilidadPanel({
                 {fmtUsd(resumen.resultado_usd)}
               </p>
               <p className="mt-1 text-[11px] text-white/35">
-                {resumen.periodo.startDate} → {resumen.periodo.endDate}
+                {fechaVe(resumen.periodo.startDate)} → {fechaVe(resumen.periodo.endDate)}
               </p>
             </Card>
             <Card className="p-3">
@@ -812,7 +825,7 @@ export function ContabilidadPanel({
           count={gastos.length}
           className="mt-2"
           form={
-            <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+            <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Registrar gasto
@@ -831,17 +844,12 @@ export function ContabilidadPanel({
                   </div>
                   <div>
                     <label className={labelCls}>Categoría</label>
-                    <select
+                    <MenuSelect
+                      label="Categoría"
                       value={gCategoria}
-                      onChange={(e) => setGCategoria(e.target.value)}
-                      className={fieldCls}
-                    >
-                      {categorias.map((c) => (
-                        <option key={c.id} value={c.id} className="bg-neutral-950">
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setGCategoria}
+                      options={categorias.map((c) => ({ value: c.id, label: c.nombre }))}
+                    />
                   </div>
                 </div>
 
@@ -860,14 +868,15 @@ export function ContabilidadPanel({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div>
                     <label className={labelCls}>Moneda</label>
-                    <select
+                    <MenuSelect
+                      label="Moneda"
                       value={gMoneda}
-                      onChange={(e) => setGMoneda(e.target.value as Moneda)}
-                      className={fieldCls}
-                    >
-                      <option value="USD" className="bg-neutral-950">USD</option>
-                      <option value="VES" className="bg-neutral-950">VES</option>
-                    </select>
+                      onChange={(next) => setGMoneda(next as Moneda)}
+                      options={[
+                        { value: "USD", label: "USD" },
+                        { value: "VES", label: "VES" },
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className={labelCls}>Monto</label>
@@ -900,17 +909,12 @@ export function ContabilidadPanel({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Método</label>
-                    <select
+                    <MenuSelect
+                      label="Método"
                       value={gMetodo}
-                      onChange={(e) => setGMetodo(e.target.value as MetodoPagoLibro)}
-                      className={fieldCls}
-                    >
-                      {METODOS_PAGO_LIBRO.map((m) => (
-                        <option key={m} value={m} className="bg-neutral-950">
-                          {labelMetodoPago(m)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => setGMetodo(next as MetodoPagoLibro)}
+                      options={METODOS_PAGO_LIBRO.map((m) => ({ value: m, label: labelMetodoPago(m) }))}
+                    />
                   </div>
                   <div>
                     <label className={labelCls}>Referencia</label>
@@ -927,33 +931,30 @@ export function ContabilidadPanel({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Factura (opcional)</label>
-                    <select
+                    <MenuSelect
+                      label="Factura (opcional)"
                       value={gFacturaId}
-                      onChange={(e) => void onSelectFacturaEnGasto(e.target.value)}
-                      className={fieldCls}
-                    >
-                      <option value="" className="bg-neutral-950">Sin factura</option>
-                      {facturasAbiertas.map((f) => (
-                        <option key={f.id} value={f.id} className="bg-neutral-950">
-                          #{f.numero} · {proveedorById.get(f.proveedor_id) || "Prov."} (${f.saldo_usd.toFixed(2)})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => void onSelectFacturaEnGasto(next)}
+                      options={[
+                        { value: "", label: "Sin factura" },
+                        ...facturasAbiertas.map((f) => ({
+                          value: f.id,
+                          label: `#${f.numero} · ${proveedorById.get(f.proveedor_id) || "Prov."} (${formatPrice(f.saldo_usd)})`,
+                        })),
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className={labelCls}>Proveedor (opcional)</label>
-                    <select
+                    <MenuSelect
+                      label="Proveedor (opcional)"
                       value={gProveedorId}
-                      onChange={(e) => setGProveedorId(e.target.value)}
-                      className={fieldCls}
-                    >
-                      <option value="" className="bg-neutral-950">Ninguno</option>
-                      {proveedoresActivos.map((p) => (
-                        <option key={p.id} value={p.id} className="bg-neutral-950">
-                          {p.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setGProveedorId}
+                      options={[
+                        { value: "", label: "Ninguno" },
+                        ...proveedoresActivos.map((p) => ({ value: p.id, label: p.nombre })),
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -969,7 +970,7 @@ export function ContabilidadPanel({
             </div>
           }
           list={
-          <div className="flex flex-col md:min-h-0 md:overflow-hidden">
+          <div className="flex flex-col lg:min-h-0 lg:overflow-hidden">
             {gastos.length === 0 ? (
               <EmptyState
                 icon="bag"
@@ -978,7 +979,7 @@ export function ContabilidadPanel({
                 className="min-h-0 flex-1"
               />
             ) : (
-              <ul className="divide-y divide-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
+              <ul className="divide-y divide-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
                 {gastos.map((g) => (
                   <li
                     key={g.id}
@@ -1026,7 +1027,7 @@ export function ContabilidadPanel({
           count={facturas.length}
           className="mt-2"
           form={
-            <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+            <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Nueva factura de compra
@@ -1034,19 +1035,15 @@ export function ContabilidadPanel({
               <form onSubmit={submitFactura} className="space-y-2.5">
                 <div>
                   <label className={labelCls}>Proveedor</label>
-                  <select
-                    required
+                  <MenuSelect
+                    label="Proveedor"
                     value={fProveedorId}
-                    onChange={(e) => setFProveedorId(e.target.value)}
-                    className={fieldCls}
-                  >
-                    <option value="" className="bg-neutral-950">Seleccionar…</option>
-                    {proveedoresActivos.map((p) => (
-                      <option key={p.id} value={p.id} className="bg-neutral-950">
-                        {p.nombre}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setFProveedorId}
+                    options={[
+                      { value: "", label: "Seleccionar…" },
+                      ...proveedoresActivos.map((p) => ({ value: p.id, label: p.nombre })),
+                    ]}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1063,17 +1060,12 @@ export function ContabilidadPanel({
                   </div>
                   <div>
                     <label className={labelCls}>Categoría</label>
-                    <select
+                    <MenuSelect
+                      label="Categoría"
                       value={fCategoria}
-                      onChange={(e) => setFCategoria(e.target.value)}
-                      className={fieldCls}
-                    >
-                      {categorias.map((c) => (
-                        <option key={c.id} value={c.id} className="bg-neutral-950">
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setFCategoria}
+                      options={categorias.map((c) => ({ value: c.id, label: c.nombre }))}
+                    />
                   </div>
                 </div>
 
@@ -1102,14 +1094,15 @@ export function ContabilidadPanel({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div>
                     <label className={labelCls}>Moneda</label>
-                    <select
+                    <MenuSelect
+                      label="Moneda"
                       value={fMoneda}
-                      onChange={(e) => setFMoneda(e.target.value as Moneda)}
-                      className={fieldCls}
-                    >
-                      <option value="USD" className="bg-neutral-950">USD</option>
-                      <option value="VES" className="bg-neutral-950">VES</option>
-                    </select>
+                      onChange={(next) => setFMoneda(next as Moneda)}
+                      options={[
+                        { value: "USD", label: "USD" },
+                        { value: "VES", label: "VES" },
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className={labelCls}>Monto</label>
@@ -1162,7 +1155,7 @@ export function ContabilidadPanel({
             </div>
           }
           list={
-          <div className="flex flex-col md:min-h-0 md:overflow-hidden">
+          <div className="flex flex-col lg:min-h-0 lg:overflow-hidden">
             {facturas.length === 0 ? (
               <EmptyState
                 icon="bag"
@@ -1171,7 +1164,7 @@ export function ContabilidadPanel({
                 className="min-h-0 flex-1"
               />
             ) : (
-              <ul className="divide-y divide-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
+              <ul className="divide-y divide-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
                 {facturas.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className="min-w-0">
@@ -1221,7 +1214,7 @@ export function ContabilidadPanel({
           count={proveedores.length}
           className="mt-2"
           form={
-            <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+            <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               <Card className="p-3">
               <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
                 Nuevo proveedor
@@ -1270,16 +1263,16 @@ export function ContabilidadPanel({
             </div>
           }
           list={
-          <div className="flex flex-col md:min-h-0 md:overflow-hidden">
+          <div className="flex flex-col lg:min-h-0 lg:overflow-hidden">
             {proveedores.length === 0 ? (
               <EmptyState
                 icon="bag"
                 title="Sin proveedores"
                 description="Agregá tus proveedores para asociar facturas y pagos."
-                className="md:min-h-0 md:flex-1"
+                className="lg:min-h-0 lg:flex-1"
               />
             ) : (
-              <ul className="divide-y divide-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
+              <ul className="divide-y divide-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
                 {proveedores.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className={`min-w-0 ${p.activo ? "" : "opacity-50"}`}>

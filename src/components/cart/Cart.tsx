@@ -4,6 +4,7 @@
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import {
 import { mesaSessionStore } from "../../lib/mesaSession";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
+import { MenuSelect } from "../gm/MenuSelect";
 import { CariIcon, CariMorphIcon } from "../ui/CariIcon";
 import { ModifierModal } from "./ModifierModal";
 import type { LatLng } from "../../lib/geo";
@@ -757,6 +759,30 @@ export function CartTicket() {
   }
 
   const showBar = count > 0;
+  const dockRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const dock = dockRef.current;
+    if (!dock || open) {
+      root.style.setProperty("--cart-dock-h", "0px");
+      return;
+    }
+    const apply = () => {
+      const top = dock.getBoundingClientRect().top;
+      const clearance = Math.max(0, Math.ceil(window.innerHeight - top + 12));
+      root.style.setProperty("--cart-dock-h", `${clearance}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(dock);
+    window.addEventListener("resize", apply);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", apply);
+      root.style.setProperty("--cart-dock-h", "0px");
+    };
+  }, [showBar, showActiveOrderBar, open, count]);
 
   if (count === 0 && !open && !showActiveOrderBar) return null;
 
@@ -768,7 +794,10 @@ export function CartTicket() {
             className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-28 bg-gradient-to-t from-[var(--color-bg)] via-[var(--color-bg)]/60 to-transparent"
             aria-hidden="true"
           />
-          <div className="pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[45] flex w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center gap-2">
+          <div
+            ref={dockRef}
+            className="pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[45] flex w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center gap-2"
+          >
             {showActiveOrderBar && activeOrder && (
               <div className="pointer-events-auto cari-frost flex w-full items-center gap-2 rounded-[var(--radius-lg)] py-2 pl-3 pr-1.5 shadow-[var(--shadow-raised)] ring-1 ring-[var(--color-orange)]/35">
                 <a
@@ -922,7 +951,7 @@ export function CartTicket() {
                 )}
                 <div
                   ref={scrollRef}
-                  className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5"
+                  className="cari-scroll-ghost min-h-0 flex-1 scroll-pb-6 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-5"
                   data-lenis-prevent
                 >
                   {sheetView === 1 && (
@@ -1301,22 +1330,20 @@ export function CartTicket() {
                       {tipo === "delivery" && zonas.length > 0 && (
                         <label className="mt-3 block">
                           <span className="text-[12px] font-medium text-[var(--color-muted)]">Zona de delivery</span>
-                          <select
+                          <MenuSelect
+                            label="Zona de delivery"
                             value={zonaId}
-                            onChange={(e) => {
-                              setZonaId(e.target.value);
+                            invalid={Boolean(fieldErrors.zona)}
+                            buttonClassName={fieldErrors.zona ? fieldError : fieldOk}
+                            onChange={(next) => {
+                              setZonaId(next);
                               if (fieldErrors.zona) setFieldErrors((f) => ({ ...f, zona: undefined }));
                             }}
-                            className={fieldErrors.zona ? fieldError : fieldOk}
-                            aria-invalid={Boolean(fieldErrors.zona)}
-                          >
-                            <option value="">Elegí tu zona…</option>
-                            {zonas.map((z) => (
-                              <option key={z.id} value={z.id}>
-                                {z.nombre} — {formatPrice(z.costo_usd)}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: "", label: "Elegí tu zona…" },
+                              ...zonas.map((z) => ({ value: z.id, label: `${z.nombre} — ${formatPrice(z.costo_usd)}` })),
+                            ]}
+                          />
                           {fieldErrors.zona && (
                             <p className="mt-1.5 text-[12px] text-red-400">{fieldErrors.zona}</p>
                           )}
@@ -1529,6 +1556,7 @@ export function CartTicket() {
                         <textarea
                           value={notas}
                           onChange={(e) => setNotas(e.target.value)}
+                          onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
                           rows={2}
                           placeholder="Nota para todo el pedido…"
                           className={`${fieldOk} resize-none`}

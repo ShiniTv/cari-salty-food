@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { mesaSessionStore } from "../../lib/mesaSession";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuCategory, type MenuItem, type MenuCategoryId } from "../../data/menu";
 import { resolveMediaKey, resolveMediaSrc } from "../../lib/img";
@@ -24,6 +25,7 @@ const CAT_IMG: Record<string, string> = {
   especial: "/media/food-2.jpg",
   raciones: "/media/food-3.jpg",
   bebidas: "/media/food-6.jpg",
+  extras: "/media/food-1.jpg",
 };
 
 const CAT_KICKER: Partial<Record<string, string>> = {
@@ -60,7 +62,10 @@ function MenuRow({
   thumbUrl?: string;
 }) {
   const soldOut = item.disponible === false;
-  const thumbSrc = thumbUrl || resolveMediaSrc(item.image || CAT_IMG[catId]);
+  const fallbackSrc = resolveMediaSrc(CAT_IMG[catId] || "/media/burger-bacon.jpg");
+  const thumbSrc = thumbUrl || resolveMediaSrc(item.image) || fallbackSrc;
+  const [broken, setBroken] = useState(false);
+  const shownSrc = broken ? fallbackSrc : thumbSrc;
   const titleCls =
     skin === "orange"
       ? "text-black"
@@ -80,14 +85,15 @@ function MenuRow({
       id={item.id}
       className={`flex scroll-mt-[calc(var(--sticky-stack)+1rem)] items-start gap-3 py-3 sm:items-center sm:gap-3.5 ${soldOut ? "opacity-60" : ""}`}
     >
-      {thumbSrc ? (
+      {shownSrc ? (
         <img
-          src={thumbSrc}
+          src={shownSrc}
           alt=""
           width={56}
           height={56}
           loading="lazy"
           decoding="async"
+          onError={() => setBroken(true)}
           className={`h-14 w-14 shrink-0 rounded-[var(--radius-sm)] object-cover ${
             skin === "paper" ? "ring-1 ring-black/10" : skin === "orange" ? "ring-1 ring-black/15" : "ring-1 ring-white/10"
           }`}
@@ -259,6 +265,11 @@ export function MenuCatalog({
   thumbs?: Record<string, string>;
 }) {
   const sorted = useMemo(() => [...categories].sort((a, b) => a.orden - b.orden), [categories]);
+  const mesaSession = useSyncExternalStore(
+    mesaSessionStore.subscribe,
+    mesaSessionStore.getSnapshot,
+    mesaSessionStore.getServerSnapshot,
+  );
 
   if (!items.length) {
     return (
@@ -310,7 +321,12 @@ export function MenuCatalog({
   }, [nonEmptyCats]);
 
   return (
-    <div className="space-y-5 pb-[calc(var(--cart-bar-h)+1rem)] sm:space-y-7">
+    <div className="space-y-5 pb-4 sm:space-y-7">
+      {mesaSession && (
+        <p className="border border-[var(--color-orange)]/35 bg-[var(--color-orange)]/10 px-3 py-2.5 text-[13px] leading-snug text-white" role="status">
+          En mesa {mesaSession.label}. Pedís acá y pagás al final en caja.
+        </p>
+      )}
       {nonEmptyCats.length > 1 && (
         <nav
           ref={navRef}

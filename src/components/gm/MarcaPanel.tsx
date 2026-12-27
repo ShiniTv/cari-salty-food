@@ -10,6 +10,7 @@ import {
   resolveBrand,
 } from "../../lib/brand";
 import { Card, Segmented, Spinner, inputClass, labelClass } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 import { GmMarcaSkeleton } from "../ui/Skeletons";
 
 type Props = {
@@ -256,7 +257,7 @@ export function MarcaPanel({
         const id = host?.getAttribute("data-marca-section");
         if (id === "identidad" || id === "contacto" || id === "ticket") setSection(id);
       }}
-      className="grid min-h-0 flex-1 gap-3 overflow-y-auto max-[1099px]:md:grid-cols-[minmax(0,1fr)_16rem] max-[1099px]:md:overflow-hidden min-[1100px]:grid-cols-3 min-[1100px]:overflow-hidden"
+      className="grid min-h-0 flex-1 gap-3 overflow-y-auto pb-4 max-[1099px]:md:grid-cols-[minmax(0,1fr)_16rem] max-[1099px]:md:overflow-hidden min-[1100px]:grid-cols-3 min-[1100px]:overflow-hidden"
     >
         <Card className={`min-h-0 min-w-0 overflow-y-auto p-3 ${section === "identidad" ? "" : "hidden min-[1100px]:block"}`}>
             <section data-marca-section="identidad">
@@ -480,36 +481,42 @@ export function MarcaPanel({
                 </label>
                 <label className="block">
                   <span className={labelClass}>Régimen IVA en ticket</span>
-                  <select
+                  <MenuSelect
+                    className="mt-1"
+                    label="Régimen IVA en ticket"
                     value={draft.iva_pct}
-                    onChange={(e) => set("iva_pct", e.target.value)}
-                    className={`${inputClass} mt-1`}
-                  >
-                    <option value="0">Exento (E) — 0%</option>
-                    <option value="16">IVA 16% (incluido en PVP)</option>
-                  </select>
+                    onChange={(next) => set("iva_pct", next)}
+                    options={[
+                      { value: "0", label: "Exento (E) — 0%" },
+                      { value: "16", label: "IVA 16% (incluido en PVP)" },
+                    ]}
+                  />
                 </label>
                 <label className="block">
                   <span className={labelClass}>IGTF divisas (opcional)</span>
-                  <select
+                  <MenuSelect
+                    className="mt-1"
+                    label="IGTF divisas (opcional)"
                     value={draft.igtf_pct}
-                    onChange={(e) => set("igtf_pct", e.target.value)}
-                    className={`${inputClass} mt-1`}
-                  >
-                    <option value="0">No aplica (0%)</option>
-                    <option value="3">Contribuyente Especial (3%)</option>
-                  </select>
+                    onChange={(next) => set("igtf_pct", next)}
+                    options={[
+                      { value: "0", label: "No aplica (0%)" },
+                      { value: "3", label: "Contribuyente Especial (3%)" },
+                    ]}
+                  />
                 </label>
                 <label className="block">
                   <span className={labelClass}>Ancho del ticket</span>
-                  <select
+                  <MenuSelect
+                    className="mt-1"
+                    label="Ancho del ticket"
                     value={draft.ancho_ticket}
-                    onChange={(e) => set("ancho_ticket", e.target.value as "80mm" | "58mm")}
-                    className={`${inputClass} mt-1`}
-                  >
-                    <option value="80mm">80 mm (estándar restaurante)</option>
-                    <option value="58mm">58 mm (portátil / Bluetooth)</option>
-                  </select>
+                    onChange={(next) => set("ancho_ticket", next as "80mm" | "58mm")}
+                    options={[
+                      { value: "80mm", label: "80 mm (estándar restaurante)" },
+                      { value: "58mm", label: "58 mm (portátil / Bluetooth)" },
+                    ]}
+                  />
                 </label>
                 <label className="block">
                   <span className={labelClass}>Pie del ticket</span>

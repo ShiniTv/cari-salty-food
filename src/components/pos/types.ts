@@ -80,7 +80,11 @@ export function pedidoLines(pedido: PosPedidoRow): TicketLine[] {
 }
 
 export function usd(amount: number): string {
-  return `$${amount.toFixed(2)}`;
+  return `${amount.toFixed(2).replace(".", ",")}$`;
+}
+
+export function itemCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "ítem" : "ítems"}`;
 }
 
 export function minutesAgo(iso: string, now: number): number {

@@ -121,7 +121,7 @@ export function LiveMap({
   }, [touchInteractive, isTouch, ready]);
 
   return (
-    <div className="relative">
+    <div className={className ? "relative flex h-full min-h-0 w-full flex-1 flex-col" : "relative"}>
       <div
         ref={containerRef}
         className={`cari-map w-full overflow-hidden border border-white/10 ${className ?? ""}`}

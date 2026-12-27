@@ -428,6 +428,10 @@ export function formatPrice(price: number): string {
   return `${price.toFixed(2).replace(".", ",")}$`;
 }
 
+export function itemCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "ítem" : "ítems"}`;
+}
+
 export function getItemById(id: string): MenuItem | undefined {
   return MENU_ITEMS.find((i) => i.id === id);
 }

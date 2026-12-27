@@ -50,6 +50,7 @@ export function PosApp({ session }: { session?: StaffSession } = {}) {
 function Desk({ session }: { session: StaffSession }) {
   const { supabase, user, role, displayName, logout } = session;
   const [view, setView] = useState<View>("caja");
+  const [arqueoPane, setArqueoPane] = useState<"caja" | "inventario" | "cliente">("caja");
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [mesas, setMesas] = useState<MesaRow[]>([]);
@@ -635,6 +636,7 @@ function Desk({ session }: { session: StaffSession }) {
         homeHref="/pos"
         eyebrow="Caja"
         nav={navEntries}
+        sheetNav={navEntries.filter((entry) => entry.kind === "group")}
         activeId={view}
         onSelect={(id) => setView(id as View)}
         user={{ email: user.email ?? "", name: displayName, roleLabel: ROLE_LABELS[role] }}
@@ -769,10 +771,61 @@ function Desk({ session }: { session: StaffSession }) {
 
         {view === "arqueo" && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3">
-            <CajaArqueo supabase={supabase} />
-            <StockPanel supabase={supabase} />
-            <div className="mt-3">
-              <ClienteFicha supabase={supabase} />
+            <div
+              role="tablist"
+              aria-label="Secciones del arqueo"
+              className="mb-2 grid shrink-0 grid-cols-3 gap-1.5 lg:hidden"
+            >
+              {(
+                [
+                  { id: "caja", label: "Arqueo" },
+                  { id: "inventario", label: "Inventario" },
+                  { id: "cliente", label: "Cliente" },
+                ] as const
+              ).map((pane) => {
+                const active = arqueoPane === pane.id;
+                return (
+                  <button
+                    key={pane.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setArqueoPane(pane.id)}
+                    className={`flex min-h-11 items-center justify-center border px-2 text-[13px] font-semibold transition ${
+                      active
+                        ? "border-[var(--color-orange)] bg-[var(--color-orange)] text-black"
+                        : "border-white/15 bg-white/[0.03] text-white/75"
+                    }`}
+                  >
+                    {pane.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="staff-pos-split min-h-0 flex-1">
+              <div
+                className={
+                  arqueoPane === "caja"
+                    ? "flex min-h-0 flex-col overflow-hidden"
+                    : "hidden min-h-0 flex-col overflow-hidden lg:flex"
+                }
+              >
+                <CajaArqueo supabase={supabase} />
+              </div>
+              <div
+                className={
+                  arqueoPane === "caja"
+                    ? "hidden min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain lg:flex"
+                    : "flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain"
+                }
+              >
+                <div className={arqueoPane === "cliente" ? "hidden lg:block" : "block"}>
+                  <StockPanel supabase={supabase} />
+                </div>
+                <div className={arqueoPane === "inventario" ? "hidden lg:block" : "block"}>
+                  <ClienteFicha supabase={supabase} />
+                </div>
+              </div>
             </div>
           </div>
         )}

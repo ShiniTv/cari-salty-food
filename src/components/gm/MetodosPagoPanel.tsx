@@ -15,6 +15,7 @@ import {
 } from "../../lib/metodosPago";
 import { formatVes } from "../../lib/money";
 import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle, type MobileSplitPane } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
@@ -444,7 +445,7 @@ export function MetodosPagoPanel({
         count={metodos.length}
         className="mt-2"
         form={
-          <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+          <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
             <Card className="p-3">
             <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
               <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
@@ -465,31 +466,21 @@ export function MetodosPagoPanel({
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Tipo</label>
-                  <select
+                  <MenuSelect
+                    label="Tipo"
                     value={tipo}
-                    onChange={(e) => handleTipoChange(e.target.value as MetodoPagoTipo)}
-                    className={fieldCls}
-                  >
-                    {METODO_PAGO_TIPOS.map((t) => (
-                      <option key={t} value={t} className="bg-neutral-950">
-                        {METODO_PAGO_TIPO_LABELS[t]}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => handleTipoChange(next as MetodoPagoTipo)}
+                    options={METODO_PAGO_TIPOS.map((t) => ({ value: t, label: METODO_PAGO_TIPO_LABELS[t] }))}
+                  />
                 </div>
                 <div>
                   <label className={labelCls}>Moneda de cobro</label>
-                  <select
+                  <MenuSelect
+                    label="Moneda de cobro"
                     value={moneda}
-                    onChange={(e) => setMoneda(e.target.value as MetodoPagoMoneda)}
-                    className={fieldCls}
-                  >
-                    {METODO_PAGO_MONEDAS.map((m) => (
-                      <option key={m} value={m} className="bg-neutral-950">
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setMoneda(next as MetodoPagoMoneda)}
+                    options={METODO_PAGO_MONEDAS.map((m) => ({ value: m, label: m }))}
+                  />
                 </div>
               </div>
 
@@ -519,20 +510,15 @@ export function MetodosPagoPanel({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Banco</label>
-                    <select
+                    <MenuSelect
+                      label="Banco"
                       value={BANCOS_VE.some((b) => b.code === codigoBanco) ? codigoBanco : ""}
-                      onChange={(e) => handleBancoSelect(e.target.value)}
-                      className={fieldCls}
-                    >
-                      <option value="" className="bg-neutral-950">
-                        Seleccionar banco…
-                      </option>
-                      {BANCOS_VE.map((b) => (
-                        <option key={b.code} value={b.code} className="bg-neutral-950">
-                          {b.code} · {b.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={handleBancoSelect}
+                      options={[
+                        { value: "", label: "Seleccionar banco…" },
+                        ...BANCOS_VE.map((b) => ({ value: b.code, label: `${b.code} · ${b.name}` })),
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className={labelCls}>Cédula / RIF</label>
@@ -590,18 +576,15 @@ export function MetodosPagoPanel({
                     </div>
                     <div>
                       <label className={labelCls}>Tipo de cuenta</label>
-                      <select
+                      <MenuSelect
+                        label="Tipo de cuenta"
                         value={tipoCuenta}
-                        onChange={(e) => setTipoCuenta(e.target.value)}
-                        className={fieldCls}
-                      >
-                        <option value="Corriente" className="bg-neutral-950">
-                          Corriente
-                        </option>
-                        <option value="Ahorro" className="bg-neutral-950">
-                          Ahorro
-                        </option>
-                      </select>
+                        onChange={setTipoCuenta}
+                        options={[
+                          { value: "Corriente", label: "Corriente" },
+                          { value: "Ahorro", label: "Ahorro" },
+                        ]}
+                      />
                     </div>
                   </div>
                   <div>
@@ -757,7 +740,7 @@ export function MetodosPagoPanel({
         </div>
         }
         list={
-        <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+        <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
           <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
             <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
               Cuentas configuradas
@@ -773,10 +756,10 @@ export function MetodosPagoPanel({
               icon="bag"
               title="Sin métodos de pago configurados"
               description="Agregá tus cuentas de Pago Móvil, transferencia, Binance Pay o Zelle en '+ Nueva cuenta'."
-              className="md:min-h-0 md:flex-1"
+              className="lg:min-h-0 lg:flex-1"
             />
           ) : (
-            <ul className="space-y-2 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-1">
+            <ul className="space-y-2 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               {metodos.map((m) => {
                 const fields = extractCopyFields(m);
                 const confirming = confirmDeleteId === m.id;

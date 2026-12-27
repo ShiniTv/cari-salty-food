@@ -137,6 +137,7 @@ export function StaffHeader({
   eyebrow,
   gateLabel,
   nav = [],
+  sheetNav,
   activeId,
   onSelect,
   actions,
@@ -148,6 +149,8 @@ export function StaffHeader({
   /** Centered public-nav caption for the signed-out gate (no display type). */
   gateLabel?: string;
   nav?: StaffNavEntry[];
+  /** Mobile sheet links. Defaults to `nav`. POS uses this so the sheet does not repeat the tab bar. */
+  sheetNav?: StaffNavEntry[];
   activeId?: string;
   onSelect?: (id: string) => void;
   /** Right slot: sound, search, logout — prefer `StaffIconButton`s. */
@@ -328,15 +331,18 @@ export function StaffHeader({
           <div className="flex min-w-0 items-center gap-1 md:flex-1 md:justify-end">
             {user && (
               <span
-                className="mr-1.5 hidden min-w-0 max-w-52 truncate text-[12px] text-white/55 lg:inline"
+                className="mr-1.5 hidden shrink-0 items-baseline gap-1 text-[12px] text-white/55 lg:inline-flex"
                 title={user.email ? `${user.roleLabel} · ${user.email}` : user.roleLabel}
               >
                 <span className="text-white/80">{user.roleLabel}</span>
-                {formatStaffDisplayName(user) ? ` · ${formatStaffDisplayName(user)}` : ""}
+                {formatStaffDisplayName(user) &&
+                formatStaffDisplayName(user).toLocaleLowerCase("es") !== user.roleLabel.toLocaleLowerCase("es") ? (
+                  <span className="hidden max-w-28 truncate xl:inline">· {formatStaffDisplayName(user)}</span>
+                ) : null}
               </span>
             )}
             {actions}
-            {nav.length > 0 && (
+            {(sheetNav ?? nav).length > 0 && (
               <button
                 type="button"
                 onClick={() => setSheetOpen((o) => !o)}
@@ -408,7 +414,7 @@ export function StaffHeader({
           aria-label="Navegación"
         >
           <nav className="mx-auto w-[var(--container-wide)] flex-1 py-6" aria-label="Secciones (móvil)">
-            {nav.map((entry) => (
+            {(sheetNav ?? nav).map((entry) => (
               <div key={entry.kind === "link" ? entry.item.id : entry.id} className="mb-7 last:mb-0">
                 {entry.kind === "group" && (
                   <p className="pb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/55">

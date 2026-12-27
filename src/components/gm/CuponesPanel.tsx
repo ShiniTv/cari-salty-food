@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
+import { formatPrice } from "../../data/menu";
 import type { CuponRow, CuponTipo } from "../../lib/cupones";
 import { Badge, Card, EmptyState, MobileSplitView, Toggle, inputClass, type MobileSplitPane } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { SkeletonBlock } from "../ui/Skeletons";
 
@@ -245,7 +247,7 @@ export function CuponesPanel({ supabase, success, error: toastError }: Props) {
       formLabel="+ Nuevo"
       count={cupones.length}
       form={
-        <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+        <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
           <Card className="p-3.5">
             <div className="mb-3 border-b border-white/10 pb-2">
               <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
@@ -278,15 +280,15 @@ export function CuponesPanel({ supabase, success, error: toastError }: Props) {
                 />
               </div>
 
-              <select
-                aria-label="Tipo de descuento"
+              <MenuSelect
+                label="Tipo de descuento"
                 value={tipo}
-                onChange={(e) => setTipo(e.target.value as CuponTipo)}
-                className={`${inputClass} sm:text-[13px]`}
-              >
-                <option value="pct">% Porcentaje</option>
-                <option value="fijo">$ Monto fijo USD</option>
-              </select>
+                onChange={(next) => setTipo(next as CuponTipo)}
+                options={[
+                  { value: "pct", label: "% Porcentaje" },
+                  { value: "fijo", label: "$ Monto fijo USD" },
+                ]}
+              />
 
               <input
                 type="number"
@@ -349,7 +351,7 @@ export function CuponesPanel({ supabase, success, error: toastError }: Props) {
         </div>
       }
       list={
-        <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+        <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
         {loading ? (
           <div className="space-y-2" role="status" aria-label="Cargando cupones">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -376,7 +378,7 @@ export function CuponesPanel({ supabase, success, error: toastError }: Props) {
                           {c.codigo}
                         </span>
                         <Badge tone="orange">
-                          {c.tipo === "pct" ? `${Number(c.valor)}% OFF` : `-$${Number(c.valor).toFixed(2)}`}
+                          {c.tipo === "pct" ? `${Number(c.valor)}% OFF` : `−${formatPrice(Number(c.valor))}`}
                         </Badge>
                         {expired && <Badge tone="red">Vencido</Badge>}
                         {maxed && <Badge tone="neutral">Agotado</Badge>}
@@ -385,7 +387,7 @@ export function CuponesPanel({ supabase, success, error: toastError }: Props) {
                         {c.descripcion ? `${c.descripcion} · ` : ""}
                         Usos: {c.usos_actuales}
                         {c.max_usos != null ? `/${c.max_usos}` : ""}
-                        {Number(c.minimo_usd) > 0 ? ` · Mín. $${Number(c.minimo_usd).toFixed(2)}` : ""}
+                        {Number(c.minimo_usd) > 0 ? ` · Mín. ${formatPrice(Number(c.minimo_usd))}` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -444,14 +446,16 @@ export function CuponesPanel({ supabase, success, error: toastError }: Props) {
           <div className="mt-2 grid grid-cols-2 gap-2">
             <label className="block">
               <span className="text-[11px] uppercase tracking-wider text-white/65">Tipo</span>
-              <select
+              <MenuSelect
+                className="mt-1"
+                label="Tipo"
                 value={editing.tipo}
-                onChange={(e) => setEditing({ ...editing, tipo: e.target.value as CuponTipo })}
-                className={`${inputClass} mt-1`}
-              >
-                <option value="pct">Porcentaje</option>
-                <option value="fijo">Monto fijo</option>
-              </select>
+                onChange={(next) => setEditing({ ...editing, tipo: next as CuponTipo })}
+                options={[
+                  { value: "pct", label: "Porcentaje" },
+                  { value: "fijo", label: "Monto fijo" },
+                ]}
+              />
             </label>
             <label className="block">
               <span className="text-[11px] uppercase tracking-wider text-white/65">Valor</span>

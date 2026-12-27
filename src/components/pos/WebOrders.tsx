@@ -6,6 +6,7 @@ import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
 import type { BrandConfig } from "../../lib/brand";
 import { Badge, Card, EmptyState, Spinner, inputClass } from "../gm/ui";
+import { MenuSelect } from "../gm/MenuSelect";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffTotal } from "../staff/StaffTotal";
@@ -260,19 +261,17 @@ function WebCard({
       {pedido.tipo === "delivery" && pedido.pagado_at && (
         <label className="mt-3 block">
           <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--color-muted)]">Repartidor</span>
-          <select
+          <MenuSelect
+            className="mt-1.5"
+            label={`Repartidor de ${pedido.codigo}`}
             value={pedido.repartidor_id ?? ""}
             disabled={busy || pedido.estado === "entregado" || pedido.estado === "cancelado"}
-            onChange={(e) => void onAssign(pedido, e.target.value || null)}
-            className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-40 sm:h-9 sm:text-[13px]"
-          >
-            <option value="">Sin asignar</option>
-            {repartidores.map((r) => (
-              <option key={r.user_id} value={r.user_id}>
-                {r.display_name || "Repartidor"}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => void onAssign(pedido, next || null)}
+            options={[
+              { value: "", label: "Sin asignar" },
+              ...repartidores.map((r) => ({ value: r.user_id, label: r.display_name || "Repartidor" })),
+            ]}
+          />
           {repartidores.length === 0 && (
             <span className="mt-1 block text-[11px] text-[var(--color-muted)]">
               Todavía no hay cuentas de repartidor.

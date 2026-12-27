@@ -311,7 +311,7 @@ export function Segmented<T extends string>({
   );
 }
 
-/* ---- Mobile-first split view: List first + compact switcher on <768px, 2-col .staff-split on md+ ---- */
+/* ---- Mobile-first split view: list/form switcher below 1024px, 2-col .staff-split from lg ---- */
 export type MobileSplitPane = "list" | "form";
 
 export function MobileSplitView({
@@ -344,7 +344,7 @@ export function MobileSplitView({
       <div
         role="tablist"
         aria-label="Cambiar entre lista y formulario"
-        className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-white/10 py-2 md:hidden"
+        className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-white/10 py-1.5 lg:hidden"
       >
         <button
           type="button"
@@ -384,8 +384,8 @@ export function MobileSplitView({
       </div>
 
       <div className={`staff-split ${wide ? "staff-split-wide" : ""}`}>
-        <div className={active === "form" ? "contents md:contents" : "hidden md:contents"}>{form}</div>
-        <div className={active === "list" ? "contents md:contents" : "hidden md:contents"}>{list}</div>
+        <div className={active === "form" ? "contents lg:contents" : "hidden lg:contents"}>{form}</div>
+        <div className={active === "list" ? "contents lg:contents" : "hidden lg:contents"}>{list}</div>
       </div>
     </div>
   );

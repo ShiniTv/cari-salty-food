@@ -103,6 +103,7 @@
   --catnav-h: 2.75rem;
   --sticky-stack: calc(var(--header-h) + var(--catnav-h));
   --cart-bar-h: 5.5rem;
+  --cart-dock-h: 0px;
 }
 
 /* Light theme — Apple-like, driven by <html data-theme="light"> */

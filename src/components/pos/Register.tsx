@@ -7,9 +7,10 @@ import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { ModifierModal } from "../cart/ModifierModal";
 import { Badge, Card, EmptyState, inputClass, Spinner, Toggle } from "../gm/ui";
+import { MenuSelect } from "../gm/MenuSelect";
 import { ConfirmDialog, type ConfirmRequest } from "../gm/ConfirmDialog";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
-import { usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "./types";
+import { itemCountLabel, usd, type CatalogItem, type CatalogSnapshot, type TicketLine } from "./types";
 
 type SubmitResult = { ok: true; codigo: string; total: number } | { ok: false; error: string };
 
@@ -272,7 +273,7 @@ export function Register({
             <EmptyState icon="search" title="Sin productos" description="Probá otra categoría o limpiá la búsqueda." />
           </div>
         ) : (
-          <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:grid-cols-3 md:pb-1 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="cari-scroll-ghost mt-2 grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-1.5 overflow-y-auto overscroll-contain pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:grid-cols-3 lg:pb-1 lg:grid-cols-4 xl:grid-cols-5">
             {visible.map((item) => {
               const qty = qtyById.get(item.id) ?? 0;
               return (
@@ -312,7 +313,7 @@ export function Register({
           type="button"
           aria-label="Cerrar ticket"
           onClick={() => setTicketOpen(false)}
-          className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-sm lg:hidden"
         />
       )}
       <aside
@@ -322,10 +323,10 @@ export function Register({
         role={ticketOpen ? "dialog" : undefined}
         aria-modal={ticketOpen ? true : undefined}
         style={ticketOpen && ticketKbInset > 0 ? { bottom: ticketKbInset } : undefined}
-        className={`${ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] block max-h-[88dvh]" : "hidden"} min-h-0 focus:outline-none md:static md:flex md:h-full md:max-h-full md:overflow-hidden`}
+        className={`${ticketOpen ? "fixed inset-x-0 bottom-0 z-[80] block max-h-[88dvh]" : "hidden"} min-h-0 focus:outline-none lg:static lg:flex lg:h-full lg:max-h-full lg:overflow-hidden`}
       >
         <Card
-          className="flex max-h-[88dvh] min-h-0 flex-col overflow-hidden border-b-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] md:h-full md:max-h-full md:border-b md:py-3 md:shadow-none"
+          className="flex max-h-[88dvh] min-h-0 flex-col overflow-hidden border-b-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-lift)] lg:h-full lg:max-h-full lg:border-b lg:py-3 lg:shadow-none"
           style={ticketOpen && ticketKbInset > 0 ? { maxHeight: `calc(100dvh - ${ticketKbInset + 16}px)` } : undefined}
         >
           <header className="flex shrink-0 items-center justify-between border-b border-white/10 pb-1.5">
@@ -334,7 +335,7 @@ export function Register({
                 <CariIcon name="bag" size={16} />
               </span>
               <h2 className="text-[14px] font-bold">Pedido</h2>
-              <span className="text-[12px] tabular-nums text-white/60">{itemCount} ítems</span>
+              <span className="text-[12px] tabular-nums text-white/60">{itemCountLabel(itemCount)}</span>
             </div>
             <div className="flex items-center gap-0.5">
               {lines.length > 0 && (
@@ -361,7 +362,7 @@ export function Register({
                 onClick={() => setTicketOpen(false)}
                 aria-label="Cerrar ticket"
                 data-ticket-close="true"
-                className="inline-flex h-11 w-11 items-center justify-center text-white/75 md:hidden"
+                className="inline-flex h-11 w-11 items-center justify-center text-white/75 lg:hidden"
               >
                 <CariIcon name="x" size={16} />
               </button>
@@ -369,8 +370,8 @@ export function Register({
           </header>
 
           {/* On mobile, items + order details + payment scroll together as one fluid area so the list never collapses to 0px */}
-          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain md:flex md:flex-col md:overflow-hidden">
-          <div className="py-1.5 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+          <div className="cari-scroll-ghost min-h-0 flex-1 overflow-y-auto overscroll-contain lg:flex lg:flex-col lg:overflow-hidden">
+          <div className="py-1.5 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
             {lines.length === 0 ? (
               <div className="flex min-h-24 flex-col items-center justify-center text-center">
                 <span className="text-white/15"><CariIcon name="bag" size={24} /></span>
@@ -466,25 +467,22 @@ export function Register({
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
               {tipo === "local" &&
                 (mesas.length > 0 ? (
-                  <select
+                  <MenuSelect
+                    label="Mesa"
                     value={mesaId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
+                    onChange={(nextId) => {
                       setMesaId(nextId);
                       const found = mesas.find((m) => m.id === nextId);
                       setMesa(found ? (found.etiqueta ? `${found.numero} · ${found.etiqueta}` : String(found.numero)) : "");
                     }}
-                    aria-label="Mesa"
-                    className="h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
-                  >
-                    <option value="">Mesa (opcional)</option>
-                    {mesas.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        Mesa {m.numero}
-                        {m.etiqueta ? ` · ${m.etiqueta}` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "Mesa (opcional)" },
+                      ...mesas.map((m) => ({
+                        value: m.id,
+                        label: `Mesa ${m.numero}${m.etiqueta ? ` · ${m.etiqueta}` : ""}`,
+                      })),
+                    ]}
+                  />
                 ) : (
                   <input
                     type="text"
@@ -684,8 +682,8 @@ export function Register({
         ref={ticketTriggerRef}
         type="button"
         onClick={() => setTicketOpen(true)}
-        aria-label={`Abrir pedido, ${itemCount} ítems, total ${usd(totals.total)}${totalBs != null ? `, Bs ${formatVes(totalBs)}` : ""}`}
-        className={`${ticketOpen ? "hidden" : "flex"} fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[45] min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] md:hidden`}
+        aria-label={`Abrir pedido, ${itemCountLabel(itemCount)}, total ${usd(totals.total)}${totalBs != null ? `, Bs ${formatVes(totalBs)}` : ""}`}
+        className={`${ticketOpen ? "hidden" : "flex"} fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[45] min-h-14 items-center gap-3 bg-[var(--color-orange)] px-3.5 text-left text-black shadow-[var(--shadow-glow)] transition active:scale-[0.99] lg:hidden`}
       >
         <span className="relative flex h-9 w-9 items-center justify-center bg-black/10">
           <CariIcon name="bag" size={18} />

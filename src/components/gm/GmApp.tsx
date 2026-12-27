@@ -36,6 +36,7 @@ import { useModalLock } from "../../lib/useModalLock";
 import type { EditableItem } from "./ItemEditModal";
 import type { PaletteAction } from "./CommandPalette";
 import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, tabFromSearch, type Tab } from "./tabs";
+import { MenuSelect } from "./MenuSelect";
 import { parseModifierGroups } from "../../lib/modificadores";
 
 const ItemEditModal = lazy(() => import("./ItemEditModal").then((m) => ({ default: m.ItemEditModal })));
@@ -395,6 +396,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   const [resenaErrors, setResenaErrors] = useState<{ autor?: string; texto?: string }>({});
   const [catalogSearch, setCatalogSearch] = useState("");
   const [catalogCategory, setCatalogCategory] = useState("burgers");
+  const [menuKind, setMenuKind] = useState<"item" | "combo">("item");
   const [catalogCatOpen, setCatalogCatOpen] = useState(false);
   const [mediaSearch, setMediaSearch] = useState("");
   const [mediaAlt, setMediaAlt] = useState("");
@@ -1421,7 +1423,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           <>
             {lastSavedAt !== null && (
               <span
-                className="mr-1 hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 sm:inline-flex"
+                className="mr-1 hidden items-center gap-1.5 text-[12px] font-medium text-emerald-300/90 lg:inline-flex"
                 title={`Última acción guardada ${new Date(lastSavedAt).toLocaleTimeString("es")}`}
               >
                 <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
@@ -1466,12 +1468,54 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           {/* MENU */}
           {tab === "menu" && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="hidden shrink-0 border-b border-white/10 py-2 lg:block">
+              <Segmented
+                label="Qué se gestiona en el menú"
+                value={menuKind}
+                onChange={setMenuKind}
+                options={[
+                  { id: "item", label: "Ítems" },
+                  { id: "combo", label: "Combos" },
+                ]}
+              />
+            </div>
+            <div
+              role="tablist"
+              aria-label="Qué se gestiona en el menú"
+              className="grid shrink-0 grid-cols-2 border-b border-white/10 lg:hidden"
+            >
+              {(
+                [
+                  { id: "item", label: "Ítems" },
+                  { id: "combo", label: "Combos" },
+                ] as const
+              ).map((kind) => {
+                const active = menuKind === kind.id;
+                return (
+                  <button
+                    key={kind.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setMenuKind(kind.id)}
+                    className={`min-h-11 border-b-2 text-[13px] font-semibold transition ${
+                      active
+                        ? "border-[var(--color-orange)] text-[var(--color-orange)]"
+                        : "border-transparent text-white/65"
+                    }`}
+                  >
+                    {kind.label}
+                  </button>
+                );
+              })}
+            </div>
+            {menuKind === "item" ? (
             <MobileSplitView
               listLabel="Catálogo"
               formLabel="+ Nuevo ítem"
               count={items.length}
               form={
-                <div className="md:min-h-0 md:overflow-hidden">
+                <div className="lg:min-h-0 lg:overflow-hidden">
                 <Card className="p-3">
                 <div className="mb-2 border-b border-white/10 pb-2">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nuevo ítem</h2>
@@ -1521,17 +1565,13 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </label>
                     <label className="col-span-2 block">
                       <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Categoría</span>
-                    <select
+                    <MenuSelect
+                      className="col-span-2"
+                      label="Categoría"
                       value={newItem.categoria}
-                      onChange={(e) => setNewItem({ ...newItem, categoria: e.target.value })}
-                      className={`${compactField} col-span-2`}
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(categoria) => setNewItem({ ...newItem, categoria })}
+                      options={categories.map((c) => ({ value: c.id, label: c.nombre }))}
+                    />
                     </label>
                     <label className="col-span-2 block">
                       <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Descripción</span>
@@ -1594,7 +1634,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
               list={
-              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+              <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
               <div className="flex shrink-0 items-center gap-2">
                 <label className="relative min-w-0 flex-1">
                   <span className="sr-only">Buscar ítem</span>
@@ -1627,7 +1667,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   aria-label={`Categoría: ${activeCatalogCategory.nombre}`}
                   title={activeCatalogCategory.nombre}
                   onClick={() => setCatalogCatOpen(true)}
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center border border-white/10 bg-[var(--color-panel)] text-white/70 transition hover:border-white/25 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center border border-white/10 bg-[var(--color-panel)] text-white/70 transition hover:border-white/25 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 sm:w-10"
                 >
                   <CariIcon name="grid" size={17} />
                 </button>
@@ -1646,7 +1686,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   />
                 </div>
               ) : (
-              <div className="mt-2 space-y-5 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+              <div className="mt-2 space-y-5 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
 
               {catalogSections.map(({ cat, list, total }) => {
                 return (
@@ -1689,7 +1729,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                     <ul className="border border-white/10">
                       {list.map((item) => (
-                        <li key={item.id} className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-1.5 last:border-b-0 sm:flex-nowrap sm:gap-2.5">
+                        <li key={item.id} className="border-b border-white/[0.06] last:border-b-0">
+                          <div className="flex items-center gap-2 px-2 py-2 sm:gap-2.5">
                           <div className="relative shrink-0">
                             <PhotoPicker
                               image={item.image}
@@ -1704,22 +1745,17 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold leading-tight text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                                value={item.title}
-                                onChange={(e) =>
-                                  setItems((prev) =>
-                                    prev.map((i) => (i.id === item.id ? { ...i, title: e.target.value } : i)),
-                                  )
-                                }
-                                onBlur={(e) => saveItemPatch(item, { title: e.target.value })}
-                              />
-                              {item.disponible === false && <Badge tone="red">No disp.</Badge>}
-                              {item.destacado && <Badge tone="orange">Dest.</Badge>}
-                              {item.nuevo && <Badge tone="blue">Nuevo</Badge>}
-                            </div>
-                            <div className="mt-0.5 flex items-center gap-2">
+                            <input
+                              className="w-full min-w-0 bg-transparent text-[13px] font-semibold leading-tight text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                              value={item.title}
+                              onChange={(e) =>
+                                setItems((prev) =>
+                                  prev.map((i) => (i.id === item.id ? { ...i, title: e.target.value } : i)),
+                                )
+                              }
+                              onBlur={(e) => saveItemPatch(item, { title: e.target.value })}
+                            />
+                            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
                               <label className="relative">
                                 <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] text-white/35">
                                   $
@@ -1730,8 +1766,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                                   step="0.1"
                                   min="0"
                                   aria-label={`Precio de ${item.title}`}
-                                  className="h-7 w-[4.25rem] border border-white/10 bg-black/40 pl-4 pr-1 text-[12px] tabular-nums text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
-                                  defaultValue={item.price}
+                                  className="h-8 w-[4.25rem] border border-white/10 bg-black/40 pl-4 pr-1 text-[12px] tabular-nums text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-7"
+                                  defaultValue={item.price.toFixed(2)}
                                   onBlur={(e) => {
                                     const next = Number(e.target.value);
                                     if (!Number.isFinite(next) || next < 0 || next === item.price) return;
@@ -1742,7 +1778,10 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                                   }}
                                 />
                               </label>
-                              <span className="text-[10px] tabular-nums text-white/25">#{item.orden}</span>
+                              <span className="text-[10px] tabular-nums text-white/35">#{item.orden}</span>
+                              {item.disponible === false && <Badge tone="red">No disp.</Badge>}
+                              {item.destacado && <Badge tone="orange">Dest.</Badge>}
+                              {item.nuevo && <Badge tone="blue">Nuevo</Badge>}
                             </div>
                           </div>
                           <Toggle
@@ -1750,11 +1789,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                             label={`Disponible: ${item.title}`}
                             onChange={() => saveItemPatch(item, { disponible: item.disponible === false })}
                           />
-                          <div className="flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
+                          <div className="flex shrink-0 items-center gap-0.5">
                             <IconButton size="sm" label="Editar ítem" onClick={() => setEditItem(toEditable(item))}>
                               <Icon name="edit" className="h-3.5 w-3.5" />
                             </IconButton>
-                            <div className={`${accionesItemId === item.id ? "flex" : "hidden"} items-center gap-0.5 sm:flex`}>
+                            <div className="hidden items-center gap-0.5 lg:flex">
                             <IconButton size="sm" label="Mover arriba" onClick={() => void moveItem(item, "up")}>
                               <Icon name="up" className="h-3.5 w-3.5" />
                             </IconButton>
@@ -1778,13 +1817,38 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                             </div>
                             <button
                               type="button"
-                              className="inline-flex h-8 items-center px-2 text-[11px] font-semibold text-white/70 sm:hidden"
+                              className="inline-flex h-10 min-w-10 items-center justify-center px-1.5 text-[11px] font-semibold text-white/70 lg:hidden"
                               aria-expanded={accionesItemId === item.id}
                               onClick={() => setAccionesItemId((id) => (id === item.id ? null : item.id))}
                             >
                               Más
                             </button>
                           </div>
+                          </div>
+                          {accionesItemId === item.id && (
+                            <div className="flex items-center justify-end gap-0.5 px-2 pb-2 lg:hidden">
+                              <IconButton size="sm" label="Mover arriba" onClick={() => void moveItem(item, "up")}>
+                                <Icon name="up" className="h-3.5 w-3.5" />
+                              </IconButton>
+                              <IconButton size="sm" label="Mover abajo" onClick={() => void moveItem(item, "down")}>
+                                <Icon name="down" className="h-3.5 w-3.5" />
+                              </IconButton>
+                              <IconButton size="sm" label="Duplicar ítem" onClick={() => void duplicateItem(item)}>
+                                <Icon name="copy" className="h-3.5 w-3.5" />
+                              </IconButton>
+                              <IconButton
+                                size="sm"
+                                label={item.destacado ? "Quitar destacado" : "Destacar"}
+                                variant={item.destacado ? "primary" : "ghost"}
+                                onClick={() => saveItemPatch(item, { destacado: !item.destacado })}
+                              >
+                                <Icon name="star" className="h-3.5 w-3.5" />
+                              </IconButton>
+                              <IconButton size="sm" label="Eliminar ítem" variant="danger" onClick={() => askDeleteItem(item)}>
+                                <Icon name="trash" className="h-3.5 w-3.5" />
+                              </IconButton>
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -1853,11 +1917,11 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
             />
-            {supabase && (
-              <Suspense fallback={null}>
+            ) : supabase ? (
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
                 <CombosPanel supabase={supabase} items={items} categories={categories} success={success} error={error} />
               </Suspense>
-            )}
+            ) : null}
             </div>
           )}
 
@@ -1885,7 +1949,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               formLabel="+ Nueva promo"
               count={promos.length}
               form={
-                <div className="md:min-h-0 md:overflow-hidden">
+                <div className="lg:min-h-0 lg:overflow-hidden">
                   <Card className="p-3">
                   <div className="mb-2 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva promo</h2>
@@ -1982,7 +2046,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
               list={
-              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+              <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
                 <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Promos</h2>
                   <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
@@ -2000,7 +2064,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                   </div>
                 ) : (
-                  <ul className="border border-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+                  <ul className="border border-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
                     {promos.map((p) => {
                       const st = promoStatus(p);
                       return (
@@ -2068,9 +2132,17 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           )}
 
           {tab === "clientes" && supabase && (
-            <Suspense fallback={<GmSplitPanelSkeleton />}>
-              <ClientesPanel supabase={supabase} />
-            </Suspense>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <ClientesPanel
+                  supabase={supabase}
+                  onOpenPedido={(codigo) => {
+                    setPedidoFocus(codigo);
+                    selectTab("pedidos");
+                  }}
+                />
+              </Suspense>
+            </div>
           )}
 
           {tab === "equipo" && supabase && (
@@ -2123,8 +2195,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               formLabel="+ Subir"
               count={media.length}
               form={
-              <div className="md:min-h-0">
-                <Card className="flex flex-col p-3 md:h-full md:min-h-0">
+              <div className="lg:min-h-0">
+                <Card className="flex flex-col p-3 lg:h-full lg:min-h-0">
                   <div className="mb-3 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Subir archivo</h2>
                     <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">JPG, PNG, WebP, AVIF o MP4 · máx 50MB</p>
@@ -2186,7 +2258,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
               list={
-              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+              <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
                 <div className="flex shrink-0 items-center gap-2">
                   <label className="relative min-w-0 flex-1">
                     <span className="sr-only">Buscar archivo</span>
@@ -2233,7 +2305,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-2 grid auto-rows-min grid-cols-2 content-start gap-1.5 sm:grid-cols-3 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3 lg:grid-cols-4">
+                  <div className="mt-2 grid auto-rows-min grid-cols-2 content-start gap-1.5 sm:grid-cols-3 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3 lg:grid-cols-4">
                     {mediaVisible.map((m) => {
                       const label = (m.alt || m.path).split("/").pop() || m.path;
                       return (
@@ -2288,7 +2360,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               formLabel="+ Nueva reseña"
               count={resenas.length}
               form={
-              <div className="md:min-h-0 md:overflow-hidden">
+              <div className="lg:min-h-0 lg:overflow-hidden">
                 <Card className="p-3">
                   <div className="mb-2 border-b border-white/10 pb-2">
                     <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva reseña</h2>
@@ -2373,7 +2445,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
               list={
-              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+              <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
                 <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Reseñas</h2>
                   <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/55">
@@ -2391,7 +2463,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     </div>
                   </div>
                 ) : (
-                  <ul className="border border-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+                  <ul className="border border-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
                     {resenas.map((r) => (
                       <li
                         key={r.id}
@@ -2463,7 +2535,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               listLabel="Fotos"
               formLabel="Horario y textos"
               form={
-              <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+              <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
                 <Card className="p-3">
                   <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                     <div>
@@ -2502,33 +2574,23 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         Desde
                       </span>
-                      <select
-                        className={compactField}
+                      <MenuSelect
+                        label="Desde"
                         value={horarioParts.startDay}
-                        onChange={(e) => updateHorario({ startDay: e.target.value as DayCode })}
-                      >
-                        {DAY_OPTIONS.map((d) => (
-                          <option key={d.code} value={d.code} className="bg-[#141414] text-white">
-                            {d.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(startDay) => updateHorario({ startDay: startDay as DayCode })}
+                        options={DAY_OPTIONS.map((d) => ({ value: d.code, label: d.label }))}
+                      />
                     </label>
                     <label className="block min-w-0">
                       <span className="mb-1 block text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
                         Hasta
                       </span>
-                      <select
-                        className={compactField}
+                      <MenuSelect
+                        label="Hasta"
                         value={horarioParts.endDay}
-                        onChange={(e) => updateHorario({ endDay: e.target.value as DayCode })}
-                      >
-                        {DAY_OPTIONS.map((d) => (
-                          <option key={d.code} value={d.code} className="bg-[#141414] text-white">
-                            {d.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(endDay) => updateHorario({ endDay: endDay as DayCode })}
+                        options={DAY_OPTIONS.map((d) => ({ value: d.code, label: d.label }))}
+                      />
                     </label>
                     <label className="block min-w-0">
                       <span className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
@@ -2615,7 +2677,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </div>
               }
               list={
-              <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+              <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
                 <div className="mb-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Categorías · Inicio</h2>
                   <div className="flex items-center gap-1.5">
@@ -2644,7 +2706,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                   </div>
                 </div>
 
-                <div className="md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+                <div className="lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
                   <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
                     {[...categories]
                       .sort((a, b) => a.orden - b.orden)
@@ -2671,7 +2733,18 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                               aria-label={`Cambiar foto de ${cat.nombre}`}
                             >
                               {display && (
-                                <img src={display} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                                <img
+                                  src={display}
+                                  alt=""
+                                  loading="lazy"
+                                  className="absolute inset-0 h-full w-full object-cover"
+                                  onError={(event) => {
+                                    const fallback = resolveMediaSrc(CAT_PHOTO_FALLBACK[cat.id] || "/media/burger-bacon.jpg");
+                                    if (fallback && event.currentTarget.getAttribute("src") !== fallback) {
+                                      event.currentTarget.src = fallback;
+                                    }
+                                  }}
+                                />
                               )}
                               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
                               <span className="absolute inset-x-0 bottom-0 p-2">

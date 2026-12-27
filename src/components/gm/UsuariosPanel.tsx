@@ -4,6 +4,7 @@ import type { Database } from "../../lib/supabase/client";
 import { ROLE_LABELS, ROUTE_LABELS, STAFF_ROLES, homeRouteForRole, type StaffRole } from "../../lib/roles";
 import { suggestPassword, type StaffUserRow } from "../../lib/staffUsers";
 import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner } from "./ui";
+import { MenuSelect, menuSelectCompactClass } from "./MenuSelect";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
@@ -240,7 +241,7 @@ export function UsuariosPanel({
       formLabel="+ Nueva cuenta"
       count={users.length}
       form={
-        <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain">
+        <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
           <Card className="p-3">
             <div className="mb-3 border-b border-white/10 pb-2">
               <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva cuenta</h2>
@@ -289,18 +290,13 @@ export function UsuariosPanel({
                   <Icon name="refresh" className="h-3.5 w-3.5" />
                 </IconButton>
               </div>
-              <select
+              <MenuSelect
+                className="col-span-2"
+                label="Rol"
                 value={role}
-                onChange={(e) => setRole(e.target.value as StaffRole)}
-                aria-label="Rol"
-                className={`${compactField} col-span-2`}
-              >
-                {STAFF_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setRole(next as StaffRole)}
+                options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+              />
               <p className="col-span-2 text-[11px] leading-snug text-white/60">{ROLE_HINTS[role]}</p>
 
               {formError && (
@@ -354,7 +350,7 @@ export function UsuariosPanel({
         </div>
       }
       list={
-        <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+        <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
           <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
             <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
               Equipo
@@ -380,7 +376,7 @@ export function UsuariosPanel({
               <p className="mt-1 text-[12px] text-white/60">Creá la primera en "+ Nueva cuenta".</p>
             </div>
           ) : (
-            <ul className="border border-white/10 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-3">
+            <ul className="border border-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-3">
               {users.map((user) => {
                 const userRole = (STAFF_ROLES as readonly string[]).includes(user.role)
                   ? (user.role as StaffRole)
@@ -463,21 +459,17 @@ export function UsuariosPanel({
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center justify-end gap-1.5">
-                      <select
+                      <MenuSelect
                         id={`role-${user.user_id}`}
+                        className="min-w-[9.5rem] flex-1 sm:flex-none"
+                        label={`Rol de ${user.email}`}
+                        title={isSelf ? "No podés cambiar tu propio rol" : `Rol de ${user.email}`}
                         value={userRole}
                         disabled={isSelf || busyId === user.user_id}
-                        onChange={(e) => askChangeRole(user, e.target.value as StaffRole)}
-                        title={isSelf ? "No podés cambiar tu propio rol" : `Rol de ${user.email}`}
-                        aria-label={`Rol de ${user.email}`}
-                        className="h-10 min-w-[9.5rem] flex-1 border border-white/15 bg-black/40 px-2.5 text-base text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:flex-none sm:text-[12px]"
-                      >
-                        {STAFF_ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {ROLE_LABELS[r]}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(next) => askChangeRole(user, next as StaffRole)}
+                        buttonClassName={`${menuSelectCompactClass} sm:w-[9.5rem]`}
+                        options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+                      />
                       <IconButton
                         size="sm"
                         label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}

@@ -4,6 +4,7 @@ import type { ModifierGroup } from "../../lib/modificadores";
 import { useModalLock } from "../../lib/useModalLock";
 import { ModificadoresEditor } from "./ModificadoresEditor";
 import { inputClass, labelClass, Toggle, Spinner } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 
 export type EditableItem = {
   id: string;
@@ -138,17 +139,13 @@ export function ItemEditModal({
             </label>
             <label className="block">
               <span className={labelClass}>Categoría</span>
-              <select
-                className={`${inputClass} mt-1.5`}
+              <MenuSelect
+                className="mt-1.5"
+                label="Categoría"
                 value={draft.category}
-                onChange={(e) => set("category", e.target.value as MenuCategoryId)}
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => set("category", next as MenuCategoryId)}
+                options={categories.map((c) => ({ value: c.id, label: c.nombre }))}
+              />
             </label>
           </div>
 

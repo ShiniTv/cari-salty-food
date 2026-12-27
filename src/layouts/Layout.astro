@@ -254,8 +254,16 @@ const restaurantLd = {
       body:not(.cari-cart-active):not(.cari-order-bar-active) .cari-toast {
         bottom: max(1.25rem, env(safe-area-inset-bottom));
       }
-      body.cari-cart-active.cari-order-bar-active .cari-toast {
-        bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + var(--cart-bar-h, 5.5rem) + 4.25rem);
+      body.cari-cart-active .cari-toast,
+      body.cari-order-bar-active .cari-toast {
+        bottom: calc(var(--cart-dock-h, 5.5rem) + 0.65rem);
+      }
+      body.cari-cart-active #main,
+      body.cari-order-bar-active #main {
+        padding-bottom: var(--cart-dock-h, 6.5rem);
+      }
+      html {
+        scroll-padding-bottom: var(--cart-dock-h, 0px);
       }
       .cari-toast.cari-toast-visible {
         opacity: 1;

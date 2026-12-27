@@ -15,6 +15,7 @@ import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
 import { cajaAuthHeaders } from "../../lib/cajaPinClient";
 import { CajaArqueoSkeleton } from "../ui/Skeletons";
+import { formatPrice } from "../../data/menu";
 
 const btnPrimary =
   "inline-flex min-h-10 items-center justify-center bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45";
@@ -54,7 +55,7 @@ function diffTone(diff: number): "green" | "orange" | "red" {
 
 function diffLabel(diff: number): string {
   if (Math.abs(diff) < 0.01) return "Cuadrado";
-  return diff > 0 ? `Sobrante +$${diff.toFixed(2)}` : `Faltante -$${Math.abs(diff).toFixed(2)}`;
+  return diff > 0 ? `Sobrante +${formatPrice(diff)}` : `Faltante -${formatPrice(Math.abs(diff))}`;
 }
 
 export function CajaArqueo({ supabase }: Props) {
@@ -316,7 +317,7 @@ export function CajaArqueo({ supabase }: Props) {
             <input
               type="text"
               maxLength={300}
-              placeholder="Ej: Turno tarde, billetes pequeños para vuelto"
+              placeholder="Ej: vuelto para la tarde"
               value={openNotas}
               onChange={(e) => setOpenNotas(e.target.value)}
               className={`${inputClass} mt-1`}
@@ -338,7 +339,7 @@ export function CajaArqueo({ supabase }: Props) {
                 Fondo inicial
               </p>
               <p className="mt-1 font-display text-[17px] tabular-nums text-white">
-                ${Number(turno.fondo_usd || 0).toFixed(2)}
+                {formatPrice(Number(turno.fondo_usd || 0))}
               </p>
               {Number(turno.fondo_ves || 0) > 0 && (
                 <p className="text-[11px] tabular-nums text-white/45">
@@ -351,7 +352,7 @@ export function CajaArqueo({ supabase }: Props) {
                 Ventas cobradas
               </p>
               <p className="mt-1 font-display text-[17px] tabular-nums text-white">
-                ${(arqueo?.ventas_usd ?? 0).toFixed(2)}
+                {formatPrice(arqueo?.ventas_usd ?? 0)}
               </p>
               <p className="text-[11px] text-white/45">
                 {arqueo?.total_pedidos ?? 0} pedido{(arqueo?.total_pedidos ?? 0) === 1 ? "" : "s"}
@@ -362,7 +363,7 @@ export function CajaArqueo({ supabase }: Props) {
                 Esperado total
               </p>
               <p className="mt-1 font-display text-[17px] tabular-nums text-[var(--color-orange)]">
-                ${(arqueo?.total_esperado_usd ?? 0).toFixed(2)}
+                {formatPrice(arqueo?.total_esperado_usd ?? 0)}
               </p>
               <p className="text-[11px] text-white/45">Fondo + cobros</p>
             </div>
@@ -371,7 +372,7 @@ export function CajaArqueo({ supabase }: Props) {
                 Contado actual
               </p>
               <p className="mt-1 font-display text-[17px] tabular-nums text-white">
-                ${liveContadoUsd.toFixed(2)}
+                {formatPrice(liveContadoUsd)}
               </p>
               <div className="mt-0.5">
                 <Badge tone={diffTone(liveDiffUsd)}>{diffLabel(liveDiffUsd)}</Badge>
@@ -410,7 +411,7 @@ export function CajaArqueo({ supabase }: Props) {
                       <p className="text-[11px] text-white/40">
                         {line.count} cobro{line.count === 1 ? "" : "s"}
                         {line.metodo === "efectivo_usd" && Number(turno.fondo_usd) > 0
-                          ? ` · incluye fondo $${Number(turno.fondo_usd).toFixed(2)}`
+                          ? ` · incluye fondo ${formatPrice(Number(turno.fondo_usd))}`
                           : ""}
                         {line.metodo === "efectivo_ves" && Number(turno.fondo_ves) > 0
                           ? ` · incluye fondo Bs ${Number(turno.fondo_ves).toFixed(2)}`
@@ -422,10 +423,10 @@ export function CajaArqueo({ supabase }: Props) {
                       <span className="text-white/40 sm:hidden">Esperado: </span>
                       {isVes
                         ? `Bs ${line.esperado.toFixed(2)}`
-                        : `$${line.esperado.toFixed(2)}`}
+                        : formatPrice(line.esperado)}
                       {isVes && line.esperado_usd > 0 && (
                         <span className="ml-1 text-[11px] text-white/40">
-                          (≈${line.esperado_usd.toFixed(2)})
+                          (≈{formatPrice(line.esperado_usd)})
                         </span>
                       )}
                     </div>
@@ -456,7 +457,7 @@ export function CajaArqueo({ supabase }: Props) {
                       ) : (
                         <span className={diff > 0 ? "text-amber-300" : "text-red-300"}>
                           {diff > 0 ? "+" : "-"}
-                          {isVes ? `Bs ${Math.abs(diff).toFixed(2)}` : `$${Math.abs(diff).toFixed(2)}`}
+                          {isVes ? `Bs ${Math.abs(diff).toFixed(2)}` : formatPrice(Math.abs(diff))}
                         </span>
                       )}
                     </div>
@@ -555,10 +556,10 @@ export function CajaArqueo({ supabase }: Props) {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] tabular-nums">
                       <span className="text-white/70">
-                        Esp. ${Number(h.total_esperado_usd ?? 0).toFixed(2)}
+                        Esp. {formatPrice(Number(h.total_esperado_usd ?? 0))}
                       </span>
                       <span className="font-medium text-white">
-                        Cont. ${Number(h.total_contado_usd ?? 0).toFixed(2)}
+                        Cont. {formatPrice(Number(h.total_contado_usd ?? 0))}
                       </span>
                       <Badge tone={diffTone(diff)}>{diffLabel(diff)}</Badge>
                     </div>

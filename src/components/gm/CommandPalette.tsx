@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MenuCategory, MenuItem } from "../../data/menu";
+import { formatPrice, type MenuCategory, type MenuItem } from "../../data/menu";
 import { useModalLock } from "../../lib/useModalLock";
 import { TAB_ITEMS, type Tab } from "./tabs";
 import { Icon } from "./ui";
@@ -110,7 +110,7 @@ export function CommandPalette({
         group: "Ítems",
         label: i.title,
         sublabel: categories.find((c) => c.id === i.category)?.nombre || i.category,
-        badge: `$${i.price}`,
+        badge: formatPrice(i.price),
         action: { kind: "item", item: i },
       });
     }

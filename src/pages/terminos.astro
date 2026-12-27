@@ -28,7 +28,7 @@ import { SITE } from "../data/site";
   <section>
     <h2>Delivery y pick-up</h2>
     <p>
-      {SITE.deliveryNote}. Las zonas, tiempos y costos de envío se confirman al pedir. Pick-up en
+      {SITE.deliveryNote}. Las zonas, tiempos y costos de envío se confirman al pedir. Pick-up en{" "}
       {SITE.address}, {SITE.city}. Horarios: {SITE.hoursPlaceholder}.
     </p>
   </section>
@@ -37,7 +37,7 @@ import { SITE } from "../data/site";
     <h2>Pagos</h2>
     <p>
       Los medios de pago se indican al confirmar. Si subís un comprobante al portal del pedido, se
-      usa solo para validar el cobro. Un pedido no se considera cerrado hasta la confirmación de
+      usa solo para validar el cobro. Un pedido no se considera cerrado hasta la confirmación de{" "}
       {SITE.name}.
     </p>
   </section>
@@ -55,9 +55,9 @@ import { SITE } from "../data/site";
     <h2>Contacto</h2>
     <p>
       <a href={SITE.whatsappUrl} target="_blank" rel="noopener">WhatsApp {SITE.whatsappDisplay}</a>
-      ·
+      {" · "}
       <a href={SITE.instagramUrl} target="_blank" rel="noopener">{SITE.instagramHandle}</a>
-      ·
+      {" · "}
       <a href="/contacto">Contacto</a>.
     </p>
   </section>

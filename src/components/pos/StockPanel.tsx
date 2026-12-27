@@ -74,7 +74,7 @@ export function StockPanel({ supabase }: { supabase: SupabaseClient<Database> })
   }
 
   return (
-    <section className="mt-3 border border-white/10 bg-[var(--color-panel)] p-3">
+    <section className="border border-white/10 bg-[var(--color-panel)] p-3">
       <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Inventario</h2>
       <p className="mt-1 text-[12px] text-white/55">
         Existencia de los ítems con control de stock. La merma descuenta una unidad.

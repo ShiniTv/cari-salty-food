@@ -603,7 +603,7 @@ function SalonDesk({ session }: { session: StaffSession }) {
                                 </span>
                               </>
                             ) : (
-                              <span className="text-[12px] text-white/35">
+                              <span className="text-[12px] text-white/70">
                                 {mesa.capacidad ? `${mesa.capacidad} personas` : "Disponible"}
                               </span>
                             )}

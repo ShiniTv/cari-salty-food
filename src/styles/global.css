@@ -152,7 +152,7 @@ select {
   min-width: 0;
   flex-shrink: 0;
 }
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .staff-split {
     display: grid;
     grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
@@ -176,16 +176,11 @@ select {
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
-@media (min-width: 768px) {
-  .staff-pos-split {
-    grid-template-columns: minmax(0, 1fr) min(22rem, 34%);
-    grid-template-rows: none;
-    gap: 0.75rem;
-  }
-}
 @media (min-width: 1024px) {
   .staff-pos-split {
     grid-template-columns: minmax(0, 1fr) min(24rem, 32%);
+    grid-template-rows: none;
+    gap: 0.75rem;
   }
 }
 .staff-kds {

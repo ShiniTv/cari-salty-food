@@ -10,8 +10,10 @@ import { printPedidoTicket } from "../../lib/printTicket";
 import { orderUsdtAmount } from "../pos/types";
 import { mapsDirectionsUrl } from "../../lib/geo";
 import { hasDestinoPin } from "../../lib/reparto";
+import { formatPrice } from "../../data/menu";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner } from "./ui";
+import { MenuSelect, menuSelectCompactClass } from "./MenuSelect";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffIconButton } from "../staff/StaffHeader";
@@ -132,9 +134,9 @@ function waNumber(phone: string): string {
 
 function buildWaText(p: PedidoRow): string {
   const lines = parseLines(p)
-    .map((l) => `• ${l.qty}× ${l.title || l.id} — ${((l.price || 0) * (l.qty || 0)).toFixed(2)}$`)
+    .map((l) => `• ${l.qty}× ${l.title || l.id} — ${formatPrice((l.price || 0) * (l.qty || 0))}`)
     .join("\n");
-  const total = `Total: ${pedidoTotalUsd(p).toFixed(2)}$`;
+  const total = `Total: ${formatPrice(pedidoTotalUsd(p))}`;
   const bs = p.total_bs != null ? ` (≈ ${formatVes(p.total_bs)} Bs)` : "";
   const tipo = TIPO_LABELS[p.tipo ?? ""] ?? "Delivery";
   const extra = [
@@ -685,34 +687,38 @@ export function PedidosDesk({
               return (
                 <li key={p.id}>
                   <Card className={`overflow-hidden ${isNuevo && !open ? "border-[var(--color-orange)]/30" : ""}`}>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+                    <div className="flex flex-col gap-2 p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:p-3">
                       <button
                         type="button"
                         onClick={() => setOpenId(open ? null : p.id)}
                         aria-expanded={open}
                         aria-controls={`pedido-${p.id}`}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                        className="flex min-w-0 flex-1 items-start justify-between gap-3 text-left sm:items-center"
                       >
-                        <span className="font-display text-[15px] uppercase leading-none tracking-tight text-white">
-                          {p.codigo}
+                        <span className="min-w-0">
+                          <span className="block whitespace-nowrap font-display text-[15px] uppercase leading-none tracking-tight text-white">
+                            {p.codigo}
+                          </span>
+                          <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <Badge tone={ESTADO_TONE[p.estado] || "neutral"}>
+                              {ESTADO_CHIP[p.estado as PedidoEstado] || p.estado}
+                            </Badge>
+                            <span className="text-[12px] text-white/55">{TIPO_LABELS[p.tipo ?? ""] ?? "Delivery"}</span>
+                            <span className="inline-flex items-center gap-1 text-[12px] tabular-nums text-white/45">
+                              <CariIcon name="clock" size={13} />
+                              {formatPedidoWhen(p.created_at)}
+                            </span>
+                          </span>
                         </span>
-                        <Badge tone={ESTADO_TONE[p.estado] || "neutral"}>
-                          {ESTADO_CHIP[p.estado as PedidoEstado] || p.estado}
-                        </Badge>
-                        <span className="text-[12px] text-white/40">{TIPO_LABELS[p.tipo ?? ""] ?? "Delivery"}</span>
+                        <StaffTotal
+                          usdAmount={usdTotal}
+                          tasa={usdVes}
+                          storedBs={p.total_bs}
+                          usdClassName="font-display text-[15px] leading-none text-[var(--color-orange)] tabular-nums"
+                          bsClassName="mt-0.5 text-[11px] font-semibold tabular-nums text-white/65"
+                        />
                       </button>
-                      <span className="inline-flex items-center gap-1 text-[12px] tabular-nums text-white/40">
-                        <CariIcon name="clock" size={13} />
-                        {formatPedidoWhen(p.created_at)}
-                      </span>
-                      <StaffTotal
-                        usdAmount={usdTotal}
-                        tasa={usdVes}
-                        storedBs={p.total_bs}
-                        usdClassName="font-display text-base leading-none text-[var(--color-orange)] tabular-nums"
-                        bsClassName="mt-0.5 text-[12px] font-semibold tabular-nums text-white/70"
-                      />
-                      <div className="flex items-center gap-1">
+                      <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:flex-nowrap">
                         {p.telefono && (
                           <a
                             href={wa(p)}
@@ -720,7 +726,7 @@ export function PedidosDesk({
                             rel="noopener noreferrer"
                             aria-label={`WhatsApp ${p.codigo}`}
                             title="WhatsApp"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
+                            className="inline-flex h-9 w-9 items-center justify-center text-[var(--color-muted)] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:w-8"
                           >
                             <CariIcon name="chat" size={16} />
                           </a>
@@ -740,29 +746,26 @@ export function PedidosDesk({
                                   setCobrandoId(p.id);
                                 } else void setEstado(p, step.estado);
                               }}
-                              className="min-h-10 bg-[var(--color-orange)] px-2.5 text-[12px] font-bold text-black disabled:opacity-40"
+                              className="min-h-9 bg-[var(--color-orange)] px-2.5 text-[12px] font-bold text-black disabled:opacity-40 sm:min-h-8"
                             >
                               {blocked ? "Asigná repartidor" : step.label}
                             </button>
                           );
                         })()}
-                        <select
-                          aria-label={`Estado de ${p.codigo}`}
+                        <MenuSelect
+                          label={`Estado de ${p.codigo}`}
                           value={p.estado}
-                          onChange={(e) => void setEstado(p, e.target.value as PedidoEstado)}
-                          className="h-10 max-w-[10.5rem] border border-white/15 bg-black/40 px-2 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-8 sm:text-[12px]"
-                        >
-                          {PEDIDO_ESTADOS.map((s) => (
-                            <option key={s} value={s}>
-                              {ESTADO_LABELS[s]}
-                            </option>
-                          ))}
-                        </select>
+                          disabled={changingId === p.id}
+                          onChange={(next) => void setEstado(p, next as PedidoEstado)}
+                          options={PEDIDO_ESTADOS.map((estado) => ({ value: estado, label: ESTADO_LABELS[estado] }))}
+                          className="min-w-[11.5rem] flex-1 sm:w-[12.5rem] sm:flex-none"
+                          buttonClassName={menuSelectCompactClass}
+                        />
                       </div>
                     </div>
 
                     {open && (
-                      <div className="border-t border-white/10 bg-black/20 p-3.5 md:hidden">
+                      <div className="border-t border-white/10 bg-black/20 p-3.5 lg:hidden">
                         {cobrandoId === p.id && (
                           <div className="mb-3">
                             <CobroPanel
@@ -795,7 +798,7 @@ export function PedidosDesk({
                                 {l.notes && <span className="ml-2 text-[12px] text-amber-300/80">({l.notes})</span>}
                               </span>
                               <span className="shrink-0 tabular-nums text-white/50">
-                                ${((l.price || 0) * (l.qty || 0)).toFixed(2)}
+                                {formatPrice((l.price || 0) * (l.qty || 0))}
                               </span>
                             </li>
                           ))}
@@ -851,24 +854,27 @@ export function PedidosDesk({
                         {p.tipo === "delivery" && (
                           <label className="mt-3 block max-w-md">
                             <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">Repartidor</span>
-                            <select
-                              value={p.repartidor_id ?? ""}
-                              disabled={
-                                changingId === p.id ||
-                                !p.pagado_at ||
-                                p.estado === "entregado" ||
-                                p.estado === "cancelado"
-                              }
-                              onChange={(e) => void asignarRepartidor(p, e.target.value || null)}
-                              className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-40 sm:h-9 sm:text-[13px]"
-                            >
-                              <option value="">Sin asignar</option>
-                              {repartidores.map((r) => (
-                                <option key={r.user_id} value={r.user_id}>
-                                  {r.display_name || "Repartidor"}
-                                </option>
-                              ))}
-                            </select>
+                            <div className="mt-1.5">
+                              <MenuSelect
+                                label={`Repartidor de ${p.codigo}`}
+                                value={p.repartidor_id ?? ""}
+                                disabled={
+                                  changingId === p.id ||
+                                  !p.pagado_at ||
+                                  p.estado === "entregado" ||
+                                  p.estado === "cancelado"
+                                }
+                                onChange={(next) => void asignarRepartidor(p, next || null)}
+                                options={[
+                                  { value: "", label: "Sin asignar" },
+                                  ...repartidores.map((r) => ({
+                                    value: r.user_id,
+                                    label: r.display_name || "Repartidor",
+                                  })),
+                                ]}
+                                buttonClassName={menuSelectCompactClass}
+                              />
+                            </div>
                             {repartidores.length === 0 && (
                               <span className="mt-1 block text-[11px] text-white/55">
                                 Todavía no hay cuentas de repartidor. Creá una en Equipo.
@@ -983,7 +989,7 @@ export function PedidosDesk({
         if (!abierto) return null;
         const step = nextPosStep(abierto.estado as PedidoEstado, abierto.tipo);
         return (
-          <aside id={`pedido-${abierto.id}`} className="cari-scroll-ghost hidden min-h-0 w-[min(28rem,46%)] shrink-0 overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-3.5 md:block">
+          <aside id={`pedido-${abierto.id}`} className="cari-scroll-ghost hidden min-h-0 w-[min(28rem,46%)] shrink-0 overflow-y-auto border border-white/10 bg-[var(--color-panel)] p-3.5 lg:block">
             <p className="font-display text-lg uppercase tracking-tight">{abierto.codigo}</p>
             <p className="mt-1 text-[13px] text-white/55">
               {ESTADO_LABELS[abierto.estado as PedidoEstado] ?? abierto.estado}
@@ -996,7 +1002,7 @@ export function PedidosDesk({
                   <span>
                     <span className="text-[var(--color-orange)]">{l.qty ?? 1}×</span> {l.title || l.id}
                   </span>
-                  <span className="tabular-nums text-white/45">${((l.price || 0) * (l.qty || 0)).toFixed(2)}</span>
+                  <span className="tabular-nums text-white/45">{formatPrice((l.price || 0) * (l.qty || 0))}</span>
                 </li>
               ))}
             </ul>
@@ -1031,19 +1037,22 @@ export function PedidosDesk({
             {abierto.tipo === "delivery" && abierto.pagado_at && (
               <label className="mt-3 block">
                 <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">Repartidor</span>
-                <select
-                  value={abierto.repartidor_id ?? ""}
-                  disabled={changingId === abierto.id || abierto.estado === "entregado" || abierto.estado === "cancelado"}
-                  onChange={(e) => void asignarRepartidor(abierto, e.target.value || null)}
-                  className="mt-1.5 h-11 w-full border border-white/15 bg-black/40 px-3 text-[13px] text-white"
-                >
-                  <option value="">Sin asignar</option>
-                  {repartidores.map((r) => (
-                    <option key={r.user_id} value={r.user_id}>
-                      {r.display_name || "Repartidor"}
-                    </option>
-                  ))}
-                </select>
+                <div className="mt-1.5">
+                  <MenuSelect
+                    label={`Repartidor de ${abierto.codigo}`}
+                    value={abierto.repartidor_id ?? ""}
+                    disabled={changingId === abierto.id || abierto.estado === "entregado" || abierto.estado === "cancelado"}
+                    onChange={(next) => void asignarRepartidor(abierto, next || null)}
+                    options={[
+                      { value: "", label: "Sin asignar" },
+                      ...repartidores.map((r) => ({
+                        value: r.user_id,
+                        label: r.display_name || "Repartidor",
+                      })),
+                    ]}
+                    buttonClassName={menuSelectCompactClass}
+                  />
+                </div>
               </label>
             )}
           </aside>

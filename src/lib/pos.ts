@@ -47,6 +47,7 @@ export function isMetodoEfectivo(metodo: string | null | undefined): boolean {
 
 export function labelMetodoPago(metodo: string | null | undefined): string {
   if (!metodo) return "";
+  if (metodo === "sin_especificar") return "Sin especificar";
   if (metodo in METODO_PAGO_LABELS) return METODO_PAGO_LABELS[metodo as MetodoPago];
   return metodo;
 }

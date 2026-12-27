@@ -13,13 +13,14 @@ import {
   type DriverStatus,
 } from "../../lib/reparto";
 import { Badge, Card, EmptyState } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 import { LiveMap, type MapMarker } from "../map/LiveMap";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
 import { cajaAuthHeaders } from "../../lib/cajaPinClient";
 import { GmRepartoSkeleton } from "../ui/Skeletons";
 
-type Profile = { user_id: string; display_name: string | null };
+type Profile = { user_id: string; display_name: string | null; alcance_reparto?: string | null };
 
 type Ubicacion = {
   user_id: string;
@@ -111,13 +112,37 @@ export function RepartoPanel({
         .order("created_at", { ascending: true })
         .limit(100),
     ]);
-    const firstError = assigned.error || unassigned.error;
-    if (firstError) {
-      setFail(firstError.message);
-      return;
+    let assignedRows = assigned.data;
+    let unassignedRows = unassigned.data;
+    if (assigned.error || unassigned.error) {
+      const [assignedLegacy, unassignedLegacy] = await Promise.all([
+        supabase
+          .from("pedidos")
+          .select("id, codigo, estado, tipo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
+          .not("repartidor_id", "is", null)
+          .in("estado", ["listo", "en_camino"])
+          .order("created_at", { ascending: true })
+          .limit(100),
+        supabase
+          .from("pedidos")
+          .select("id, codigo, estado, tipo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
+          .eq("tipo", "delivery")
+          .is("repartidor_id", null)
+          .not("pagado_at", "is", null)
+          .in("estado", ["pagado", "en_preparacion", "listo"])
+          .order("created_at", { ascending: true })
+          .limit(100),
+      ]);
+      const legacyError = assignedLegacy.error || unassignedLegacy.error;
+      if (legacyError) {
+        setFail(legacyError.message);
+        return;
+      }
+      assignedRows = assignedLegacy.data as typeof assignedRows;
+      unassignedRows = unassignedLegacy.data as typeof unassignedRows;
     }
     setFail("");
-    setEntregas([...((assigned.data as Entrega[]) ?? []), ...((unassigned.data as Entrega[]) ?? [])]);
+    setEntregas([...((assignedRows as Entrega[]) ?? []), ...((unassignedRows as Entrega[]) ?? [])]);
   }, [supabase]);
 
   useEffect(() => {
@@ -284,12 +309,12 @@ export function RepartoPanel({
         </p>
       )}
 
-      <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:overflow-hidden">
-        <div className="min-h-0 lg:flex lg:flex-col">
+      <div className="cari-scroll-ghost grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+        <div className="shrink-0 lg:flex lg:h-full lg:min-h-0 lg:shrink lg:flex-col">
           <LiveMap
             markers={markers}
             label="Mapa de repartidores y entregas en vivo"
-            className="h-[320px] sm:h-[380px] lg:h-full lg:min-h-[380px]"
+            className="h-[320px] sm:h-[380px] lg:h-full lg:min-h-0 lg:flex-1"
           />
         </div>
 
@@ -356,25 +381,24 @@ export function RepartoPanel({
                             </li>
                           ))}
                         <li className="py-2">
-                          <select
-                            aria-label={`Reasignar entregas de ${d.display_name || "repartidor"}`}
-                            defaultValue=""
+                          <MenuSelect
+                            label={`Reasignar entregas de ${d.display_name || "repartidor"}`}
+                            value=""
                             disabled={assigningId != null}
-                            onChange={(e) => {
-                              const pedidoId = e.target.value;
+                            onChange={(pedidoId) => {
                               if (pedidoId) void asignar(pedidoId, d.user_id);
                             }}
-                            className="h-10 w-full border border-white/15 bg-black/40 px-2 text-[12px] text-white"
-                          >
-                            <option value="">Reasignar un pedido a esta cuenta</option>
-                            {entregas
-                              .filter((e) => e.repartidor_id && e.repartidor_id !== d.user_id)
-                              .map((e) => (
-                                <option key={e.id} value={e.id}>
-                                  {e.codigo}
-                                </option>
-                              ))}
-                          </select>
+                            options={[
+                              { value: "", label: "Reasignar un pedido a esta cuenta" },
+                              ...entregas
+                                .filter(
+                                  (e) =>
+                                    e.repartidor_id &&
+                                    e.repartidor_id !== d.user_id,
+                                )
+                                .map((e) => ({ value: e.id, label: e.codigo })),
+                            ]}
+                          />
                         </li>
                         </ul>
                       )}
@@ -399,23 +423,22 @@ export function RepartoPanel({
                         <Badge tone="orange">{ESTADO_LABELS[p.estado]}</Badge>
                       </div>
                       <div className="flex items-center gap-2">
-                        <select
-                          aria-label={`Asignar repartidor a ${p.codigo}`}
-                          defaultValue=""
+                        <MenuSelect
+                          label={`Asignar repartidor a ${p.codigo}`}
+                          value=""
                           disabled={assigningId === p.id || profiles.length === 0}
-                          onChange={(e) => {
-                            const id = e.target.value;
+                          onChange={(id) => {
                             if (id) void asignar(p.id, id);
                           }}
-                          className="h-11 min-w-0 flex-1 border border-white/15 bg-black/40 px-2 text-[13px] text-white"
-                        >
-                          <option value="">Asignar repartidor</option>
-                          {profiles.map((r) => (
-                            <option key={r.user_id} value={r.user_id}>
-                              {r.display_name || "Repartidor"}
-                            </option>
-                          ))}
-                        </select>
+                          className="min-w-0 flex-1"
+                          options={[
+                            { value: "", label: "Asignar repartidor" },
+                            ...profiles.map((r) => ({
+                                value: r.user_id,
+                                label: `${r.display_name || "Repartidor"}`,
+                              })),
+                          ]}
+                        />
                         {onOpenPedido && (
                           <button
                             type="button"

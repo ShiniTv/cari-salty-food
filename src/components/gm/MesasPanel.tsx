@@ -4,6 +4,7 @@ import type { Database } from "../../lib/supabase/client";
 import { mesaPublicUrl, type MesaRow } from "../../lib/mesas";
 import { useModalLock } from "../../lib/useModalLock";
 import { Badge, Card, Icon, IconButton, MobileSplitView, Spinner, Toggle } from "./ui";
+import { MenuSelect } from "./MenuSelect";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { CariIcon } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
@@ -238,7 +239,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
       formLabel="+ Nueva mesa"
       count={mesas.length}
       form={
-        <div className="md:cari-scroll-ghost md:min-h-0 md:overflow-y-auto md:overscroll-contain md:pr-1">
+        <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
           <Card className="p-3.5">
             <h2 className="font-display text-[13px] uppercase tracking-tight text-white">Nueva mesa</h2>
             <p className="mt-1 text-[11px] leading-snug text-white/60">
@@ -283,13 +284,15 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
               </label>
               <label className="col-span-2 block">
                 <span className="mb-1 block text-[11px] uppercase tracking-wider text-white/65">Zona</span>
-                <select value={zona} onChange={(e) => setZona(e.target.value)} className={compactField}>
-                  {[...new Set(["salon", ...mesas.map((m) => m.zona || "salon")])].map((z) => (
-                    <option key={z} value={z}>
-                      {z}
-                    </option>
-                  ))}
-                </select>
+                <MenuSelect
+                  label="Zona"
+                  value={zona}
+                  onChange={setZona}
+                  options={[...new Set(["salon", ...mesas.map((m) => m.zona || "salon")])].map((z) => ({
+                    value: z,
+                    label: z,
+                  }))}
+                />
               </label>
 
               {error && (
@@ -322,7 +325,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
         </div>
       }
       list={
-        <div className="flex min-w-0 flex-col md:min-h-0 md:overflow-hidden">
+        <div className="flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden">
           <div className="mb-1.5 flex shrink-0 items-baseline justify-between gap-3">
             <h2 className="font-display text-[13px] uppercase tracking-tight text-white">
               Mesas
@@ -348,7 +351,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
               <p className="mt-1 text-[12px] text-white/60">Creá la primera en "+ Nueva mesa".</p>
             </div>
           ) : (
-            <ul className="space-y-1.5 md:cari-scroll-ghost md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-2">
+            <ul className="space-y-1.5 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
             {mesas.map((m) => (
               <li
                 key={m.id}

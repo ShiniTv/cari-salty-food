@@ -1,3 +1,4 @@
+import { formatPrice } from "../../data/menu";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 
 /**
@@ -19,7 +20,7 @@ export function StaffTotal({
   const bs = resolveBsTotal(usdAmount, tasa, storedBs);
   return (
     <div className="text-right">
-      <p className={usdClassName}>${usdAmount.toFixed(2)}</p>
+      <p className={usdClassName}>{formatPrice(usdAmount)}</p>
       {bs != null && (
         <p className={bsClassName} title="Equivalente BCV del día">
           Bs {formatVes(bs)}

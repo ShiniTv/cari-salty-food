@@ -10,6 +10,7 @@ import {
   type VentasExportTurno,
 } from "../../lib/exportExcel";
 import { buildVentasReportHtml, printExecutiveReport } from "../../lib/printReport";
+import { formatPrice } from "../../data/menu";
 import { useBrand } from "../../lib/useBrand";
 import { Badge, EmptyState, Spinner } from "./ui";
 import { StaffIconButton } from "../staff/StaffHeader";
@@ -211,11 +212,11 @@ export function SalesDashboard({
               <span className="font-display text-xl tabular-nums leading-none text-white">{stats.count}</span>
               <span className="ml-1.5">cobrados</span>
               {stats.ticket > 0 && (
-                <span className="ml-2 text-white/55">ticket ${stats.ticket.toFixed(2)}</span>
+                <span className="ml-2 text-white/55">ticket {formatPrice(stats.ticket)}</span>
               )}
             </p>
             <p className="mt-1 text-[12px] text-white/55">
-              {windowRange.label} · ${stats.usd.toFixed(2)}
+              {windowRange.label} · {formatPrice(stats.usd)}
               <span className="ml-2">{pedidos.length} en muestra</span>
             </p>
             {pedidos.length >= SAMPLE_CAP && (
@@ -373,7 +374,7 @@ export function SalesDashboard({
                     <span className="min-w-0 truncate text-white/85">{t.title}</span>
                     <span className="shrink-0 tabular-nums text-white/70">
                       <span className="text-[var(--color-orange)]">{t.qty}×</span>
-                      <span className="ml-2">${t.usd.toFixed(2)}</span>
+                      <span className="ml-2">{formatPrice(t.usd)}</span>
                     </span>
                   </li>
                 ))}
@@ -410,8 +411,8 @@ export function SalesDashboard({
                     : Math.abs(diff) < 0.01
                       ? "Cuadrado"
                       : diff > 0
-                        ? `+$${diff.toFixed(2)}`
-                        : `-$${Math.abs(diff).toFixed(2)}`;
+                        ? `+${formatPrice(diff)}`
+                        : `-${formatPrice(Math.abs(diff))}`;
                   const dt = new Intl.DateTimeFormat("es-VE", {
                     timeZone: "America/Caracas",
                     day: "2-digit",
@@ -431,7 +432,7 @@ export function SalesDashboard({
                         <p className="text-[11px] text-white/40">
                           {dt}
                           {!isOpen && c.total_contado_usd != null
-                            ? ` · $${Number(c.total_contado_usd).toFixed(2)}`
+                            ? ` · ${formatPrice(Number(c.total_contado_usd))}`
                             : ""}
                         </p>
                       </div>
@@ -457,7 +458,7 @@ export function SalesDashboard({
                   className="min-h-11 border border-white/10 px-2.5 text-left text-[12px] text-white/80 hover:border-[var(--color-orange)]/50"
                 >
                   <span className="font-semibold text-white">{p.codigo}</span>
-                  <span className="ml-2 tabular-nums text-[var(--color-orange)]">${Number(p.total_estimado).toFixed(2)}</span>
+                  <span className="ml-2 tabular-nums text-[var(--color-orange)]">{formatPrice(Number(p.total_estimado))}</span>
                 </button>
               </li>
             ))}
