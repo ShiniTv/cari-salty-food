@@ -93,6 +93,7 @@ test.describe("GM panel", () => {
     await page.getByRole("button", { name: /Imágenes/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Imágenes" })).toBeVisible({ timeout: 10000 });
 
+    await page.getByPlaceholder("Qué se ve en la foto").fill(fileName);
     await page.setInputFiles('input[type="file"][accept*="image/*"]', {
       name: fileName,
       mimeType: "image/png",
