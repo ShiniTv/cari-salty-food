@@ -87,14 +87,36 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const { data, error } = await supabase
+    const profileRes = await supabase
+      .from("profiles")
+      .select("alcance_reparto")
+      .eq("user_id", auth.userId)
+      .maybeSingle();
+    const alcance = profileRes.error ? "local" : profileRes.data?.alcance_reparto === "externo" ? "externo" : "local";
+
+    let claim = supabase
       .from("pedidos")
       .update({ repartidor_id: auth.userId, asignado_at: new Date().toISOString() })
       .eq("id", parsed.data.pedido_id)
       .eq("tipo", "delivery")
       .eq("estado", "listo")
       .is("repartidor_id", null)
-      .select("id, codigo");
+      .not("pagado_at", "is", null);
+    claim = alcance === "externo" ? claim.eq("reparto_modo", "externo") : claim.or("reparto_modo.is.null,reparto_modo.eq.local");
+    let { data, error } = await claim.select("id, codigo");
+    if (error && alcance === "local") {
+      const fallback = await supabase
+        .from("pedidos")
+        .update({ repartidor_id: auth.userId, asignado_at: new Date().toISOString() })
+        .eq("id", parsed.data.pedido_id)
+        .eq("tipo", "delivery")
+        .eq("estado", "listo")
+        .is("repartidor_id", null)
+        .not("pagado_at", "is", null)
+        .select("id, codigo");
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (error) throw error;
 
     if (!data?.length) {

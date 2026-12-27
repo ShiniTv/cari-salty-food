@@ -19,7 +19,7 @@ import { CajaArqueo } from "./CajaArqueo";
 import { StockPanel } from "./StockPanel";
 import { ClienteFicha } from "../staff/ClienteFicha";
 import { WEB_INBOX_ESTADOS, WebOrders } from "./WebOrders";
-import { PEDIDO_COLUMNS, type CatalogSnapshot, type PosPedidoRow } from "./types";
+import { PEDIDO_COLUMNS, PEDIDO_COLUMNS_LEGACY, type CatalogSnapshot, type PosPedidoRow } from "./types";
 import { CajaPinLock } from "./CajaPinLock";
 import { cajaAuthHeaders, clearCajaUnlockToken, saveCajaUnlockToken } from "../../lib/cajaPinClient";
 import { PIN_IDLE_MS } from "../../lib/cajaPinShared";
@@ -55,7 +55,9 @@ function Desk({ session }: { session: StaffSession }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [mesas, setMesas] = useState<MesaRow[]>([]);
   const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
-  const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
+  const [repartidores, setRepartidores] = useState<
+    { user_id: string; display_name: string | null; alcance_reparto?: string | null }[]
+  >([]);
   const [pedidos, setPedidos] = useState<PosPedidoRow[]>([]);
   const [loadingPedidos, setLoadingPedidos] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -247,7 +249,9 @@ function Desk({ session }: { session: StaffSession }) {
         .then((r) => r.json())
         .then((body) => {
           if (!alive || !body?.ok || !Array.isArray(body.repartidores)) return;
-          setRepartidores(body.repartidores as { user_id: string; display_name: string | null }[]);
+          setRepartidores(
+            body.repartidores as { user_id: string; display_name: string | null; alcance_reparto?: string | null }[],
+          );
         })
         .catch(() => {});
     });
@@ -258,11 +262,20 @@ function Desk({ session }: { session: StaffSession }) {
 
   const loadPedidos = useCallback(async () => {
     const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-    const { data, error: err } = await supabase
+    let { data, error: err } = await supabase
       .from("pedidos")
       .select(PEDIDO_COLUMNS)
       .gte("created_at", since)
       .order("created_at", { ascending: false });
+    if (err) {
+      const fallback = await supabase
+        .from("pedidos")
+        .select(PEDIDO_COLUMNS_LEGACY)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false });
+      data = fallback.data as typeof data;
+      err = fallback.error;
+    }
 
     if (err) {
       setError("No pudimos cargar los pedidos. Reintentá.");
@@ -570,6 +583,44 @@ function Desk({ session }: { session: StaffSession }) {
     [supabase, repartidores],
   );
 
+  const pasarARetiro = useCallback(
+    async (pedido: PosPedidoRow) => {
+      setBusyId(pedido.id);
+      setError(null);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setError("Sesión expirada. Volvé a entrar.");
+        setBusyId(null);
+        return;
+      }
+      try {
+        const res = await fetch("/api/pos/pedidos/retiro", {
+          method: "POST",
+          headers: cajaAuthHeaders(token, true),
+          body: JSON.stringify({ pedido_id: pedido.id }),
+        });
+        const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !json?.ok) {
+          setError(json?.error || "No pudimos pasar el pedido a retiro");
+        } else {
+          setPedidos((prev) =>
+            prev.map((p) =>
+              p.id === pedido.id
+                ? { ...p, tipo: "pickup", retiro_tercero: true, reparto_modo: null, repartidor_id: null }
+                : p,
+            ),
+          );
+          setFlash(`${pedido.codigo} pasó a retiro`);
+        }
+      } catch {
+        setError("Sin conexión al pasar el pedido a retiro");
+      }
+      setBusyId(null);
+    },
+    [supabase],
+  );
+
   const signProof = useCallback(
     async (pedido: PosPedidoRow) => {
       if (!pedido.comprobante_url) return null;
@@ -752,6 +803,7 @@ function Desk({ session }: { session: StaffSession }) {
                 onCobrar={cobrar}
                 onAjuste={pedirAjuste}
                 onAssign={asignarRepartidor}
+                onRetiro={pasarARetiro}
                 onProof={signProof}
                 onDelete={borrar}
               />

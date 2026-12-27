@@ -177,6 +177,9 @@ export const GET: APIRoute = async ({ params, request }) => {
           nombre_cliente: data.nombre_cliente,
           telefono: maskPhoneLike(data.telefono),
           tipo: data.tipo,
+          retiro_tercero: Boolean(data.retiro_tercero),
+          reparto_modo: data.reparto_modo ?? null,
+          repartidor_asignado: Boolean(data.repartidor_id),
           zona_id: data.zona_id ?? null,
           espera: shouldShowPedidoEspera(estado)
             ? estimatePedidoEspera(data.tipo, data.zona_id)

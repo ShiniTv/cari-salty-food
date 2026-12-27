@@ -10,6 +10,7 @@ import {
   type StaffUserRow,
 } from "../../../lib/staffUsers";
 import { logError } from "../../../lib/observability";
+import { schemaEntregaAusente } from "../../../lib/entrega";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 
 const headers = {
@@ -39,10 +40,17 @@ async function gate(request: Request): Promise<Gate> {
 
 /** Auth users joined with their profile role. Emails only live in `auth.users`. */
 async function listStaff(supabase: ServiceClient) {
-  const [{ data: authData, error: authErr }, { data: profiles, error: profErr }] = await Promise.all([
+  const [{ data: authData, error: authErr }, profileRes] = await Promise.all([
     supabase.auth.admin.listUsers({ page: 1, perPage: 200 }),
-    supabase.from("profiles").select("user_id, role, display_name"),
+    supabase.from("profiles").select("user_id, role, display_name, alcance_reparto"),
   ]);
+  let profiles = profileRes.data;
+  let profErr = profileRes.error;
+  if (profErr) {
+    const fallback = await supabase.from("profiles").select("user_id, role, display_name");
+    profiles = fallback.data as typeof profiles;
+    profErr = fallback.error;
+  }
   if (authErr) throw authErr;
   if (profErr) throw profErr;
 
@@ -54,6 +62,7 @@ async function listStaff(supabase: ServiceClient) {
       email: u.email ?? null,
       display_name: profile?.display_name ?? null,
       role: profile?.role ?? "viewer",
+      alcance_reparto: profile?.alcance_reparto === "externo" ? "externo" : "local",
       last_sign_in_at: u.last_sign_in_at ?? null,
       created_at: u.created_at,
     };
@@ -97,16 +106,34 @@ export const POST: APIRoute = async ({ request }) => {
     // `handle_new_user` already inserted the profile as viewer; the role is set here
     // and never in app_metadata, so `profiles` stays the single source of truth for
     // is_gm()/is_staff().
-    const { error: roleErr } = await g.supabase
+    const alcance = body.role === "repartidor" && body.alcance_reparto === "externo" ? "externo" : "local";
+    let { error: roleErr } = await g.supabase
       .from("profiles")
       .upsert(
         {
           user_id: created.user.id,
           role: body.role,
           display_name: body.display_name || body.email,
+          alcance_reparto: alcance,
         },
         { onConflict: "user_id" },
       );
+    if (roleErr && schemaEntregaAusente(roleErr.message)) {
+      if (alcance === "externo") {
+        await g.supabase.auth.admin.deleteUser(created.user.id);
+        return json({ ok: false, error: "El alcance de motorizado externo todavía no está habilitado" }, 503);
+      }
+      ({ error: roleErr } = await g.supabase
+        .from("profiles")
+        .upsert(
+          {
+            user_id: created.user.id,
+            role: body.role,
+            display_name: body.display_name || body.email,
+          },
+          { onConflict: "user_id" },
+        ));
+    }
 
     if (roleErr) {
       logError("api.gm.usuarios.post.role", roleErr, { user_id: created.user.id });

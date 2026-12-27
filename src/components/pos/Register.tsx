@@ -37,6 +37,8 @@ export function Register({
   const [category, setCategory] = useState<string>("burgers");
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState<PosTipo>("local");
+  const [retiroTercero, setRetiroTercero] = useState(false);
+  const [repartoExterno, setRepartoExterno] = useState(false);
   const [mesa, setMesa] = useState("");
   const [mesaId, setMesaId] = useState("");
   const [nombre, setNombre] = useState("");
@@ -146,7 +148,7 @@ export function Register({
     const pct = catalog.descuento_pct || 0;
     const descuento = pct > 0 ? Math.round(subtotal * (pct / 100) * 100) / 100 : 0;
     const zona = catalog.zonas.find((z) => z.id === zonaId);
-    const envio = tipo === "delivery" ? (zona?.costo_usd ?? 0) : 0;
+    const envio = tipo === "delivery" && !repartoExterno ? (zona?.costo_usd ?? 0) : 0;
     return {
       subtotal,
       descuento,
@@ -154,7 +156,7 @@ export function Register({
       envio,
       total: Math.round((subtotal - descuento + envio) * 100) / 100,
     };
-  }, [lines, catalog.descuento_pct, catalog.zonas, zonaId, tipo]);
+  }, [lines, catalog.descuento_pct, catalog.zonas, zonaId, tipo, repartoExterno]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -176,6 +178,8 @@ export function Register({
     setCobrado(false);
     setNoteFor(null);
     setTipo("local");
+    setRetiroTercero(false);
+    setRepartoExterno(false);
   }
 
   async function confirm() {
@@ -196,7 +200,9 @@ export function Register({
       direccion: direccion.trim() || null,
       mesa: mesa.trim() || null,
       mesa_id: tipo === "local" && mesaId ? mesaId : null,
-      zona_id: tipo === "delivery" ? zonaId : null,
+      zona_id: tipo === "delivery" && !repartoExterno ? zonaId : null,
+      retiro_tercero: tipo === "pickup" && retiroTercero,
+      reparto_modo: tipo === "delivery" ? (repartoExterno ? "externo" : "local") : null,
       notas: notas.trim() || null,
       cobrado,
       metodo_pago: cobrado ? metodoPago : null,
@@ -450,7 +456,11 @@ export function Register({
                 <button
                   key={t}
                   type="button"
-                  onClick={() => setTipo(t)}
+                  onClick={() => {
+                    setTipo(t);
+                    if (t !== "pickup") setRetiroTercero(false);
+                    if (t !== "delivery") setRepartoExterno(false);
+                  }}
                   aria-pressed={tipo === t}
                   className={`flex h-9 items-center justify-center gap-1 px-1 text-[12px] font-semibold transition duration-[var(--duration-fast)] ${
                     tipo === t
@@ -514,30 +524,56 @@ export function Register({
                   className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
                 />
               )}
+              {tipo === "pickup" && (
+                <button
+                  type="button"
+                  aria-pressed={retiroTercero}
+                  onClick={() => setRetiroTercero((v) => !v)}
+                  className={`col-span-2 flex h-9 items-center justify-center text-[12px] font-semibold ${
+                    retiroTercero ? "bg-[var(--color-orange)] text-black" : "border border-white/12 text-white/70"
+                  }`}
+                >
+                  Yo mando el delivery
+                </button>
+              )}
+              {tipo === "pickup" && retiroTercero && (
+                <p className="col-span-2 text-[12px] leading-relaxed text-white/55">
+                  Retiro por delivery del cliente. El local no cobra envío y entrega la bolsa en mostrador.
+                </p>
+              )}
               {tipo === "delivery" && (
+                <button
+                  type="button"
+                  aria-pressed={repartoExterno}
+                  onClick={() => setRepartoExterno((v) => !v)}
+                  className={`col-span-2 flex h-9 items-center justify-center text-[12px] font-semibold ${
+                    repartoExterno ? "bg-[var(--color-orange)] text-black" : "border border-white/12 text-white/70"
+                  }`}
+                >
+                  Motorizado externo
+                </button>
+              )}
+              {(tipo === "delivery" || retiroTercero) && (
+                <input
+                  type="text"
+                  value={direccion}
+                  onChange={(e) => setDireccion(e.target.value)}
+                  placeholder={retiroTercero ? "Dirección (opcional)" : "Dirección"}
+                  aria-label="Dirección de entrega"
+                  maxLength={240}
+                  className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
+                />
+              )}
+              {tipo === "delivery" && !repartoExterno && (
                 <>
-                  <input
-                    type="text"
-                    value={direccion}
-                    onChange={(e) => setDireccion(e.target.value)}
-                    placeholder="Dirección"
-                    aria-label="Dirección de entrega"
-                    maxLength={240}
-                    className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
-                  />
                   {catalog.zonas.length > 0 ? (
-                    <select
+                    <MenuSelect
+                      className="col-span-2"
+                      label="Zona de delivery"
                       value={zonaId}
-                      onChange={(e) => setZonaId(e.target.value)}
-                      aria-label="Zona de delivery"
-                      className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
-                    >
-                      {catalog.zonas.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.nombre} · {usd(z.costo_usd)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setZonaId}
+                      options={catalog.zonas.map((z) => ({ value: z.id, label: `${z.nombre} · ${usd(z.costo_usd)}` }))}
+                    />
                   ) : (
                     <p className="col-span-2 border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-200">
                       Sin zonas de delivery configuradas (envío $0).

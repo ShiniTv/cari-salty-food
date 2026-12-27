@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
-import { labelMetodoPago, nextPosStep, TIPO_LABELS, type MetodoPago } from "../../lib/pos";
+import { labelMetodoPago, nextPosStep, type MetodoPago } from "../../lib/pos";
+import { etiquetaEntrega } from "../../lib/entrega";
 import { CobroPanel } from "./CobroPanel";
 import { printPedidoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
@@ -45,6 +46,7 @@ export function WebOrders({
   onCobrar,
   onAjuste,
   onAssign,
+  onRetiro,
   onProof,
   onDelete,
 }: {
@@ -53,10 +55,11 @@ export function WebOrders({
   usdVes: number | null;
   busyId: string | null;
   metodoNames?: Record<string, string>;
-  repartidores: { user_id: string; display_name: string | null }[];
+  repartidores: { user_id: string; display_name: string | null; alcance_reparto?: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
   onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
+  onRetiro: (pedido: PosPedidoRow) => Promise<void>;
   onAjuste: (
     pedido: PosPedidoRow,
     lineas: { index: number; motivo: string }[],
@@ -98,6 +101,7 @@ export function WebOrders({
             onCobrar={onCobrar}
             onAjuste={onAjuste}
             onAssign={onAssign}
+            onRetiro={onRetiro}
             onProof={onProof}
             onOpenProof={setActiveProof}
             onDelete={onDelete}
@@ -121,6 +125,7 @@ function WebCard({
   onCobrar,
   onAjuste,
   onAssign,
+  onRetiro,
   onProof,
   onOpenProof,
   onDelete,
@@ -131,10 +136,11 @@ function WebCard({
   usdVes: number | null;
   busy: boolean;
   metodoNames?: Record<string, string>;
-  repartidores: { user_id: string; display_name: string | null }[];
+  repartidores: { user_id: string; display_name: string | null; alcance_reparto?: string | null }[];
   onEstado: (pedido: PosPedidoRow, estado: PedidoEstado, motivo?: string) => Promise<void>;
   onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago) => Promise<void>;
   onAssign: (pedido: PosPedidoRow, repartidorId: string | null) => Promise<void>;
+  onRetiro: (pedido: PosPedidoRow) => Promise<void>;
   onAjuste: (
     pedido: PosPedidoRow,
     lineas: { index: number; motivo: string }[],
@@ -197,7 +203,7 @@ function WebCard({
         <div className="min-w-0">
           <p className="font-display text-lg uppercase leading-none tracking-tight">{pedido.codigo}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/40">
-            {pedido.tipo && <Badge tone="neutral">{TIPO_LABELS[pedido.tipo as never] ?? pedido.tipo}</Badge>}
+            {pedido.tipo && <Badge tone="neutral">{etiquetaEntrega(pedido)}</Badge>}
             {pedido.mesa && <Badge tone="orange">Mesa {pedido.mesa}</Badge>}
             <Badge tone={ESTADO_TONES[pedido.estado] ?? "neutral"}>{ESTADO_LABELS[pedido.estado]}</Badge>
           </p>
@@ -258,6 +264,21 @@ function WebCard({
         </p>
       )}
 
+      {pedido.tipo === "delivery" && pedido.reparto_modo === "externo" && !pedido.repartidor_id && pedido.pagado_at && (
+        <div className="mt-3">
+          <p className="text-[12px] text-amber-200">Sin motorizado</p>
+          {pedido.estado !== "entregado" && pedido.estado !== "cancelado" && pedido.estado !== "en_camino" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void onRetiro(pedido)}
+              className="mt-1.5 min-h-9 border border-white/15 px-3 text-[12px] font-medium text-white/80"
+            >
+              Pasar a retiro
+            </button>
+          )}
+        </div>
+      )}
       {pedido.tipo === "delivery" && pedido.pagado_at && (
         <label className="mt-3 block">
           <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--color-muted)]">Repartidor</span>
@@ -269,7 +290,9 @@ function WebCard({
             onChange={(next) => void onAssign(pedido, next || null)}
             options={[
               { value: "", label: "Sin asignar" },
-              ...repartidores.map((r) => ({ value: r.user_id, label: r.display_name || "Repartidor" })),
+              ...repartidores
+                .filter((r) => (r.alcance_reparto === "externo" ? "externo" : "local") === (pedido.reparto_modo === "externo" ? "externo" : "local"))
+                .map((r) => ({ value: r.user_id, label: r.display_name || "Repartidor" })),
             ]}
           />
           {repartidores.length === 0 && (
@@ -353,6 +376,8 @@ function WebCard({
                   codigo: pedido.codigo,
                   createdAt: pedido.created_at,
                   tipo: pedido.tipo,
+                  retiroTercero: pedido.retiro_tercero,
+                  repartoModo: pedido.reparto_modo,
                   mesa: pedido.mesa,
                   estado: pedido.estado,
                   cliente: pedido.nombre_cliente,
@@ -387,6 +412,8 @@ function WebCard({
                   codigo: pedido.codigo,
                   createdAt: pedido.created_at,
                   tipo: pedido.tipo,
+                  retiroTercero: pedido.retiro_tercero,
+                  repartoModo: pedido.reparto_modo,
                   mesa: pedido.mesa,
                   cliente: pedido.nombre_cliente,
                   notas: pedido.notas,

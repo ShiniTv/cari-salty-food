@@ -76,6 +76,10 @@ export const pedidoRequestSchema = z
      * Server resolves it to mesa_id — never trust a client-supplied mesa UUID.
      */
     mesa_token: z.string().trim().min(8).max(64).nullable().optional(),
+    /** Pickup collected by a courier the customer sent. Ignored unless tipo is pickup. */
+    retiro_tercero: z.boolean().optional(),
+    /** local = restaurant courier. externo = courier the customer asked the shop to find. */
+    reparto_modo: z.enum(["local", "externo"]).nullable().optional(),
   })
   .superRefine((val, ctx) => {
     if (val.tipo === "local" && !val.mesa_token?.trim()) {

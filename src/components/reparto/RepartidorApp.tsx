@@ -51,9 +51,12 @@ type RepartoPedido = {
   pagado_at: string | null;
   en_camino_at: string | null;
   entregado_at: string | null;
+  reparto_modo?: string | null;
 };
 
 const SELECT_COLUMNS =
+  "id, codigo, estado, tipo, nombre_cliente, telefono, direccion, referencia, notas, lat, lng, items_json, total_estimado, total_bs, tasa_usd_ves, metodo_pago, pagado_at, en_camino_at, entregado_at, reparto_modo";
+const SELECT_COLUMNS_LEGACY =
   "id, codigo, estado, tipo, nombre_cliente, telefono, direccion, referencia, notas, lat, lng, items_json, total_estimado, total_bs, tasa_usd_ves, metodo_pago, pagado_at, en_camino_at, entregado_at";
 
 const POLL_MS = 20_000;
@@ -66,9 +69,10 @@ type Disponible = {
   referencia: string | null;
   lat: number | null;
   lng: number | null;
-  total_estimado: number;
+  total_estimado?: number;
   items: number;
   created_at: string;
+  envio_cliente?: boolean;
 };
 
 const primaryBtn =
@@ -195,17 +199,30 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
 
   const showNotice = useCallback((tone: "ok" | "error", text: string) => {
     setNotice({ tone, text });
-    window.setTimeout(() => setNotice((n) => (n?.text === text ? null : n)), 4000);
+    if (tone === "ok") {
+      window.setTimeout(() => setNotice((n) => (n?.text === text ? null : n)), 4000);
+    }
   }, []);
 
   const fetchPedidos = useCallback(async () => {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("pedidos")
       .select(SELECT_COLUMNS)
       .eq("repartidor_id", user.id)
       .in("estado", ["listo", "en_camino", "entregado"])
       .order("created_at", { ascending: false })
       .limit(60);
+    if (error) {
+      const fallback = await supabase
+        .from("pedidos")
+        .select(SELECT_COLUMNS_LEGACY)
+        .eq("repartidor_id", user.id)
+        .in("estado", ["listo", "en_camino", "entregado"])
+        .order("created_at", { ascending: false })
+        .limit(60);
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
     setLoading(false);
     if (error) {
       setLoadError("Reintentá en unos segundos.");
@@ -405,7 +422,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
   }
 
   async function entregar(p: RepartoPedido) {
-    const needsCobro = entregaRequiereCobro(p.estado, p.pagado_at);
+    const needsCobro = p.reparto_modo !== "externo" && entregaRequiereCobro(p.estado, p.pagado_at);
     if (needsCobro && !cobroMetodo) {
       showNotice("error", "Elegí cómo cobraste el pedido");
       return;
@@ -565,10 +582,15 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-display text-lg uppercase leading-none">{d.codigo}</p>
-                          <p className="mt-1 line-clamp-2 text-[14px] leading-snug text-white/90">{d.direccion || "Sin dirección"}</p>
-                          {d.referencia && <p className="mt-0.5 text-[12px] text-white/50">Ref: {d.referencia}</p>}
+                          <p className="mt-1 line-clamp-2 text-[14px] leading-snug text-white/90">
+                            {d.direccion || d.referencia || "Dirección al tomar el pedido"}
+                          </p>
+                          {d.direccion && d.referencia && <p className="mt-0.5 text-[12px] text-white/50">Ref: {d.referencia}</p>}
+                          {d.envio_cliente && (
+                            <p className="mt-0.5 text-[12px] text-white/50">El envío lo paga el cliente</p>
+                          )}
                         </div>
-                        <Badge tone="neutral">{d.items} ítems</Badge>
+                        <Badge tone="neutral">{d.items === 1 ? "1 ítem" : `${d.items} ítems`}</Badge>
                       </div>
                       {pin && (
                         <div className="flex gap-2">
@@ -613,7 +635,7 @@ function RepartidorDesk({ session }: { session: StaffSession }) {
               {activos.map((p) => {
                 const usd = p.total_estimado;
                 const bs = resolveBsTotal(usd, usdVes, p.total_bs);
-                const needsCobro = entregaRequiereCobro(p.estado, p.pagado_at);
+                const needsCobro = p.reparto_modo !== "externo" && entregaRequiereCobro(p.estado, p.pagado_at);
                 const pin = isValidLatLng({ lat: p.lat ?? undefined, lng: p.lng ?? undefined });
                 const busy = busyId === p.id;
                 const citySuffix = [brand.ciudad, brand.estado, "Venezuela"].filter(Boolean).join(", ");

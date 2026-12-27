@@ -18,6 +18,7 @@ import { LiveMap, type MapMarker } from "../map/LiveMap";
 import { StaffIconButton } from "../staff/StaffHeader";
 import { CariIcon } from "../ui/CariIcon";
 import { cajaAuthHeaders } from "../../lib/cajaPinClient";
+import { alcanceDe } from "../../lib/entrega";
 import { GmRepartoSkeleton } from "../ui/Skeletons";
 
 type Profile = { user_id: string; display_name: string | null; alcance_reparto?: string | null };
@@ -36,6 +37,7 @@ type Entrega = {
   codigo: string;
   estado: PedidoEstado;
   tipo: string | null;
+  reparto_modo?: string | null;
   repartidor_id: string | null;
   direccion: string | null;
   referencia: string | null;
@@ -78,6 +80,11 @@ export function RepartoPanel({
   const [fail, setFail] = useState("");
 
   const loadProfiles = useCallback(async () => {
+    const scoped = await supabase.from("profiles").select("user_id, display_name, alcance_reparto").eq("role", "repartidor");
+    if (!scoped.error) {
+      setProfiles(scoped.data ?? []);
+      return;
+    }
     const { data } = await supabase.from("profiles").select("user_id, display_name").eq("role", "repartidor");
     setProfiles(data ?? []);
   }, [supabase]);
@@ -97,14 +104,14 @@ export function RepartoPanel({
     const [assigned, unassigned] = await Promise.all([
       supabase
         .from("pedidos")
-        .select("id, codigo, estado, tipo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
+        .select("id, codigo, estado, tipo, reparto_modo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
         .not("repartidor_id", "is", null)
         .in("estado", ["listo", "en_camino"])
         .order("created_at", { ascending: true })
         .limit(100),
       supabase
         .from("pedidos")
-        .select("id, codigo, estado, tipo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
+        .select("id, codigo, estado, tipo, reparto_modo, repartidor_id, direccion, referencia, lat, lng, total_estimado, created_at")
         .eq("tipo", "delivery")
         .is("repartidor_id", null)
         .not("pagado_at", "is", null)
@@ -335,7 +342,10 @@ export function RepartoPanel({
                   <li key={d.user_id}>
                     <Card className="space-y-2 p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-[14px] font-semibold text-white">{d.display_name || "Repartidor"}</p>
+                        <p className="truncate text-[14px] font-semibold text-white">
+                          {d.display_name || "Repartidor"}
+                          {alcanceDe(d.alcance_reparto) === "externo" ? " · externo" : ""}
+                        </p>
                         <Badge tone={copy.tone}>{copy.label}</Badge>
                       </div>
                       <p className="flex items-center gap-1 text-[11px] tabular-nums text-white/40">
@@ -394,7 +404,8 @@ export function RepartoPanel({
                                 .filter(
                                   (e) =>
                                     e.repartidor_id &&
-                                    e.repartidor_id !== d.user_id,
+                                    e.repartidor_id !== d.user_id &&
+                                    (e.reparto_modo === "externo" ? "externo" : "local") === alcanceDe(d.alcance_reparto),
                                 )
                                 .map((e) => ({ value: e.id, label: e.codigo })),
                             ]}
@@ -418,8 +429,15 @@ export function RepartoPanel({
                   .map((p) => (
                     <li key={p.id} className="space-y-2 px-3 py-2 text-[12px]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-white/80">{p.codigo}</span>
-                        <span className="truncate text-white/45">{p.direccion || "Sin dirección"}</span>
+                        <span className="font-semibold text-white/80">
+                          {p.codigo}
+                          {p.reparto_modo === "externo" ? " · externo" : ""}
+                        </span>
+                        <span className="truncate text-white/45">
+                          {p.reparto_modo === "externo" && p.estado !== "listo"
+                            ? "Sin motorizado"
+                            : p.direccion || "Sin dirección"}
+                        </span>
                         <Badge tone="orange">{ESTADO_LABELS[p.estado]}</Badge>
                       </div>
                       <div className="flex items-center gap-2">
@@ -433,9 +451,11 @@ export function RepartoPanel({
                           className="min-w-0 flex-1"
                           options={[
                             { value: "", label: "Asignar repartidor" },
-                            ...profiles.map((r) => ({
+                            ...profiles
+                              .filter((r) => alcanceDe(r.alcance_reparto) === (p.reparto_modo === "externo" ? "externo" : "local"))
+                              .map((r) => ({
                                 value: r.user_id,
-                                label: `${r.display_name || "Repartidor"}`,
+                                label: `${r.display_name || "Repartidor"}${alcanceDe(r.alcance_reparto) === "externo" ? " · externo" : ""}`,
                               })),
                           ]}
                         />

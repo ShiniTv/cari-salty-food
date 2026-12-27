@@ -34,6 +34,7 @@ import {
   type CheckoutCouponDraft,
 } from "../../lib/orderPersistence";
 import { mesaSessionStore } from "../../lib/mesaSession";
+import { etiquetaEntrega } from "../../lib/entrega";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Spinner } from "../gm/ui";
 import { MenuSelect } from "../gm/MenuSelect";
@@ -93,6 +94,10 @@ export function CartTicket() {
   const [notas, setNotas] = useState("");
   const [direccion, setDireccion] = useState("");
   const [tipo, setTipo] = useState<"delivery" | "pickup" | "local">("delivery");
+  const [retiroTercero, setRetiroTercero] = useState(false);
+  const [repartoExterno, setRepartoExterno] = useState(false);
+  const [deliveryLocal, setDeliveryLocal] = useState(true);
+  const [deliveryExternoOn, setDeliveryExternoOn] = useState(false);
   const [zonaId, setZonaId] = useState("");
   const [pin, setPin] = useState<LatLng | null>(null);
   const [referencia, setReferencia] = useState("");
@@ -202,7 +207,8 @@ export function CartTicket() {
     if (mesaSession) setTipo("local");
   }, [mesaSession]);
 
-  const costoEnvio = tipo === "delivery" && selectedZona ? selectedZona.costo_usd : 0;
+  const costoEnvio = tipo === "delivery" && !repartoExterno && selectedZona ? selectedZona.costo_usd : 0;
+  const pideDireccion = tipo === "delivery" || retiroTercero;
   const descuento = descuentoPct > 0 ? Math.round(total * (descuentoPct / 100) * 100) / 100 : 0;
   const baseAfterPromo = Math.max(0, Math.round((total - descuento) * 100) / 100);
   const cuponDescuento = useMemo(() => {
@@ -444,7 +450,7 @@ export function CartTicket() {
   const fetchLiveCatalog = useCallback(async () => {
     setCatalogStatus("loading");
     try {
-      const r = await fetch("/api/catalog");
+      const r = await fetch("/api/catalog", { cache: "no-store" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
       if (!d?.ok) throw new Error("Respuesta inválida");
@@ -453,6 +459,18 @@ export function CartTicket() {
       setDescuentoPct(Number(d.descuento_pct) || 0);
       setZonas((d.zonas || []) as DeliveryZona[]);
       if (d.open) setShopOpen(d.open);
+      const localOn = d.delivery_local !== false;
+      const externoOn = d.delivery_externo === true;
+      setDeliveryLocal(localOn);
+      setDeliveryExternoOn(externoOn);
+      if (!externoOn) setRepartoExterno(false);
+      if (!localOn) {
+        setTipo((current) => {
+          if (current !== "delivery") return current;
+          return externoOn ? "delivery" : "pickup";
+        });
+        setRepartoExterno(externoOn);
+      }
       setCatalogStatus("ok");
       if (items.length) {
         const removed = revalidate(items);
@@ -639,8 +657,13 @@ export function CartTicket() {
       setServerError("Escaneá el QR de la mesa para pedir en local.");
       return;
     }
+    if (tipo === "delivery" && !deliveryLocal && !repartoExterno) {
+      setServerError("El delivery del local no está disponible. Elegí retiro o pick-up.");
+      setSheetView(2);
+      return;
+    }
     if (tipo === "delivery" && !direccion.trim()) errs.direccion = "Ingresá dirección o punto de referencia";
-    if (tipo === "delivery" && !zonaId) {
+    if (tipo === "delivery" && !repartoExterno && !zonaId) {
       errs.zona =
         zonas.length === 0
           ? "No hay zonas de delivery cargadas. Reintentá o elegí Pick-up."
@@ -665,12 +688,14 @@ export function CartTicket() {
       telefono: telefono.trim(),
       notas: notas.trim() || null,
       tipo,
-      direccion: tipo === "delivery" ? direccion.trim() : null,
-      zona_id: tipo === "delivery" ? zonaId : null,
+      direccion: pideDireccion && direccion.trim() ? direccion.trim() : null,
+      zona_id: tipo === "delivery" && !repartoExterno ? zonaId : null,
       cupon_codigo: cuponApplied && cuponDescuento > 0 ? cuponApplied.codigo : null,
-      lat: tipo === "delivery" && pin ? pin.lat : null,
-      lng: tipo === "delivery" && pin ? pin.lng : null,
-      referencia: tipo === "delivery" && referencia.trim() ? referencia.trim() : null,
+      lat: pideDireccion && pin ? pin.lat : null,
+      lng: pideDireccion && pin ? pin.lng : null,
+      referencia: pideDireccion && referencia.trim() ? referencia.trim() : null,
+      retiro_tercero: tipo === "pickup" && retiroTercero,
+      reparto_modo: tipo === "delivery" ? (repartoExterno ? "externo" : "local") : null,
       mesa_token: tipo === "local" ? mesaSession?.token ?? null : null,
     };
 
@@ -753,7 +778,15 @@ export function CartTicket() {
 
   function fallbackWhatsApp() {
     const notasFull = [notas, tipo === "delivery" ? `Dir: ${direccion}` : null].filter(Boolean).join(" | ");
-    const url = buildWhatsAppUrl(lines, { nombre, telefono, notas: notasFull, tipo, usdVes: usdVes ?? undefined });
+    const url = buildWhatsAppUrl(lines, {
+      nombre,
+      telefono,
+      notas: notasFull,
+      tipo,
+      retiroTercero: tipo === "pickup" && retiroTercero,
+      repartoModo: tipo === "delivery" ? (repartoExterno ? "externo" : "local") : null,
+      usdVes: usdVes ?? undefined,
+    });
     const opened = window.open(url, "_blank", "noopener,noreferrer");
     if (!opened) window.location.href = url;
   }
@@ -1265,10 +1298,12 @@ export function CartTicket() {
                         {mesaSession
                           ? ` · Mesa ${mesaSession.label}`
                           : tipo === "pickup"
-                            ? " · Pick-up"
-                            : selectedZona
+                            ? retiroTercero
+                              ? " · Retiro por delivery del cliente"
+                              : " · Pick-up"
+                            : selectedZona && !repartoExterno
                               ? ` · ${selectedZona.nombre}`
-                              : " · Delivery"}
+                              : ` · ${etiquetaEntrega({ tipo, reparto_modo: repartoExterno ? "externo" : "local" })}`}
                       </p>
                       <button
                         type="button"
@@ -1299,35 +1334,79 @@ export function CartTicket() {
                         </div>
                       ) : (
                       <div className="mt-1.5 grid grid-cols-2 gap-px bg-white/10" role="group" aria-label="Modalidad de pedido">
+                        {deliveryLocal && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTipo("delivery");
+                              setRepartoExterno(false);
+                              setRetiroTercero(false);
+                            }}
+                            aria-pressed={tipo === "delivery" && !repartoExterno}
+                            className={`flex h-11 items-center justify-center gap-1.5 px-1 text-[13px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[12px] ${
+                              tipo === "delivery" && !repartoExterno
+                                ? "bg-[var(--color-orange)] text-black"
+                                : "bg-[var(--color-bg)] text-white/60 hover:text-white"
+                            }`}
+                          >
+                            <CariMorphIcon from="truck" to="check" active={tipo === "delivery" && !repartoExterno} size={14} />
+                            Delivery
+                          </button>
+                        )}
+                        {deliveryExternoOn && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTipo("delivery");
+                              setRepartoExterno(true);
+                              setRetiroTercero(false);
+                            }}
+                            aria-pressed={tipo === "delivery" && repartoExterno}
+                            className={`flex h-11 items-center justify-center gap-1.5 px-1 text-[12px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 ${
+                              tipo === "delivery" && repartoExterno
+                                ? "bg-[var(--color-orange)] text-black"
+                                : "bg-[var(--color-bg)] text-white/60 hover:text-white"
+                            }`}
+                          >
+                            Motorizado externo
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setTipo("delivery")}
-                          aria-pressed={tipo === "delivery"}
-                          className={`flex h-11 items-center justify-center gap-1.5 text-[13px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[12px] ${
-                            tipo === "delivery"
+                          onClick={() => {
+                            setTipo("pickup");
+                            setRetiroTercero(true);
+                            setRepartoExterno(false);
+                          }}
+                          aria-pressed={tipo === "pickup" && retiroTercero}
+                          className={`flex h-11 items-center justify-center gap-1.5 px-1 text-[12px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 ${
+                            tipo === "pickup" && retiroTercero
                               ? "bg-[var(--color-orange)] text-black"
                               : "bg-[var(--color-bg)] text-white/60 hover:text-white"
                           }`}
                         >
-                          <CariMorphIcon from="truck" to="check" active={tipo === "delivery"} size={14} />
-                          Delivery
+                          Yo mando el delivery
                         </button>
                         <button
                           type="button"
-                          onClick={() => setTipo("pickup")}
-                          aria-pressed={tipo === "pickup"}
+                          onClick={() => {
+                            setTipo("pickup");
+                            setRetiroTercero(false);
+                            setRepartoExterno(false);
+                          }}
+                          aria-pressed={tipo === "pickup" && !retiroTercero}
                           className={`flex h-11 items-center justify-center gap-1.5 text-[13px] font-medium transition duration-[var(--duration-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[12px] ${
-                            tipo === "pickup"
+                            tipo === "pickup" && !retiroTercero
                               ? "bg-[var(--color-orange)] text-black"
                               : "bg-[var(--color-bg)] text-white/60 hover:text-white"
                           }`}
                         >
-                          <CariMorphIcon from="home" to="check" active={tipo === "pickup"} size={14} />
+                          <CariMorphIcon from="home" to="check" active={tipo === "pickup" && !retiroTercero} size={14} />
                           Pick-up
                         </button>
                       </div>
                       )}
-                      {tipo === "delivery" && zonas.length > 0 && (
+                      {tipo === "delivery" && !repartoExterno && zonas.length > 0 && (
                         <label className="mt-3 block">
                           <span className="text-[12px] font-medium text-[var(--color-muted)]">Zona de delivery</span>
                           <MenuSelect
@@ -1349,7 +1428,7 @@ export function CartTicket() {
                           )}
                         </label>
                       )}
-                      {tipo === "delivery" && zonas.length === 0 && (
+                      {tipo === "delivery" && !repartoExterno && zonas.length === 0 && (
                         <div className="mt-3 border border-white/10 bg-white/[0.03] px-3 py-2.5 text-[12px] text-white/65">
                           {catalogStatus === "loading" ? (
                             <div className="h-5 w-44 motion-safe:animate-pulse bg-white/10" />
@@ -1382,9 +1461,21 @@ export function CartTicket() {
                           )}
                         </div>
                       )}
-                      {tipo === "delivery" && (
+                      {repartoExterno && tipo === "delivery" && (
+                        <p className="mt-3 text-[12px] leading-relaxed text-white/60">
+                          El envío lo pagás directo al motorizado. El local solo cobra la comida.
+                        </p>
+                      )}
+                      {retiroTercero && tipo === "pickup" && (
+                        <p className="mt-3 text-[12px] leading-relaxed text-white/60">
+                          El local prepara el pedido y lo entrega en mostrador. No cobra envío. La dirección es opcional, para tu motorizado.
+                        </p>
+                      )}
+                      {pideDireccion && (
                         <label className="mt-3 block">
-                          <span className="text-[12px] font-medium text-[var(--color-muted)]">Dirección / referencia</span>
+                          <span className="text-[12px] font-medium text-[var(--color-muted)]">
+                            {retiroTercero ? "Dirección (opcional)" : "Dirección / referencia"}
+                          </span>
                           <input
                             ref={direccionRef}
                             value={direccion}
@@ -1404,7 +1495,7 @@ export function CartTicket() {
                           )}
                         </label>
                       )}
-                      {tipo === "delivery" && (
+                      {pideDireccion && (
                         <label className="mt-3 block">
                           <span className="text-[12px] font-medium text-[var(--color-muted)]">Referencia</span>
                           <input
@@ -1416,7 +1507,7 @@ export function CartTicket() {
                           />
                         </label>
                       )}
-                      {tipo === "delivery" && (
+                      {pideDireccion && (
                         <div className="mt-3">
                           <button
                             type="button"
@@ -1488,8 +1579,10 @@ export function CartTicket() {
                           {mesaSession
                             ? `En mesa ${mesaSession.label}`
                             : tipo === "pickup"
-                              ? "Pick-up en el local"
-                              : `Delivery${selectedZona ? ` · ${selectedZona.nombre}` : ""}${direccion.trim() ? ` · ${direccion.trim()}` : ""}`}
+                              ? retiroTercero
+                                ? "Retiro por delivery del cliente"
+                                : "Pick-up en el local"
+                              : `${etiquetaEntrega({ tipo, reparto_modo: repartoExterno ? "externo" : "local" })}${!repartoExterno && selectedZona ? ` · ${selectedZona.nombre}` : ""}${direccion.trim() ? ` · ${direccion.trim()}` : ""}`}
                           {tipo === "delivery" && referencia.trim() ? ` · ${referencia.trim()}` : ""}
                         </p>
                         <button
@@ -1637,7 +1730,7 @@ export function CartTicket() {
                       if (sheetView === 2) {
                         const errs: typeof fieldErrors = {};
                         if (tipo === "delivery") {
-                          if (!zonaId) {
+                          if (!repartoExterno && !zonaId) {
                             errs.zona =
                               zonas.length === 0
                                 ? "No hay zonas de delivery cargadas. Reintentá o elegí Pick-up."

@@ -69,6 +69,8 @@ export const posPedidoRequestSchema = z
     mesa: z.string().max(40).nullable().optional(),
     mesa_id: z.uuid().nullable().optional(),
     zona_id: z.string().min(1).max(80).nullable().optional(),
+    retiro_tercero: z.boolean().optional(),
+    reparto_modo: z.enum(["local", "externo"]).nullable().optional(),
     /** True when the cashier already took the money. */
     cobrado: z.boolean().default(false),
     metodo_pago: z.enum(METODOS_PAGO).nullable().optional(),
@@ -81,7 +83,7 @@ export const posPedidoRequestSchema = z
       if (!body.telefono?.trim()) {
         ctx.addIssue({ code: "custom", path: ["telefono"], message: "Teléfono requerido para delivery" });
       }
-      if (!body.zona_id?.trim()) {
+      if (body.reparto_modo !== "externo" && !body.zona_id?.trim()) {
         ctx.addIssue({ code: "custom", path: ["zona_id"], message: "Zona requerida para delivery" });
       }
     }

@@ -8,12 +8,14 @@ export type Database = {
           user_id: string;
           role: "gm" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
           display_name: string | null;
+          alcance_reparto: "local" | "externo";
           created_at: string;
         };
         Insert: {
           user_id: string;
           role?: "gm" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
           display_name?: string | null;
+          alcance_reparto?: "local" | "externo";
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
         Relationships: [];
@@ -178,6 +180,8 @@ export type Database = {
           lat: number | null;
           lng: number | null;
           referencia: string | null;
+          retiro_tercero: boolean;
+          reparto_modo: "local" | "externo" | null;
           created_at: string;
         };
         Insert: {
@@ -226,6 +230,8 @@ export type Database = {
           lat?: number | null;
           lng?: number | null;
           referencia?: string | null;
+          retiro_tercero?: boolean;
+          reparto_modo?: "local" | "externo" | null;
         };
         Update: Partial<Database["public"]["Tables"]["pedidos"]["Insert"]>;
         Relationships: [];

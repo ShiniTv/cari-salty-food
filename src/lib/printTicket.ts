@@ -27,6 +27,8 @@ export type PrintableTicketData = {
   codigo: string;
   createdAt: string;
   tipo?: string | null;
+  retiroTercero?: boolean | null;
+  repartoModo?: string | null;
   mesa?: string | null;
   estado?: string | null;
   cliente?: string | null;
@@ -158,9 +160,13 @@ export function buildTicketHtml(data: PrintableTicketData, mode: TicketPrintMode
 
   const codigo = escapeHtml(data.codigo);
   const { fecha, hora } = formatDateTimeVe(data.createdAt);
-  const tipoLabel = data.tipo
-    ? TIPO_LABELS[data.tipo as keyof typeof TIPO_LABELS] ?? data.tipo
-    : null;
+  const tipoLabel = data.retiroTercero
+    ? "Retiro por delivery del cliente"
+    : data.repartoModo === "externo"
+      ? "Motorizado externo"
+      : data.tipo
+        ? TIPO_LABELS[data.tipo as keyof typeof TIPO_LABELS] ?? data.tipo
+        : null;
   const mesaLine = data.mesa ? `Mesa ${data.mesa}` : null;
   const modalidad = [tipoLabel, mesaLine].filter(Boolean).join(" · ");
   const estadoLabel = data.estado

@@ -12,6 +12,7 @@ import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../../lib/rates";
 import { logError, logWarn } from "../../../lib/observability";
 import { attachCliente } from "../../../lib/clienteFicha";
+import { costoEnvioDeModo, pedidoNecesitaModoNuevo, schemaEntregaAusente } from "../../../lib/entrega";
 
 /**
  * Counter orders. Same guarantee as the public checkout: the employee's browser never
@@ -124,7 +125,10 @@ export const POST: APIRoute = async ({ request }) => {
 
     let costoEnvio = 0;
     let zonaId: string | null = null;
-    if (!isMesero && body.tipo === "delivery") {
+    const repartoModo: "local" | "externo" | null =
+      !isMesero && body.tipo === "delivery" ? (body.reparto_modo === "externo" ? "externo" : "local") : null;
+    const retiroTercero = !isMesero && body.tipo === "pickup" && Boolean(body.retiro_tercero);
+    if (!isMesero && body.tipo === "delivery" && repartoModo === "local") {
       const zona = await getDeliveryZonaById(body.zona_id!.trim());
       if (!zona) {
         return new Response(JSON.stringify({ ok: false, error: "Zona de delivery no válida" }), {
@@ -132,7 +136,7 @@ export const POST: APIRoute = async ({ request }) => {
           headers,
         });
       }
-      costoEnvio = zona.costo_usd;
+      costoEnvio = costoEnvioDeModo(repartoModo, zona.costo_usd);
       zonaId = zona.id;
     }
 
@@ -161,9 +165,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const codigo = generatePedidoCodigo(orderPrefix);
-      const { data, error } = await supabase
-        .from("pedidos")
-        .insert({
+      const row = {
           codigo,
           items_json: priced.items,
           total_estimado: priced.total,
@@ -178,7 +180,10 @@ export const POST: APIRoute = async ({ request }) => {
           telefono: isMesero ? null : body.telefono?.trim() || null,
           notas: body.notas?.trim() || null,
           tipo: body.tipo,
-          direccion: !isMesero && body.tipo === "delivery" ? body.direccion!.trim() : null,
+          direccion:
+            !isMesero && (body.tipo === "delivery" || retiroTercero) ? body.direccion?.trim() || null : null,
+          retiro_tercero: retiroTercero,
+          reparto_modo: repartoModo,
           mesa: mesaLabel,
           mesa_id: mesaId,
           canal: isMesero ? "salon" : "pos",
@@ -187,9 +192,18 @@ export const POST: APIRoute = async ({ request }) => {
           estado,
           preparacion_at: preparacionAt,
           pagado_at: pagadoAt,
-        })
-        .select("id, codigo")
-        .single();
+        };
+      let { data, error } = await supabase.from("pedidos").insert(row).select("id, codigo").single();
+      if (error && schemaEntregaAusente(error.message)) {
+        if (pedidoNecesitaModoNuevo(retiroTercero, repartoModo)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Ese modo de entrega todavía no está habilitado en el sistema" }),
+            { status: 503, headers },
+          );
+        }
+        const { retiro_tercero: _retiro, reparto_modo: _modo, ...legacy } = row;
+        ({ data, error } = await supabase.from("pedidos").insert(legacy).select("id, codigo").single());
+      }
 
       if (!error && data) {
         inserted = data as { id: string; codigo: string };

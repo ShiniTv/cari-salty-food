@@ -14,6 +14,7 @@ import { formatPrice } from "../../data/menu";
 import { formatVes, resolveBsTotal } from "../../lib/money";
 import { Badge, Card, EmptyState, Spinner } from "./ui";
 import { MenuSelect, menuSelectCompactClass } from "./MenuSelect";
+import { etiquetaEntrega } from "../../lib/entrega";
 import { ConfirmDeletePedido } from "../staff/ConfirmDeletePedido";
 import { ProofModal, type ProofModalData } from "../staff/ProofModal";
 import { StaffIconButton } from "../staff/StaffHeader";
@@ -51,6 +52,8 @@ type PedidoRow = {
   lat: number | null;
   lng: number | null;
   referencia: string | null;
+  retiro_tercero?: boolean | null;
+  reparto_modo?: string | null;
   created_at: string;
 };
 
@@ -85,6 +88,15 @@ const TIPO_LABELS: Record<string, string> = {
   pickup: "Pickup",
   local: "En local",
 };
+
+function etiquetaPedido(p: Pick<PedidoRow, "tipo" | "retiro_tercero" | "reparto_modo">) {
+  return etiquetaEntrega(p) || TIPO_LABELS[p.tipo ?? ""] || "Delivery";
+}
+
+function ridersFor(p: Pick<PedidoRow, "reparto_modo">, riders: { user_id: string; display_name: string | null; alcance_reparto?: string | null }[]) {
+  const modo = p.reparto_modo === "externo" ? "externo" : "local";
+  return riders.filter((r) => (r.alcance_reparto === "externo" ? "externo" : "local") === modo);
+}
 
 /** Short labels for order-row badges; full `ESTADO_LABELS` stay in the filter sheet and toasts. */
 const ESTADO_CHIP: Record<PedidoEstado, string> = {
@@ -138,7 +150,7 @@ function buildWaText(p: PedidoRow): string {
     .join("\n");
   const total = `Total: ${formatPrice(pedidoTotalUsd(p))}`;
   const bs = p.total_bs != null ? ` (≈ ${formatVes(p.total_bs)} Bs)` : "";
-  const tipo = TIPO_LABELS[p.tipo ?? ""] ?? "Delivery";
+  const tipo = etiquetaPedido(p);
   const extra = [
     p.tipo === "delivery" && p.direccion ? `Dirección: ${p.direccion}` : "",
     p.notas ? `Notas: ${p.notas}` : "",
@@ -199,7 +211,9 @@ export function PedidosDesk({
   const soundOnRef = useRef(soundOn);
   soundOnRef.current = soundOn;
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
-  const [repartidores, setRepartidores] = useState<{ user_id: string; display_name: string | null }[]>([]);
+  const [repartidores, setRepartidores] = useState<
+    { user_id: string; display_name: string | null; alcance_reparto?: string | null }[]
+  >([]);
   const [metodoNames, setMetodoNames] = useState<Record<string, string>>({});
   const usdVes = useUsdVesRate();
   const brand = useBrand();
@@ -266,10 +280,16 @@ export function PedidosDesk({
     let cancelled = false;
     void supabase
       .from("profiles")
-      .select("user_id, display_name")
+      .select("user_id, display_name, alcance_reparto")
       .eq("role", "repartidor")
-      .then(({ data }) => {
-        if (!cancelled && data) setRepartidores(data);
+      .then(async ({ data, error }) => {
+        if (cancelled) return;
+        if (!error && data) {
+          setRepartidores(data);
+          return;
+        }
+        const fallback = await supabase.from("profiles").select("user_id, display_name").eq("role", "repartidor");
+        if (!cancelled && fallback.data) setRepartidores(fallback.data);
       });
     supabase
       .from("metodos_pago")
@@ -492,6 +512,39 @@ export function PedidosDesk({
     }
   }
 
+  async function pasarARetiro(p: PedidoRow) {
+    setChangingId(p.id);
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setChangingId(null);
+      error("Sesión expirada. Volvé a entrar.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/pos/pedidos/retiro", {
+        method: "POST",
+        headers: cajaAuthHeaders(token, true),
+        body: JSON.stringify({ pedido_id: p.id }),
+      });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !json?.ok) {
+        error(json?.error || `No se pudo pasar ${p.codigo} a retiro.`);
+        return;
+      }
+      setPedidos((prev) =>
+        prev.map((x) =>
+          x.id === p.id ? { ...x, tipo: "pickup", retiro_tercero: true, reparto_modo: null, repartidor_id: null } : x,
+        ),
+      );
+      success(`${p.codigo} pasó a retiro`);
+    } catch {
+      error("Sin conexión al pasar el pedido a retiro");
+    } finally {
+      setChangingId(null);
+    }
+  }
+
   async function cobrar(p: PedidoRow, metodo: MetodoPago) {
     setChangingId(p.id);
     const { data } = await supabase.auth.getSession();
@@ -703,7 +756,7 @@ export function PedidosDesk({
                             <Badge tone={ESTADO_TONE[p.estado] || "neutral"}>
                               {ESTADO_CHIP[p.estado as PedidoEstado] || p.estado}
                             </Badge>
-                            <span className="text-[12px] text-white/55">{TIPO_LABELS[p.tipo ?? ""] ?? "Delivery"}</span>
+                            <span className="text-[12px] text-white/55">{etiquetaPedido(p)}</span>
                             <span className="inline-flex items-center gap-1 text-[12px] tabular-nums text-white/45">
                               <CariIcon name="clock" size={13} />
                               {formatPedidoWhen(p.created_at)}
@@ -851,6 +904,18 @@ export function PedidosDesk({
                             </p>
                           )}
                         </div>
+                        {p.tipo === "delivery" && p.reparto_modo === "externo" && !p.repartidor_id && p.pagado_at && (
+                          <p className="mt-3 text-[12px] text-amber-200">Sin motorizado</p>
+                        )}
+                        {p.tipo === "delivery" && p.reparto_modo === "externo" && !p.repartidor_id && p.estado !== "entregado" && p.estado !== "cancelado" && (
+                          <button
+                            type="button"
+                            onClick={() => void pasarARetiro(p)}
+                            className="mt-2 min-h-9 border border-white/15 px-3 text-[12px] font-medium text-white/80"
+                          >
+                            Pasar a retiro
+                          </button>
+                        )}
                         {p.tipo === "delivery" && (
                           <label className="mt-3 block max-w-md">
                             <span className="text-[11px] uppercase tracking-[0.12em] text-white/60">Repartidor</span>
@@ -867,7 +932,7 @@ export function PedidosDesk({
                                 onChange={(next) => void asignarRepartidor(p, next || null)}
                                 options={[
                                   { value: "", label: "Sin asignar" },
-                                  ...repartidores.map((r) => ({
+                                  ...ridersFor(p, repartidores).map((r) => ({
                                     value: r.user_id,
                                     label: r.display_name || "Repartidor",
                                   })),
@@ -913,6 +978,8 @@ export function PedidosDesk({
                                   codigo: p.codigo,
                                   createdAt: p.created_at,
                                   tipo: p.tipo,
+                                  retiroTercero: p.retiro_tercero,
+                                  repartoModo: p.reparto_modo,
                                   estado: p.estado,
                                   cliente: p.nombre_cliente,
                                   telefono: p.telefono,
@@ -950,6 +1017,8 @@ export function PedidosDesk({
                                   codigo: p.codigo,
                                   createdAt: p.created_at,
                                   tipo: p.tipo,
+                                  retiroTercero: p.retiro_tercero,
+                                  repartoModo: p.reparto_modo,
                                   cliente: p.nombre_cliente,
                                   notas: p.notas,
                                   lines: lines.map((l) => ({
@@ -1045,7 +1114,7 @@ export function PedidosDesk({
                     onChange={(next) => void asignarRepartidor(abierto, next || null)}
                     options={[
                       { value: "", label: "Sin asignar" },
-                      ...repartidores.map((r) => ({
+                      ...ridersFor(abierto, repartidores).map((r) => ({
                         value: r.user_id,
                         label: r.display_name || "Repartidor",
                       })),

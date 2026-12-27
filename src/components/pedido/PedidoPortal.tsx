@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { formatPrice } from "../../data/menu";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
+import { etiquetaEntrega } from "../../lib/entrega";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
 import { cartStore } from "../../lib/cart";
@@ -39,6 +40,9 @@ type PortalPedido = {
   nombre_cliente: string | null;
   telefono: string | null;
   tipo: string | null;
+  retiro_tercero?: boolean | null;
+  reparto_modo?: string | null;
+  repartidor_asignado?: boolean | null;
   zona_id?: string | null;
   espera?: { min: number; max: number; texto: string } | null;
   direccion: string | null;
@@ -416,12 +420,26 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-white/55">
           {estado === "no_disponible" && pedido.motivo
             ? pedido.motivo
-            : calmCopy[estado] || pedido.estado_label}
+            : pedido.reparto_modo === "externo" &&
+                !pedido.repartidor_asignado &&
+                (estado === "listo" || estado === "en_camino")
+              ? "Estamos buscando un motorizado. El envío lo pagás directo a esa persona."
+              : calmCopy[estado] || pedido.estado_label}
         </p>
+        {pedido.reparto_modo === "externo" && !pedido.repartidor_asignado && estado !== "entregado" && estado !== "cancelado" && estado !== "listo" && estado !== "en_camino" && (
+          <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-white/70">
+            Estamos buscando un motorizado. El envío lo pagás directo a esa persona.
+          </p>
+        )}
+        {pedido.retiro_tercero && (
+          <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-white/70">
+            Retiro por delivery del cliente. El local no cobra envío.
+          </p>
+        )}
         {pedido.espera && (
           <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-white/70">
             Tiempo orientativo: {pedido.espera.texto}
-            {pedido.tipo === "delivery" ? " de delivery" : pedido.tipo === "pickup" ? " para retirar" : ""}.
+            {pedido.retiro_tercero || pedido.tipo === "pickup" ? " para retirar" : pedido.tipo === "delivery" ? " de delivery" : ""}.
             El local confirma disponibilidad primero.
           </p>
         )}
@@ -430,7 +448,11 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
       {!isTerminal && estado !== "no_disponible" && (
         <section className="mt-6 border border-white/10 bg-white/[0.03] px-4 py-3.5">
           <p className="text-[13px] font-semibold text-white">Siguiente paso</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-white/70">{nextStepCopy(estado)}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-white/70">
+            {pedido.reparto_modo === "externo" && !pedido.repartidor_asignado && (estado === "listo" || estado === "en_camino")
+              ? "El pedido está listo. Cuando un motorizado lo tome, vas a ver el seguimiento acá."
+              : nextStepCopy(estado)}
+          </p>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
@@ -525,7 +547,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
         </ol>
       )}
 
-      {estado === "en_camino" && pedido.tipo === "delivery" && (
+      {estado === "en_camino" && pedido.tipo === "delivery" && pedido.repartidor_asignado !== false && (
         <div className="mt-8">
           <DeliveryTracker codigo={pedido.codigo} />
         </div>
@@ -549,15 +571,15 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
               </p>
               {pedido.total_bs != null && (
                 <p className="mt-0.5 text-[13px] tabular-nums text-white/55">
-                  ≈ {formatVes(pedido.total_bs)} Bs
+                  ≈ {formatVes(pedido.total_bs)} Bs{" "}
                   {pedido.tasa_usd_ves != null && (
-                    <span className="ml-1 text-[11px] text-white/35">@ {formatVes(pedido.tasa_usd_ves)}</span>
+                    <span className="text-[11px] text-white/35">@ {formatVes(pedido.tasa_usd_ves)}</span>
                   )}
                 </p>
               )}
             </div>
             <p className="pb-1 text-[12px] text-white/35">
-              {pedido.tipo === "delivery" ? "Delivery" : pedido.tipo === "local" ? "En local" : "Pick-up"}
+              {etiquetaEntrega(pedido)}
               {pedido.nombre_cliente ? ` · ${pedido.nombre_cliente}` : ""}
             </p>
           </div>

@@ -11,6 +11,7 @@ export const createStaffUserSchema = z.object({
   password: z.string().min(8).max(72),
   display_name: z.string().trim().max(80).optional(),
   role: assignableRoleSchema,
+  alcance_reparto: z.enum(["local", "externo"]).optional(),
 });
 
 export const updateStaffRoleSchema = z.object({
@@ -29,6 +30,7 @@ export type StaffUserRow = {
   email: string | null;
   display_name: string | null;
   role: string;
+  alcance_reparto?: "local" | "externo" | null;
   last_sign_in_at: string | null;
   created_at: string;
 };

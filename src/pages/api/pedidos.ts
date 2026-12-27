@@ -19,6 +19,14 @@ import { logError, logWarn } from "../../lib/observability";
 import { getOpenStatus } from "../../lib/hours";
 import { resolveBrand } from "../../lib/brand";
 import { attachCliente } from "../../lib/clienteFicha";
+import {
+  costoEnvioDeModo,
+  deliveryExternoActivo,
+  deliveryLocalActivo,
+  pedidoNecesitaModoNuevo,
+  resolveEntregaPublica,
+  schemaEntregaAusente,
+} from "../../lib/entrega";
 import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../lib/cupones";
 import { formatMesaLabel } from "../../lib/mesas";
 import { SITE } from "../../data/site";
@@ -71,7 +79,17 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const body = parsed.data;
-    if (body.tipo === "delivery" && !body.direccion?.trim()) {
+    const entrega = resolveEntregaPublica({
+      tipo: body.tipo,
+      retiroTercero: body.retiro_tercero,
+      repartoModo: body.reparto_modo,
+      deliveryLocal: deliveryLocalActivo(content),
+      deliveryExterno: deliveryExternoActivo(content),
+    });
+    if (!entrega.ok) {
+      return new Response(JSON.stringify({ ok: false, error: entrega.error }), { status: 409, headers });
+    }
+    if (entrega.tipo === "delivery" && !body.direccion?.trim()) {
       return new Response(JSON.stringify({ ok: false, error: "Dirección requerida para delivery" }), {
         status: 400,
         headers,
@@ -80,7 +98,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     let costoEnvio = 0;
     let zonaId: string | null = null;
-    if (body.tipo === "delivery") {
+    if (entrega.reparto_modo === "local") {
       if (!body.zona_id?.trim()) {
         return new Response(JSON.stringify({ ok: false, error: "Seleccioná una zona de delivery" }), {
           status: 400,
@@ -94,7 +112,7 @@ export const POST: APIRoute = async ({ request }) => {
           headers,
         });
       }
-      costoEnvio = zona.costo_usd;
+      costoEnvio = costoEnvioDeModo(entrega.reparto_modo, zona.costo_usd);
       zonaId = zona.id;
     }
 
@@ -238,12 +256,12 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     // The pin only matters for delivery, and is trusted only when it is a real point.
+    const llevaDireccion = entrega.tipo === "delivery" || entrega.retiro_tercero;
     const pin =
-      body.tipo === "delivery" &&
-      isValidLatLng({ lat: body.lat ?? undefined, lng: body.lng ?? undefined })
+      llevaDireccion && isValidLatLng({ lat: body.lat ?? undefined, lng: body.lng ?? undefined })
         ? { lat: body.lat as number, lng: body.lng as number }
         : null;
-    const referencia = body.tipo === "delivery" ? body.referencia?.trim() || null : null;
+    const referencia = llevaDireccion ? body.referencia?.trim() || null : null;
 
     // Reservar cupón de forma atómica antes de insertar el pedido (cierra TOCTOU en max_usos).
     let cuponReservedViaRpc = false;
@@ -280,40 +298,49 @@ export const POST: APIRoute = async ({ request }) => {
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const code = attempt === 0 ? codigo : generatePedidoCodigo(orderPrefix);
-      const { data, error } = await supabase
-        .from("pedidos")
-        .insert({
-          codigo: code,
-          items_json: priced.items,
-          total_estimado: priced.total,
-          subtotal: priced.subtotal,
-          descuento: priced.descuento,
-          descuento_pct: priced.descuento_pct,
-          ...(cuponRow
-            ? {
-                cupon_codigo: cuponRow.codigo,
-                cupon_descuento: priced.cupon_descuento,
-              }
-            : {}),
-          costo_envio: priced.costo_envio,
-          zona_id: zonaId,
-          total_bs: totalBs,
-          tasa_usd_ves: rate?.tasa ?? null,
-          nombre_cliente: body.nombre_cliente.trim(),
-          telefono: body.telefono.trim(),
-          notas: body.notas?.trim() || null,
-          tipo: body.tipo,
-          direccion: body.tipo === "delivery" ? body.direccion?.trim() || null : null,
-          lat: pin?.lat ?? null,
-          lng: pin?.lng ?? null,
-          referencia,
-          estado: "nuevo",
-          canal,
-          mesa_id: mesaId,
-          mesa: mesaLabel,
-        })
-        .select("id, codigo")
-        .single();
+      const row = {
+        codigo: code,
+        items_json: priced.items,
+        total_estimado: priced.total,
+        subtotal: priced.subtotal,
+        descuento: priced.descuento,
+        descuento_pct: priced.descuento_pct,
+        ...(cuponRow
+          ? {
+              cupon_codigo: cuponRow.codigo,
+              cupon_descuento: priced.cupon_descuento,
+            }
+          : {}),
+        costo_envio: priced.costo_envio,
+        zona_id: zonaId,
+        total_bs: totalBs,
+        tasa_usd_ves: rate?.tasa ?? null,
+        nombre_cliente: body.nombre_cliente.trim(),
+        telefono: body.telefono.trim(),
+        notas: body.notas?.trim() || null,
+        tipo: entrega.tipo,
+        direccion: llevaDireccion ? body.direccion?.trim() || null : null,
+        retiro_tercero: entrega.retiro_tercero,
+        reparto_modo: entrega.reparto_modo,
+        lat: pin?.lat ?? null,
+        lng: pin?.lng ?? null,
+        referencia,
+        estado: "nuevo",
+        canal,
+        mesa_id: mesaId,
+        mesa: mesaLabel,
+      };
+      let { data, error } = await supabase.from("pedidos").insert(row).select("id, codigo").single();
+      if (error && schemaEntregaAusente(error.message)) {
+        if (pedidoNecesitaModoNuevo(entrega.retiro_tercero, entrega.reparto_modo)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Ese modo de entrega todavía no está habilitado en el sistema" }),
+            { status: 503, headers },
+          );
+        }
+        const { retiro_tercero: _retiro, reparto_modo: _modo, ...legacy } = row;
+        ({ data, error } = await supabase.from("pedidos").insert(legacy).select("id, codigo").single());
+      }
 
       if (!error && data) {
         inserted = data as { id: string; codigo: string };

@@ -24,6 +24,8 @@ export function buildWhatsAppMessage(
     telefono?: string;
     notas?: string;
     tipo?: "delivery" | "pickup" | "local";
+    retiroTercero?: boolean;
+    repartoModo?: "local" | "externo" | null;
     codigo?: string;
     portalUrl?: string;
     /** Official USD/VES rate to include the Bs equivalent of the total. */
@@ -48,7 +50,15 @@ export function buildWhatsAppMessage(
   if (opts?.tipo) {
     meta.push(
       `Tipo: ${
-        opts.tipo === "delivery" ? "Delivery" : opts.tipo === "local" ? "En local" : "Pick-up"
+        opts.retiroTercero
+          ? "Retiro por delivery del cliente"
+          : opts.tipo === "delivery" && opts.repartoModo === "externo"
+            ? "Motorizado externo"
+            : opts.tipo === "delivery"
+              ? "Delivery"
+              : opts.tipo === "local"
+                ? "En local"
+                : "Pick-up"
       }`,
     );
   }
@@ -69,6 +79,8 @@ export function buildWhatsAppUrl(
     telefono?: string;
     notas?: string;
     tipo?: "delivery" | "pickup" | "local";
+    retiroTercero?: boolean;
+    repartoModo?: "local" | "externo" | null;
     codigo?: string;
     portalUrl?: string;
     usdVes?: number;

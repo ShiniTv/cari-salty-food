@@ -58,6 +58,7 @@ export function UsuariosPanel({
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState(() => suggestPassword());
   const [role, setRole] = useState<StaffRole>("recepcion");
+  const [alcance, setAlcance] = useState<"local" | "externo">("local");
   const [formError, setFormError] = useState<string | null>(null);
   const [createdNotice, setCreatedNotice] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState<"email" | "clave" | null>(null);
@@ -170,6 +171,7 @@ export function UsuariosPanel({
       password,
       display_name: displayName.trim() || undefined,
       role,
+      alcance_reparto: role === "repartidor" ? alcance : "local",
     });
     setCreating(false);
     if (!result.ok) {
@@ -298,6 +300,18 @@ export function UsuariosPanel({
                 options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
               />
               <p className="col-span-2 text-[11px] leading-snug text-white/60">{ROLE_HINTS[role]}</p>
+              {role === "repartidor" && (
+                <MenuSelect
+                  className="col-span-2"
+                  label="Alcance del repartidor"
+                  value={alcance}
+                  onChange={(next) => setAlcance(next === "externo" ? "externo" : "local")}
+                  options={[
+                    { value: "local", label: "Repartidor del local" },
+                    { value: "externo", label: "Motorizado externo" },
+                  ]}
+                />
+              )}
 
               {formError && (
                 <p
@@ -412,6 +426,7 @@ export function UsuariosPanel({
                         </div>
                         <p className="mt-0.5 truncate text-[11px] text-white/60">
                           {user.display_name ? `${user.display_name} · ` : ""}
+                          {user.role === "repartidor" && user.alcance_reparto === "externo" ? "externo · " : ""}
                           {home ? ROUTE_LABELS[home] : "Sin acceso"}
                         </p>
                         <p className="mt-0.5 flex items-center gap-1 text-[10.5px] tabular-nums text-white/50">

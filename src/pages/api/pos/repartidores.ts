@@ -5,6 +5,7 @@ import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
 import { assignRepartidorRequestSchema } from "../../../lib/pos";
+import { schemaEntregaAusente } from "../../../lib/entrega";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 
@@ -28,18 +29,28 @@ export const GET: APIRoute = async ({ request }) => {
     const supabase = createServiceClient();
     if (!supabase) return json({ ok: false, error: "Backend no configurado" }, 503);
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("profiles")
-      .select("user_id, display_name")
+      .select("user_id, display_name, alcance_reparto")
       .eq("role", "repartidor")
       .order("display_name", { ascending: true });
-    if (error) throw error;
+    if (error) {
+      const fallback = await supabase
+        .from("profiles")
+        .select("user_id, display_name")
+        .eq("role", "repartidor")
+        .order("display_name", { ascending: true });
+      if (fallback.error) throw fallback.error;
+      data = (fallback.data ?? []).map((row) => ({ ...row, alcance_reparto: "local" }));
+      error = null;
+    }
 
     return json({
       ok: true,
       repartidores: (data ?? []).map((row) => ({
         user_id: row.user_id,
         display_name: row.display_name,
+        alcance_reparto: row.alcance_reparto === "externo" ? "externo" : "local",
       })),
     });
   } catch (err) {
@@ -66,11 +77,20 @@ export const PATCH: APIRoute = async ({ request }) => {
     const unlock = await requireCajaUnlock(request, auth, supabase);
     if (!unlock.ok) return json({ ok: false, error: unlock.error }, unlock.status);
 
-    const { data: pedido, error: pedidoErr } = await supabase
+    let { data: pedido, error: pedidoErr } = await supabase
       .from("pedidos")
-      .select("id, codigo, tipo, estado, pagado_at")
+      .select("id, codigo, tipo, estado, pagado_at, reparto_modo")
       .eq("id", parsed.data.pedido_id)
       .maybeSingle();
+    if (pedidoErr && schemaEntregaAusente(pedidoErr.message)) {
+      const fallback = await supabase
+        .from("pedidos")
+        .select("id, codigo, tipo, estado, pagado_at")
+        .eq("id", parsed.data.pedido_id)
+        .maybeSingle();
+      pedido = fallback.data ? { ...fallback.data, reparto_modo: "local" } : null;
+      pedidoErr = fallback.error;
+    }
     if (pedidoErr) throw pedidoErr;
     if (!pedido) return json({ ok: false, error: "Pedido no encontrado" }, 404);
     if (pedido.tipo !== "delivery") return json({ ok: false, error: "Solo se asigna repartidor a un delivery" }, 400);
@@ -82,14 +102,28 @@ export const PATCH: APIRoute = async ({ request }) => {
     }
 
     if (parsed.data.repartidor_id) {
-      const { data: rider, error: riderErr } = await supabase
+      let { data: rider, error: riderErr } = await supabase
         .from("profiles")
-        .select("user_id, role")
+        .select("user_id, role, alcance_reparto")
         .eq("user_id", parsed.data.repartidor_id)
         .maybeSingle();
+      if (riderErr && schemaEntregaAusente(riderErr.message)) {
+        const fallback = await supabase
+          .from("profiles")
+          .select("user_id, role")
+          .eq("user_id", parsed.data.repartidor_id)
+          .maybeSingle();
+        rider = fallback.data ? { ...fallback.data, alcance_reparto: "local" } : null;
+        riderErr = fallback.error;
+      }
       if (riderErr) throw riderErr;
       if (!rider || rider.role !== "repartidor") {
         return json({ ok: false, error: "Esa cuenta no es de repartidor" }, 400);
+      }
+      const modo = pedido.reparto_modo === "externo" ? "externo" : "local";
+      const alcance = rider.alcance_reparto === "externo" ? "externo" : "local";
+      if (alcance !== modo) {
+        return json({ ok: false, error: "Ese repartidor no corresponde a este tipo de entrega" }, 400);
       }
     }
 

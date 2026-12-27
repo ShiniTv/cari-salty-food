@@ -113,6 +113,17 @@ describe("staff roles migration", () => {
     expect(sqlV7).toContain("function public.claim_reparto_pedido");
   });
 
+  it("el claim de reparto exige pago y separa local de externo", () => {
+    const sql = readFileSync(join(ROOT, "supabase", "migrations", "20261226000032_delivery_modos.sql"), "utf8");
+    expect(sql).toContain("and pagado_at is not null");
+    expect(sql).toContain("reparto_modo = 'externo'");
+    expect(sql).toContain("alcance_reparto");
+    const columns = pedidoColumns();
+    for (const col of referencedColumns(sql, "pedidos_guard_entrega")) {
+      expect(columns, `pedidos_guard_entrega referencia new.${col}, que no existe`).toContain(col);
+    }
+  });
+
   it("blocks cocina from registering payments and jumping estados", () => {
     expect(sqlGuard).toContain("Cocina no puede registrar pagos");
     expect(sqlGuard).toContain("Cocina solo puede avanzar la preparación");

@@ -10,7 +10,7 @@ import { SITE } from "../../data/site";
 export const GET: APIRoute = async () => {
   const okHeaders = {
     "Content-Type": "application/json",
-    "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+    "Cache-Control": "no-store",
   };
   const noStoreHeaders = {
     "Content-Type": "application/json",
@@ -68,6 +68,8 @@ export const GET: APIRoute = async () => {
           label: open.label,
           hours: open.hoursRaw,
         },
+        delivery_local: content["ops.delivery_local"] !== "0",
+        delivery_externo: content["ops.delivery_externo"] === "1",
       }),
       { status: 200, headers: hasItems ? okHeaders : noStoreHeaders },
     );

@@ -2514,6 +2514,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           {tab === "contenido" && (() => {
             const pendingCatCount = Object.values(pendingCatPhotos).filter(Boolean).length;
             const cerrado = contentValue("ops", "cerrado") === "1";
+            const deliveryLocal = contentValue("ops", "delivery_local", "1") !== "0";
+            const deliveryExterno = contentValue("ops", "delivery_externo", "0") === "1";
             const horarioRaw = contentValue("ops", "horario", "Mo-Su 17:00-23:00");
             const horarioParts = parseOpeningHoursParts(horarioRaw) ?? {
               startDay: "Mo" as DayCode,
@@ -2549,6 +2551,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                           [
                             { section: "ops", field: "horario" },
                             { section: "ops", field: "cerrado" },
+                            { section: "ops", field: "delivery_local" },
+                            { section: "ops", field: "delivery_externo" },
                           ],
                           "Horario guardado",
                         )
@@ -2567,6 +2571,26 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                       checked={cerrado}
                       label={cerrado ? "Cerrado ahora" : "Abierto (según horario)"}
                       onChange={() => setContentValue("ops", "cerrado", cerrado ? "0" : "1")}
+                    />
+                  </label>
+                  <label className="mt-2 flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+                    <span className="text-[12px] text-white/60">
+                      {deliveryLocal ? "Delivery del local activo" : "Delivery del local apagado"}
+                    </span>
+                    <Toggle
+                      checked={deliveryLocal}
+                      label={deliveryLocal ? "Delivery del local activo" : "Delivery del local apagado"}
+                      onChange={() => setContentValue("ops", "delivery_local", deliveryLocal ? "0" : "1")}
+                    />
+                  </label>
+                  <label className="mt-2 flex items-center justify-between gap-2 border border-white/10 bg-[var(--color-bg)]/40 px-3 py-2">
+                    <span className="text-[12px] text-white/60">
+                      {deliveryExterno ? "Motorizado externo activo" : "Motorizado externo apagado"}
+                    </span>
+                    <Toggle
+                      checked={deliveryExterno}
+                      label={deliveryExterno ? "Motorizado externo activo" : "Motorizado externo apagado"}
+                      onChange={() => setContentValue("ops", "delivery_externo", deliveryExterno ? "1" : "0")}
                     />
                   </label>
                   <div className="mt-2.5 grid grid-cols-2 gap-2">

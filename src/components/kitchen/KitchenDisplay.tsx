@@ -22,6 +22,7 @@ import {
 import { Badge, Spinner } from "../gm/ui";
 import { KitchenBoardSkeleton } from "../ui/Skeletons";
 import type { CariIconName } from "../ui/CariIcon";
+import { etiquetaEntrega } from "../../lib/entrega";
 
 /** Orders leave the "listos" column once they have been sitting there this long. */
 const DONE_WINDOW_MS = 45 * 60 * 1000;
@@ -41,6 +42,8 @@ type KitchenPedido = {
   nombre_cliente: string | null;
   notas: string | null;
   tipo: string | null;
+  retiro_tercero?: boolean | null;
+  reparto_modo?: string | null;
   mesa: string | null;
   canal: string;
   estado: PedidoEstado;
@@ -60,15 +63,9 @@ type Line = {
 };
 
 const SELECT_COLUMNS =
-  "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, recall_at, repartidor_id, created_at";
+  "id, codigo, items_json, nombre_cliente, notas, tipo, retiro_tercero, reparto_modo, mesa, canal, estado, preparacion_at, listo_at, recall_at, repartidor_id, created_at";
 const SELECT_COLUMNS_LEGACY =
   "id, codigo, items_json, nombre_cliente, notas, tipo, mesa, canal, estado, preparacion_at, listo_at, repartidor_id, created_at";
-
-const TIPO_LABELS: Record<string, string> = {
-  delivery: "Delivery",
-  pickup: "Pickup",
-  local: "En local",
-};
 
 const TIPO_ICONS: Record<string, CariIconName> = {
   delivery: "truck",
@@ -465,7 +462,7 @@ function Ticket({
             {pedido.tipo && (
               <Badge tone="neutral">
                 <CariIcon name={TIPO_ICONS[pedido.tipo] ?? "bag"} size={11} />
-                {TIPO_LABELS[pedido.tipo] ?? pedido.tipo}
+                {etiquetaEntrega(pedido)}
               </Badge>
             )}
             {pedido.mesa && <Badge tone="orange">Mesa {pedido.mesa}</Badge>}
