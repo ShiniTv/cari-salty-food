@@ -2590,7 +2590,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     <Toggle
                       checked={deliveryExterno}
                       label={deliveryExterno ? "Motorizado externo activo" : "Motorizado externo apagado"}
-                      onChange={() => setContentValue("ops", "delivery_externo", deliveryExterno ? "1" : "0")}
+                      onChange={() => setContentValue("ops", "delivery_externo", deliveryExterno ? "0" : "1")}
                     />
                   </label>
                   <div className="mt-2.5 grid grid-cols-2 gap-2">
