@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { CATALOGO_CSV_HEADERS, type CatalogoFila } from "../../lib/catalogoCsv";
 import { downloadCsv } from "../../lib/csv";
 import { DAY_OPTIONS, formatOpeningHours, parseOpeningHoursParts, type OpeningHoursParts } from "../../lib/hours";
-import { Card, inputClass, Spinner } from "./ui";
+import { Card, inputClass, labelClass, Spinner } from "./ui";
 
 type Zone = { id?: string; nombre: string; costo_usd: number };
 type ConfirmKey = "pagos" | "whatsapp" | "horarios" | "entrega";
@@ -76,16 +76,16 @@ const EMPTY_CONFIRM: Record<ConfirmKey, boolean> = {
 };
 
 const primary =
-  "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-orange)] px-4 py-2 text-[13px] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-11 items-center justify-center bg-[var(--color-orange)] px-4 text-[12px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:cursor-not-allowed disabled:opacity-40 sm:h-9";
 const secondary =
-  "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] border border-white/15 px-4 py-2 text-[13px] font-medium text-white hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40";
-const muted = "text-[13px] leading-relaxed text-[var(--color-muted)]";
+  "inline-flex h-11 items-center justify-center border border-white/15 px-4 text-[12px] font-semibold text-white transition hover:border-white/30 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9";
+const muted = "text-[13px] leading-relaxed text-white/60";
 const check = "flex min-h-9 items-center gap-2 text-[13px] text-white";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="space-y-4 p-4 sm:p-5">
-      <h2 className="font-display text-lg uppercase text-white">{title}</h2>
+      <h2 className="font-display text-[15px] uppercase tracking-tight text-white">{title}</h2>
       {children}
     </Card>
   );
@@ -93,9 +93,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block space-y-1">
-      <span className="block text-[12px] text-[var(--color-muted)]">{label}</span>
-      {children}
+    <label className="block min-w-0">
+      <span className={labelClass}>{label}</span>
+      <span className="mt-1 block">{children}</span>
     </label>
   );
 }
@@ -158,6 +158,8 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
   const [csvRows, setCsvRows] = useState<CatalogoFila[] | null>(null);
   const [csvKey, setCsvKey] = useState("");
   const [fileInput, setFileInput] = useState(0);
+  const [fileName, setFileName] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const [product, setProduct] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -267,16 +269,16 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
 
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-3 md:pr-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl uppercase text-white">Instalación y pruebas</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-xl uppercase tracking-tight text-white">Instalación y pruebas</h1>
           {data && (
-            <p className={muted}>
+            <p className={`mt-1 ${muted}`}>
               {clean
                 ? published
                   ? `Sitio publicado desde ${date(data.instalacion.publicado_at)}.`
                   : "El sitio todavía no está publicado. Los visitantes no pueden ver la tienda ni hacer pedidos."
-                : "Sitio publicado."}
+                : "El sitio está publicado. Desde acá podés importar el menú, crear pedidos de prueba y ver la versión instalada."}
             </p>
           )}
         </div>
@@ -286,7 +288,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
       </div>
 
       {error && (
-        <div role="alert" className="rounded-[var(--radius-sm)] border border-red-400/40 p-3 text-[13px] text-red-300">
+        <div role="alert" className="border border-red-400/40 p-3 text-[13px] text-red-300">
           <p>{error}</p>
           {details.length > 0 && (
             <ul className="mt-2 list-disc space-y-1 pl-5">
@@ -295,7 +297,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
           )}
         </div>
       )}
-      {message && <p role="status" className="rounded-[var(--radius-sm)] border border-emerald-400/40 p-3 text-[13px] text-emerald-300">{message}</p>}
+      {message && <p role="status" className="border border-emerald-400/40 p-3 text-[13px] text-emerald-300">{message}</p>}
 
       {data && clean && form && (
         <>
@@ -433,31 +435,35 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
             <button type="button" className={secondary} disabled={busy} onClick={() => downloadCsv("plantilla-catalogo.csv", CATALOGO_CSV_HEADERS, [])}>
               Descargar plantilla CSV
             </button>
-            <label className="text-[13px] text-white">
-              <span className="sr-only">Archivo CSV del catálogo</span>
-              <input
-                key={fileInput}
-                type="file"
-                accept=".csv,text/csv"
-                disabled={busy}
-                className="max-w-full text-[13px]"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  setCsv("");
-                  setCsvRows(null);
-                  setCsvKey("");
-                  if (!file) return;
-                  void run(async () => {
-                    if (file.size > 1_000_000) throw new Error("El archivo supera el máximo de 1 MB");
-                    const content = await file.text();
-                    const result = await request("/api/gm/catalogo-importar", { accion: "validar", csv: content });
-                    setCsv(content);
-                    setCsvRows(result.filas as CatalogoFila[]);
-                    setCsvKey(key());
-                  });
-                }}
-              />
-            </label>
+            <button type="button" className={secondary} disabled={busy} onClick={() => fileRef.current?.click()}>
+              Elegir archivo CSV
+            </button>
+            <span className="min-w-0 truncate text-[13px] text-white/60">{fileName || "Ningún archivo elegido"}</span>
+            <input
+              key={fileInput}
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv"
+              disabled={busy}
+              className="sr-only"
+              aria-label="Archivo CSV del catálogo"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                setCsv("");
+                setCsvRows(null);
+                setCsvKey("");
+                setFileName(file?.name ?? "");
+                if (!file) return;
+                void run(async () => {
+                  if (file.size > 1_000_000) throw new Error("El archivo supera el máximo de 1 MB");
+                  const content = await file.text();
+                  const result = await request("/api/gm/catalogo-importar", { accion: "validar", csv: content });
+                  setCsv(content);
+                  setCsvRows(result.filas as CatalogoFila[]);
+                  setCsvKey(key());
+                });
+              }}
+            />
           </div>
           {csvRows && (
             <div className="space-y-3">
@@ -489,6 +495,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
                   setCsvRows(null);
                   setCsvKey("");
                   setFileInput((n) => n + 1);
+                  setFileName("");
                   const draft = dirty ? form : null;
                   await load();
                   if (draft) setForm(draft);
@@ -593,7 +600,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
             Los pedidos de prueba se envían a cocina y quedan marcados para poder borrarlos.
             {clean && !published ? " Todos los pedidos creados antes de publicar son de prueba." : ""}
           </p>
-          <div className="grid items-end gap-2 sm:grid-cols-[1fr_6rem_auto]">
+          <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
             <Field label="Producto">
               <select className={inputClass} value={product} onChange={(e) => { setProduct(e.target.value); setOrderKey(""); }}>
                 {data.productos.length === 0 && <option value="">Sin productos disponibles</option>}
@@ -703,11 +710,23 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
 
       {data && (
         <Section title="Versión y cuentas">
-          <dl className="grid gap-3 text-[13px] sm:grid-cols-2">
-            <div><dt className={muted}>Versión registrada</dt><dd className="text-white">{data.instalacion.version_app || "Sin registrar"}{data.instalacion.commit_git ? ` · ${data.instalacion.commit_git.slice(0, 7)}` : ""}</dd></div>
-            <div><dt className={muted}>Versión en ejecución</dt><dd className="text-white">{data.actual.version}{data.actual.commit ? ` · ${data.actual.commit.slice(0, 7)}` : ""}</dd></div>
-            <div><dt className={muted}>Última migración registrada</dt><dd className="text-white">{data.instalacion.version_migracion || "Sin registrar"}</dd></div>
-            <div><dt className={muted}>Dominio</dt><dd className="break-all text-white">{data.instalacion.dominio || "Sin registrar"}</dd></div>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <dt className={labelClass}>Versión registrada</dt>
+              <dd className="mt-1 text-[13px] text-white">{data.instalacion.version_app || "Sin registrar"}{data.instalacion.commit_git ? ` · ${data.instalacion.commit_git.slice(0, 7)}` : ""}</dd>
+            </div>
+            <div>
+              <dt className={labelClass}>Versión en ejecución</dt>
+              <dd className="mt-1 text-[13px] text-white">{data.actual.version}{data.actual.commit ? ` · ${data.actual.commit.slice(0, 7)}` : ""}</dd>
+            </div>
+            <div>
+              <dt className={labelClass}>Última migración registrada</dt>
+              <dd className="mt-1 text-[13px] text-white">{data.instalacion.version_migracion || "Sin registrar"}</dd>
+            </div>
+            <div>
+              <dt className={labelClass}>Dominio</dt>
+              <dd className="mt-1 break-all text-[13px] text-white">{data.instalacion.dominio || "Sin registrar"}</dd>
+            </div>
           </dl>
           {Object.keys(data.instalacion.titularidad ?? {}).length > 0 && (
             <ul className="grid gap-1 text-[13px] text-white sm:grid-cols-2">

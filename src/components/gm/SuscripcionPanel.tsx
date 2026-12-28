@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { descargarDatosCompletos } from "../../lib/exportarDatos";
 import { ESTADO_SUSCRIPCION_LABEL, mensajeSuscripcion, type SuscripcionInfo } from "../../lib/suscripcion";
-import { Card, inputClass, Spinner } from "./ui";
+import { Card, inputClass, labelClass, Spinner } from "./ui";
 
 type Pago = {
   id: string;
@@ -27,9 +27,10 @@ type Acceso = {
 type Datos = SuscripcionInfo & { pagos?: Pago[]; auditoria?: Evento[] };
 
 const boton =
-  "min-h-11 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[var(--space-4)] text-[var(--text-sm)] text-[var(--color-white)] disabled:opacity-40";
+  "inline-flex h-11 items-center justify-center border border-white/15 px-4 text-[12px] font-semibold text-white transition hover:border-white/30 hover:bg-white/5 disabled:opacity-40 sm:h-9";
 const principal =
-  "min-h-11 rounded-[var(--radius-sm)] bg-[var(--color-orange)] px-[var(--space-4)] text-[var(--text-sm)] font-bold text-[var(--color-ink)] disabled:opacity-40";
+  "inline-flex h-11 items-center justify-center bg-[var(--color-orange)] px-4 text-[12px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-40 sm:h-9";
+const muted = "text-[13px] leading-relaxed text-white/60";
 
 function fecha(value?: string | null): string {
   if (!value) return "—";
@@ -152,64 +153,71 @@ export function SuscripcionPanel({ supabase }: { supabase: SupabaseClient<Databa
   const s = datos?.suscripcion;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-[var(--space-4)] overflow-y-auto pb-[var(--space-6)] text-[var(--color-white)]">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 text-white">
+      <div>
+        <h1 className="font-display text-xl uppercase tracking-tight text-white">Suscripción y datos</h1>
+        <p className={`mt-1 ${muted}`}>
+          Consultá el estado de la instalación, descargá una copia de los datos y concedé acceso temporal de soporte.
+        </p>
+      </div>
+
       {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-[var(--space-3)] border border-[var(--color-orange)] p-[var(--space-3)]">
+        <div role="alert" className="flex flex-wrap items-center gap-3 border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/10 p-3 text-[13px]">
           <span>{error}</span>
           <button type="button" className={boton} onClick={() => void cargar()}>Reintentar</button>
         </div>
       )}
 
-      <Card className="p-[var(--space-4)]">
-        <h2 className="text-lg font-bold">Suscripción</h2>
+      <Card className="space-y-3 p-4 sm:p-5">
+        <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Suscripción</h2>
         {datos && (
           <>
-            <p className="mt-[var(--space-2)] font-semibold">{ESTADO_SUSCRIPCION_LABEL[datos.estado]}</p>
+            <p className="text-[15px] font-semibold text-white">{ESTADO_SUSCRIPCION_LABEL[datos.estado]}</p>
             {mensajeSuscripcion(datos.estado) && (
-              <p className="mt-[var(--space-2)] text-[var(--color-orange)]">{mensajeSuscripcion(datos.estado)}</p>
+              <p className="text-[13px] text-[var(--color-orange)]">{mensajeSuscripcion(datos.estado)}</p>
             )}
             {!datos.configurada && (
-              <p className="mt-[var(--space-2)] text-[var(--color-muted)]">
-                Esta instalación funciona sin una suscripción configurada.
+              <p className={muted}>
+                Esta instalación funciona sin una suscripción configurada. El restaurante opera con normalidad.
               </p>
             )}
             {s && (
-              <dl className="mt-[var(--space-4)] grid gap-[var(--space-3)] text-[var(--text-sm)] sm:grid-cols-2 lg:grid-cols-3">
-                <div><dt className="text-[var(--color-muted)]">Vencimiento</dt><dd>{fecha(s.vencimiento)}</dd></div>
-                <div><dt className="text-[var(--color-muted)]">Mensualidad</dt><dd>{precio(s.precio_mensual_usd)}</dd></div>
-                <div><dt className="text-[var(--color-muted)]">Instalación</dt><dd>{precio(s.precio_instalacion_usd)}</dd></div>
-                <div><dt className="text-[var(--color-muted)]">Bloqueo de pedidos nuevos</dt><dd>{fecha(datos.inicio_bloqueo)}</dd></div>
-                <div><dt className="text-[var(--color-muted)]">Inicio de solo lectura</dt><dd>{fecha(datos.inicio_solo_lectura)}</dd></div>
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div><dt className={labelClass}>Vencimiento</dt><dd className="mt-1 text-[13px]">{fecha(s.vencimiento)}</dd></div>
+                <div><dt className={labelClass}>Mensualidad</dt><dd className="mt-1 text-[13px]">{precio(s.precio_mensual_usd)}</dd></div>
+                <div><dt className={labelClass}>Instalación</dt><dd className="mt-1 text-[13px]">{precio(s.precio_instalacion_usd)}</dd></div>
+                <div><dt className={labelClass}>Bloqueo de pedidos nuevos</dt><dd className="mt-1 text-[13px]">{fecha(datos.inicio_bloqueo)}</dd></div>
+                <div><dt className={labelClass}>Inicio de solo lectura</dt><dd className="mt-1 text-[13px]">{fecha(datos.inicio_solo_lectura)}</dd></div>
                 <div>
-                  <dt className="text-[var(--color-muted)]">Conversión a bolívares</dt>
-                  <dd>{s.tasa_fuente === "manual" ? `Tasa acordada: ${s.tasa_manual} Bs/USD` : "Tasa BCV de la fecha de pago"}</dd>
+                  <dt className={labelClass}>Conversión a bolívares</dt>
+                  <dd className="mt-1 text-[13px]">{s.tasa_fuente === "manual" ? `Tasa acordada: ${s.tasa_manual} Bs/USD` : "Tasa BCV de la fecha de pago"}</dd>
                 </div>
-                <div><dt className="text-[var(--color-muted)]">Versión</dt><dd>{s.version}</dd></div>
-                <div><dt className="text-[var(--color-muted)]">Piloto</dt><dd>{s.piloto_inicio} · {s.piloto_dias} días</dd></div>
+                <div><dt className={labelClass}>Versión</dt><dd className="mt-1 text-[13px]">{s.version}</dd></div>
+                <div><dt className={labelClass}>Piloto</dt><dd className="mt-1 text-[13px]">{s.piloto_inicio} · {s.piloto_dias} días</dd></div>
               </dl>
             )}
-            <p className="mt-[var(--space-4)] text-[var(--text-sm)] text-[var(--color-muted)]">
+            <p className={muted}>
               Para renovar, cancelar o cambiar la suscripción, contactá al proveedor de la plataforma.
             </p>
           </>
         )}
         {datos?.pagos && datos.pagos.length > 0 && (
-          <div className="mt-[var(--space-4)] overflow-x-auto">
-            <h3 className="mb-[var(--space-2)] font-semibold">Pagos registrados</h3>
-            <table className="w-full text-left text-[var(--text-sm)]">
-              <thead><tr className="text-[var(--color-muted)]">
-                <th className="p-[var(--space-2)]">Fecha</th><th className="p-[var(--space-2)]">Concepto</th>
-                <th className="p-[var(--space-2)]">Importe</th><th className="p-[var(--space-2)]">USD</th>
-                <th className="p-[var(--space-2)]">Referencia</th>
+          <div className="overflow-x-auto">
+            <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-white/60">Pagos registrados</h3>
+            <table className="w-full text-left text-[13px]">
+              <thead><tr className="text-white/60">
+                <th className="py-2 pr-3 font-medium">Fecha</th><th className="py-2 pr-3 font-medium">Concepto</th>
+                <th className="py-2 pr-3 font-medium">Importe</th><th className="py-2 pr-3 font-medium">USD</th>
+                <th className="py-2 font-medium">Referencia</th>
               </tr></thead>
               <tbody>
                 {datos.pagos.map((p) => (
-                  <tr key={p.id} className="border-t border-[var(--color-border)]">
-                    <td className="p-[var(--space-2)]">{p.fecha}</td>
-                    <td className="p-[var(--space-2)]">{p.concepto}</td>
-                    <td className="p-[var(--space-2)]">{p.moneda} {Number(p.importe).toFixed(2)}</td>
-                    <td className="p-[var(--space-2)]">{Number(p.monto_usd).toFixed(2)}</td>
-                    <td className="p-[var(--space-2)]">{p.referencia || "—"}</td>
+                  <tr key={p.id} className="border-t border-white/10">
+                    <td className="py-2 pr-3">{p.fecha}</td>
+                    <td className="py-2 pr-3">{p.concepto}</td>
+                    <td className="py-2 pr-3">{p.moneda} {Number(p.importe).toFixed(2)}</td>
+                    <td className="py-2 pr-3">{Number(p.monto_usd).toFixed(2)}</td>
+                    <td className="py-2">{p.referencia || "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -218,39 +226,43 @@ export function SuscripcionPanel({ supabase }: { supabase: SupabaseClient<Databa
         )}
       </Card>
 
-      <Card className="p-[var(--space-4)]">
-        <h2 className="text-lg font-bold">Exportar datos del negocio</h2>
-        <p className="my-[var(--space-3)] text-[var(--text-sm)] text-[var(--color-muted)]">
-          Descargá un archivo JSON con el catálogo, los clientes, los pedidos, los pagos y la contabilidad.
-          Contiene datos personales: guardalo en un lugar seguro. Los archivos adjuntos se incluyen como inventario;
-          para obtener su contenido, solicitá una copia de los archivos al proveedor.
+      <Card className="space-y-3 p-4 sm:p-5">
+        <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Exportar datos del negocio</h2>
+        <p className={muted}>
+          Descargá un archivo con el catálogo, los clientes, los pedidos, los pagos y la contabilidad.
+          Contiene datos personales: guardalo en un lugar seguro. Los archivos adjuntos quedan inventariados;
+          para obtener su contenido, pedile una copia al proveedor.
         </p>
         <button type="button" className={principal} disabled={exportando} onClick={() => void exportar()}>
           {exportando ? "Exportando…" : "Descargar todos los datos"}
         </button>
-        {progreso && <p role="status" className="mt-[var(--space-2)] text-[var(--text-sm)]">{progreso}</p>}
+        {progreso && <p role="status" className="text-[13px] text-white">{progreso}</p>}
       </Card>
 
-      <Card className="p-[var(--space-4)]">
-        <h2 className="text-lg font-bold">Acceso temporal de soporte</h2>
-        <p className="my-[var(--space-3)] text-[var(--text-sm)] text-[var(--color-muted)]">
+      <Card className="space-y-3 p-4 sm:p-5">
+        <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Acceso temporal de soporte</h2>
+        <p className={muted}>
           Concedé acceso de solo lectura por un máximo de 24 horas. Cada consulta queda registrada y podés revocar el acceso en cualquier momento.
         </p>
-        <form onSubmit={(e) => void otorgar(e)} className="grid gap-[var(--space-3)] sm:grid-cols-2">
-          <label className="grid gap-[var(--space-1)] text-[var(--text-sm)]">Persona de soporte
-            <input className={inputClass} required maxLength={120} value={agente} onChange={(e) => setAgente(e.target.value)} />
+        <form onSubmit={(e) => void otorgar(e)} className="grid gap-3 sm:grid-cols-2">
+          <label className="block min-w-0">
+            <span className={labelClass}>Persona de soporte</span>
+            <input className={`${inputClass} mt-1`} required maxLength={120} value={agente} onChange={(e) => setAgente(e.target.value)} />
           </label>
-          <label className="grid gap-[var(--space-1)] text-[var(--text-sm)]">Motivo
-            <input className={inputClass} required maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          <label className="block min-w-0">
+            <span className={labelClass}>Motivo</span>
+            <input className={`${inputClass} mt-1`} required maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
           </label>
-          <label className="grid gap-[var(--space-1)] text-[var(--text-sm)]">Alcance
-            <select className={inputClass} value={alcance} onChange={(e) => setAlcance(e.target.value as "diagnostico" | "pedidos")}>
+          <label className="block min-w-0">
+            <span className={labelClass}>Alcance</span>
+            <select className={`${inputClass} mt-1`} value={alcance} onChange={(e) => setAlcance(e.target.value as "diagnostico" | "pedidos")}>
               <option value="diagnostico">Diagnóstico general</option>
               <option value="pedidos">Diagnóstico y últimos pedidos</option>
             </select>
           </label>
-          <label className="grid gap-[var(--space-1)] text-[var(--text-sm)]">Duración
-            <select className={inputClass} value={minutos} onChange={(e) => setMinutos(Number(e.target.value))}>
+          <label className="block min-w-0">
+            <span className={labelClass}>Duración</span>
+            <select className={`${inputClass} mt-1`} value={minutos} onChange={(e) => setMinutos(Number(e.target.value))}>
               <option value={15}>15 minutos</option>
               <option value={30}>30 minutos</option>
               <option value={60}>1 hora</option>
@@ -264,13 +276,13 @@ export function SuscripcionPanel({ supabase }: { supabase: SupabaseClient<Databa
         </form>
 
         {tokenNuevo && (
-          <div className="mt-[var(--space-4)] border border-[var(--color-orange)] p-[var(--space-3)]" role="status">
-            <p className="text-[var(--text-sm)]">
+          <div className="border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/10 p-3" role="status">
+            <p className="text-[13px]">
               Entregá este código a la persona de soporte por un canal privado. Se muestra una sola vez.
               La consulta se realiza en <a className="underline" href="/soporte">/soporte</a>.
             </p>
-            <code className="my-[var(--space-2)] block break-all">{tokenNuevo}</code>
-            <div className="flex flex-wrap gap-[var(--space-2)]">
+            <code className="my-2 block break-all text-[13px]">{tokenNuevo}</code>
+            <div className="flex flex-wrap gap-2">
               <button type="button" className={boton} onClick={() => {
                 void navigator.clipboard?.writeText(tokenNuevo).catch(() => setError("No pudimos copiar el código. Copialo manualmente."));
               }}>Copiar código</button>
@@ -279,15 +291,15 @@ export function SuscripcionPanel({ supabase }: { supabase: SupabaseClient<Databa
           </div>
         )}
 
-        <ul className="mt-[var(--space-4)] grid gap-[var(--space-2)]">
-          {accesos.length === 0 && <li className="text-[var(--text-sm)] text-[var(--color-muted)]">Todavía no hay accesos de soporte.</li>}
+        <ul className="grid gap-2">
+          {accesos.length === 0 && <li className={muted}>Todavía no hay accesos de soporte.</li>}
           {accesos.map((a) => {
             const activo = !a.revocado_at && new Date(a.expires_at).getTime() > Date.now();
             return (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-[var(--space-2)] border-t border-[var(--color-border)] py-[var(--space-2)] text-[var(--text-sm)]">
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-2 text-[13px]">
                 <div>
                   <p className="font-semibold">{a.agente} · {a.revocado_at ? "Revocado" : activo ? "Activo" : "Vencido"}</p>
-                  <p className="text-[var(--color-muted)]">{a.motivo} · Vence: {fecha(a.expires_at)}</p>
+                  <p className="text-white/60">{a.motivo} · Vence: {fecha(a.expires_at)}</p>
                 </div>
                 {activo && <button type="button" className={boton} disabled={busy} onClick={() => void revocar(a.id)}>Revocar</button>}
               </li>
@@ -296,17 +308,17 @@ export function SuscripcionPanel({ supabase }: { supabase: SupabaseClient<Databa
         </ul>
       </Card>
 
-      <Card className="p-[var(--space-4)]">
-        <h2 className="text-lg font-bold">Historial de suscripción, exportaciones y soporte</h2>
+      <Card className="space-y-3 p-4 sm:p-5">
+        <h2 className="font-display text-[15px] uppercase tracking-tight text-white">Historial</h2>
         {datos?.auditoria?.length ? (
-          <ul className="mt-[var(--space-3)] grid gap-[var(--space-2)] text-[var(--text-sm)]">
+          <ul className="grid gap-2 text-[13px]">
             {datos.auditoria.map((a) => (
-              <li key={a.id} className="border-t border-[var(--color-border)] py-[var(--space-2)]">
-                <span>{fecha(a.created_at)}</span> · <span>{a.accion}</span> · <span className="text-[var(--color-muted)]">{a.actor}</span>
+              <li key={a.id} className="border-t border-white/10 py-2">
+                <span>{fecha(a.created_at)}</span> · <span>{a.accion}</span> · <span className="text-white/60">{a.actor}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="mt-[var(--space-3)] text-[var(--text-sm)] text-[var(--color-muted)]">Sin registros.</p>}
+        ) : <p className={muted}>Sin registros.</p>}
       </Card>
     </div>
   );

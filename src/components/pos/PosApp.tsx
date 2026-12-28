@@ -795,8 +795,10 @@ function Desk({ session }: { session: StaffSession }) {
         })}
       </nav>
 
-      <IndicadorConexion conexion={conexion} onCheck={() => void comprobar()} />
-      <AvisoSuscripcion supabase={supabase} />
+      <div className="mx-auto flex w-[var(--container-wide)] shrink-0 flex-col gap-2 pt-2 empty:hidden">
+        <IndicadorConexion conexion={conexion} onCheck={() => void comprobar()} />
+        <AvisoSuscripcion supabase={supabase} />
+      </div>
 
       <div className="relative mx-auto flex min-h-0 w-[var(--container-wide)] flex-1 flex-col overflow-hidden">
         <h1 className="sr-only">{activeView.label}</h1>

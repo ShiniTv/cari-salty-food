@@ -91,23 +91,25 @@ export function useConexion(onReconnect?: () => void) {
 }
 
 export function IndicadorConexion({ conexion, onCheck }: { conexion: Conexion; onCheck: () => void }) {
+  if (conexion !== "offline") return null;
+
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-[var(--space-2)] border-b border-[var(--color-border)] bg-[var(--color-panel)] px-[var(--space-3)] py-[var(--space-1)] text-[var(--text-xs)] text-[var(--color-white)]"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-3 border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/10 px-3 py-2 text-[13px] text-white"
     >
-      <span>
-        <span aria-hidden="true" className={conexion === "online" ? "text-[var(--color-white)]" : "text-[var(--color-orange)]"}>●</span>{" "}
-        {conexion === "online"
-          ? "Conectado"
-          : conexion === "checking"
-            ? "Comprobando conexión…"
-            : "Sin conexión con el servidor. El borrador se conserva; reintentá manualmente al reconectar."}
+      <span className="flex min-w-0 items-center gap-2">
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 bg-[var(--color-orange)]" />
+        Sin conexión con el servidor. El borrador se conserva.
       </span>
-      {conexion !== "online" && (
-        <button type="button" onClick={onCheck} className="min-h-8 underline">Comprobar</button>
-      )}
+      <button
+        type="button"
+        onClick={onCheck}
+        className="min-h-9 shrink-0 border border-white/15 px-3 text-[12px] font-semibold text-white hover:bg-white/5"
+      >
+        Reintentar
+      </button>
     </div>
   );
 }
@@ -151,7 +153,7 @@ export function AvisoSuscripcion({
   const mensaje = mensajeSuscripcion(estado);
   if (!mensaje) return null;
   return (
-    <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-[var(--space-2)] border-b border-[var(--color-orange)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text-sm)] text-[var(--color-white)]">
+    <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-3 border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/10 px-3 py-2 text-[13px] text-white">
       <span>{mensaje}</span>
       {onOpen && <button type="button" className="underline" onClick={onOpen}>Ver suscripción</button>}
     </div>
