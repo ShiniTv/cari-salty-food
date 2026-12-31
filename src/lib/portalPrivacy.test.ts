@@ -10,7 +10,7 @@ describe("portal privacy helpers", () => {
   });
 
   it("codigo regex accepts CARI format", () => {
-    expect(generatePedidoCodigo()).toMatch(/^CARI-[A-Z0-9]{4}$/);
+    expect(generatePedidoCodigo()).toMatch(/^CARI-[A-Z0-9]{6}$/);
     expect(unifyNotFound("bad")).toEqual({ status: 404, error: "Pedido no encontrado" });
     expect(unifyNotFound("CARI-AAAA")).toEqual({ status: 404, error: "Pedido no encontrado" });
   });

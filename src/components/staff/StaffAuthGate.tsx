@@ -20,6 +20,8 @@ import { StaffShellSkeleton } from "../ui/Skeletons";
 import { StaffChrome, StaffSignIn } from "./StaffSignIn";
 import { StaffMfa } from "./StaffMfa";
 import { hasAal2 } from "../../lib/mfa";
+import { mensajeModuloInactivo, moduloDeRutaStaff } from "../../lib/modulos";
+import { cargarModulos, useModulos } from "../../lib/useModulos";
 
 export type StaffSession = {
   supabase: SupabaseClient<Database>;
@@ -64,6 +66,7 @@ export function StaffAuthGate({
   const [authInfo, setAuthInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const seqRef = useRef(0);
+  const modulos = useModulos();
 
   useEffect(() => {
     if (!supabase) {
@@ -86,7 +89,7 @@ export function StaffAuthGate({
           ? prev
           : { ...prev, status: "loading" },
       );
-      const profile = await getStaffProfile(supabase, next.id);
+      const [profile] = await Promise.all([getStaffProfile(supabase, next.id), cargarModulos(supabase)]);
       if (!alive || seq !== seqRef.current) return;
       let mfaRequired = false;
       if (profile.role === "gm") {
@@ -272,6 +275,36 @@ export function StaffAuthGate({
             Pedile a un administrador que active tu rol en el panel de equipo.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
+            <PillButton
+              onClick={() => void logout()}
+              className="min-h-11 border border-white/15 bg-white/[0.04] px-5 text-white hover:bg-white/10"
+            >
+              Cerrar sesión
+            </PillButton>
+          </div>
+        </div>
+      </StaffChrome>
+    );
+  }
+
+  const modulo = moduloDeRutaStaff(route);
+  if (modulo && !modulos[modulo]) {
+    return (
+      <StaffChrome>
+        <div className="w-full max-w-[24rem]">
+          <h1 className="font-display text-[1.85rem] uppercase leading-none tracking-[-0.03em]">
+            Módulo desactivado
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-white/55">
+            {mensajeModuloInactivo(modulo)}{" "}
+            {auth.role === "gm" ? "Podés activarlo desde Módulos." : "Consultá con un administrador."}
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            {auth.role === "gm" && (
+              <a href="/gm?tab=modulos" className="inline-flex min-h-11 items-center bg-[var(--color-orange)] px-5 text-[14px] font-semibold text-black">
+                Ir a Módulos
+              </a>
+            )}
             <PillButton
               onClick={() => void logout()}
               className="min-h-11 border border-white/15 bg-white/[0.04] px-5 text-white hover:bg-white/10"

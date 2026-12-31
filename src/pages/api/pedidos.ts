@@ -43,6 +43,8 @@ import { formatMesaLabel } from "../../lib/mesas";
 import { SITE } from "../../data/site";
 import { checkOrderPublication } from "../../lib/installationServer";
 import { isCleanInstallation } from "../../lib/installation";
+import { aplicarModulosAContenido, moduloFaltantePedidoWeb, modulosDesdeContenido } from "../../lib/modulos";
+import { respuestaModuloInactivo } from "../../lib/modulosServer";
 
 /** Adds the portal credential only to the response for the customer who created the order. */
 async function withPortalToken(
@@ -128,6 +130,8 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const content = await getSiteContent();
+    const faltaModulo = moduloFaltantePedidoWeb(modulosDesdeContenido(content), parsed.data);
+    if (faltaModulo) return respuestaModuloInactivo(faltaModulo);
     const clean = isCleanInstallation();
     const open = getOpenStatus(
       content["ops.horario"] || (clean ? "" : SITE.openingHours),
@@ -155,8 +159,8 @@ export const POST: APIRoute = async ({ request }) => {
       tipo: body.tipo,
       retiroTercero: body.retiro_tercero,
       repartoModo: body.reparto_modo,
-      deliveryLocal: deliveryLocalActivo(content),
-      deliveryExterno: deliveryExternoActivo(content),
+      deliveryLocal: deliveryLocalActivo(aplicarModulosAContenido(content)),
+      deliveryExterno: deliveryExternoActivo(aplicarModulosAContenido(content)),
     });
     if (!entrega.ok) {
       return new Response(JSON.stringify({ ok: false, error: entrega.error }), { status: 409, headers });

@@ -8,6 +8,7 @@ import {
 } from "./lib/observability";
 import { registerRateLimitContext, type RateLimitContext } from "./lib/ratelimit";
 import { verificarEscrituraSuscripcion } from "./lib/suscripcionServer";
+import { verificarModuloApi } from "./lib/modulosServer";
 import { runInstallationGate } from "./lib/installationServer";
 import { registerInstallationContext, type InstallationContext } from "./lib/installation";
 
@@ -39,7 +40,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   try {
     response = await rateContext.run(limiter, () => {
       const installation: InstallationContext = { clean: false };
-      const handle = async () => (await verificarEscrituraSuscripcion(context.request, path)) ?? next();
+      const handle = async () =>
+        (await verificarEscrituraSuscripcion(context.request, path)) ?? (await verificarModuloApi(path)) ?? next();
       return installationContext.run(installation, () =>
         path.startsWith("/_astro/") ? handle() : runInstallationGate(context, installation, handle),
       );

@@ -32,6 +32,9 @@ export async function runDatabaseTests(connection, env = process.env) {
   await psql(["-f", path.join(ROOT, "supabase", "tests", "operaciones.sql")]);
   console.log("✓ Pagos, auditoría, inventario e idempotencia");
 
+  await psql(["-f", path.join(ROOT, "supabase", "tests", "rendimiento_rls.sql")]);
+  console.log("✓ RLS evaluado una vez, parches por clave y arqueo");
+
   // Dos envíos simultáneos del mismo pedido y del mismo cobro.
   const clave = `concurrencia-${randomUUID()}`;
   const codigo = `E2E-${randomUUID().slice(0, 8).toUpperCase()}`;

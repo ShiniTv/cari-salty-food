@@ -134,6 +134,21 @@ export function nextPosStep(
   }
 }
 
+/** Acorta el recorrido cuando el negocio no usa pantalla de cocina ni repartidores. */
+export function nextPosStepConModulos(
+  estado: PedidoEstado,
+  tipo: string | null,
+  modulos: { cocina: boolean; delivery: boolean },
+): { estado: PedidoEstado; label: string } | null {
+  const step = nextPosStep(estado, tipo);
+  if (!step) return null;
+  if (!modulos.cocina) {
+    if (step.estado === "en_preparacion") return { estado: "listo", label: "Listo" };
+  }
+  if (!modulos.delivery && step.estado === "en_camino") return { estado: "entregado", label: "Entregado" };
+  return step;
+}
+
 /**
  * Where a counter order starts.
  *

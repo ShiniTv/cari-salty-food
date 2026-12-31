@@ -3,9 +3,18 @@ import { formatVes, resolveBsTotal } from "../../lib/money";
 import { vueltoEfectivo } from "../../lib/pedidoCobro";
 import { isMetodoEfectivo, labelMetodoPago, METODOS_PAGO, type MetodoPago } from "../../lib/pos";
 
-export type PartePago = { metodo_pago: MetodoPago; monto_usd: number; referencia?: string };
+import { MenuSelect } from "../gm/MenuSelect";
+import { CariIcon } from "../ui/CariIcon";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
 import { usd } from "./types";
+
+export type PartePago = { metodo_pago: MetodoPago; monto_usd: number; referencia?: string };
+
+const SPLIT_METHODS = METODOS_PAGO.filter((m) => m !== "efectivo").map((m) => ({ value: m as string, label: labelMetodoPago(m) }));
+const splitField =
+  "h-11 w-full min-w-0 rounded-none border border-white/15 bg-black/40 text-white transition focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-40";
+const splitAction =
+  "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 border border-white/12 bg-white/[0.03] px-2.5 text-[12px] font-medium text-white/75 transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:opacity-40";
 
 /**
  * Method, then an explicit confirm. Cash asks for the amount received and
@@ -58,49 +67,58 @@ export function CobroPanel({
   const canConfirm = Boolean(metodo) && (!cash || (vuelto?.ok ?? false));
 
   if (mixto) {
+    const restante = Math.round((totalUsd - sumaPartes) * 100) / 100;
     return (
       <div className="space-y-2 border border-white/10 bg-black/25 p-2.5">
-        <p className="text-[12px] text-white/70">Pago mixto · {usd(totalUsd)}</p>
+        <p className="flex items-baseline justify-between gap-2 text-[12px] text-white/70">
+          <span>Pago mixto</span>
+          <span className="text-[13px] font-semibold tabular-nums text-white">{usd(totalUsd)}</span>
+        </p>
+        <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2 text-[11px] uppercase tracking-[0.12em] text-white/50" aria-hidden="true">
+          <span>Método</span>
+          <span>USD</span>
+        </div>
         {partes.map((parte, index) => (
-          <div key={index} className="grid grid-cols-2 gap-2">
-            <select
-              aria-label={`${ariaPrefix} método ${index + 1}`}
+          <div key={index} className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+            <MenuSelect
+              label={`${ariaPrefix} método ${index + 1}`}
               value={parte.metodo}
               disabled={busy}
-              onChange={(e) =>
-                setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, metodo: e.target.value as MetodoPago } : p)))
+              options={SPLIT_METHODS}
+              onChange={(next) =>
+                setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, metodo: next as MetodoPago } : p)))
               }
-              className="h-11 border border-white/15 bg-black/40 px-2 text-[13px] text-white"
-            >
-              {METODOS_PAGO.filter((m) => m !== "efectivo").map((m) => (
-                <option key={m} value={m}>{labelMetodoPago(m)}</option>
-              ))}
-            </select>
+              buttonClassName={`${splitField} px-2.5 text-[13px] hover:border-white/30`}
+            />
             <input
               type="text"
               inputMode="decimal"
               aria-label={`${ariaPrefix} importe USD ${index + 1}`}
-              placeholder="USD"
+              placeholder="0,00"
               value={parte.monto}
               disabled={busy}
               onChange={(e) =>
                 setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, monto: e.target.value } : p)))
               }
-              className="h-11 border border-white/15 bg-black/40 px-3 text-base text-white"
+              className={`${splitField} px-2.5 text-base tabular-nums placeholder:text-white/40`}
             />
           </div>
         ))}
-        <p className="text-[12px] text-white/60" role="status">
-          Registrado {usd(sumaPartes)} · Restante {usd(Math.round((totalUsd - sumaPartes) * 100) / 100)}
+        <p className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 border-y border-white/10 py-2 text-[12px] tabular-nums text-white/65" role="status">
+          <span>Registrado {usd(sumaPartes)}</span>
+          <span className={`font-semibold ${mixtoValido ? "text-emerald-200" : restante < 0 ? "text-red-300" : "text-white"}`}>
+            {restante < 0 ? `Sobrante ${usd(Math.abs(restante))}` : `Restante ${usd(restante)}`}
+          </span>
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {partes.length < 8 && (
             <button
               type="button"
               disabled={busy}
               onClick={() => setPartes((prev) => [...prev, { metodo: "otro", monto: "" }])}
-              className="min-h-10 text-[12px] text-white/60"
+              className={splitAction}
             >
+              <CariIcon name="plus" size={14} />
               Agregar pago
             </button>
           )}
@@ -109,8 +127,9 @@ export function CobroPanel({
               type="button"
               disabled={busy}
               onClick={() => setPartes((prev) => prev.slice(0, -1))}
-              className="min-h-10 text-[12px] text-white/60"
+              className={splitAction}
             >
+              <CariIcon name="minus" size={14} />
               Quitar último
             </button>
           )}
@@ -123,7 +142,7 @@ export function CobroPanel({
         >
           {confirmLabel}
         </button>
-        <button type="button" disabled={busy} onClick={() => setMixto(false)} className="min-h-10 w-full text-[13px] text-white/40">
+        <button type="button" disabled={busy} onClick={() => setMixto(false)} className="min-h-10 w-full text-[13px] text-white/55 transition hover:text-white disabled:opacity-40">
           Usar un solo método
         </button>
       </div>
@@ -200,8 +219,9 @@ export function CobroPanel({
           type="button"
           disabled={busy}
           onClick={() => setMixto(true)}
-          className="min-h-10 w-full border border-white/12 text-[13px] text-white/70 transition hover:text-white"
+          className="flex min-h-10 w-full items-center justify-center gap-1.5 border border-white/12 bg-white/[0.03] px-2.5 text-[12px] font-medium text-white/75 transition hover:border-white/30 hover:text-white disabled:opacity-40"
         >
+          <CariIcon name="plus" size={14} className="shrink-0" />
           Dividir en varios métodos de pago
         </button>
       )}

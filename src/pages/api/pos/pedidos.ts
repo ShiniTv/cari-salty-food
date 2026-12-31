@@ -15,6 +15,9 @@ import { getUsdVesRate, toVes } from "../../../lib/rates";
 import { logError, logWarn } from "../../../lib/observability";
 import { normalizeTelefono } from "../../../lib/clientes";
 import { costoEnvioDeModo } from "../../../lib/entrega";
+import { moduloFaltantePedidoPos, modulosDesdeContenido } from "../../../lib/modulos";
+import { respuestaModuloInactivo } from "../../../lib/modulosServer";
+import { envioDiferidoSchema, notaEnvioDiferido, totalCambio, type EnvioDiferido } from "../../../lib/posCola";
 import {
   ejecutarOperacion,
   esColisionCodigo,
@@ -120,6 +123,20 @@ export const POST: APIRoute = async ({ request }) => {
     const restriccion = await verificarPedidoNuevo(supabase);
     if (restriccion) return restriccion;
 
+    // Fuera del esquema principal: corregir el total esperado conserva la misma clave.
+    let diferido: EnvioDiferido | null = null;
+    if (rawBody?.envio_diferido !== undefined) {
+      const parsedDiferido = envioDiferidoSchema.safeParse(rawBody.envio_diferido);
+      if (!parsedDiferido.success || isMesero || !idem.clave) {
+        return new Response(JSON.stringify({ ok: false, error: "Envío diferido inválido" }), { status: 400, headers });
+      }
+      diferido = parsedDiferido.data;
+    }
+
+    const siteContent: Record<string, string> = await getSiteContent().catch(() => ({}));
+    const faltaModulo = moduloFaltantePedidoPos(modulosDesdeContenido(siteContent), body, isMesero);
+    if (faltaModulo) return respuestaModuloInactivo(faltaModulo);
+
     let mesaId: string | null = null;
     let mesaLabel: string | null = body.tipo === "local" ? body.mesa?.trim() || null : null;
     if (body.tipo === "local" && body.mesa_id) {
@@ -169,11 +186,14 @@ export const POST: APIRoute = async ({ request }) => {
     if (!priced.ok) {
       return new Response(JSON.stringify({ ok: false, error: priced.error }), { status: 400, headers });
     }
+    if (diferido && totalCambio(diferido.total_esperado, priced.total)) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "El total cambió desde que se tomó el pedido", code: "total_cambio", total_actual: priced.total }),
+        { status: 409, headers },
+      );
+    }
 
-    const [rate, siteContent] = await Promise.all([
-      getUsdVesRate(),
-      getSiteContent().catch(() => ({})),
-    ]);
+    const rate = await getUsdVesRate();
     const orderPrefix = resolveBrand(siteContent).prefijoPedido;
     const totalBs = rate ? toVes(priced.total, rate.tasa) : null;
     const cobrado = isMesero ? false : body.cobrado;
@@ -203,7 +223,7 @@ export const POST: APIRoute = async ({ request }) => {
           tasa_usd_ves: rate?.tasa ?? null,
           nombre_cliente: body.nombre_cliente?.trim() || null,
           telefono: isMesero ? null : body.telefono?.trim() || null,
-          notas: body.notas?.trim() || null,
+          notas: notaEnvioDiferido(body.notas, diferido),
           tipo: body.tipo,
           direccion:
             !isMesero && (body.tipo === "delivery" || retiroTercero) ? body.direccion?.trim() || null : null,

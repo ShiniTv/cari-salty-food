@@ -46,7 +46,7 @@ import Logo from "../components/ui/Logo.astro";
     <div>
       <h2 class="font-display mb-4 text-2xl uppercase text-white">Tipografía</h2>
       <p class="font-display text-4xl uppercase">Archivo Black Display</p>
-      <p class="mt-2 font-script text-4xl text-[var(--color-orange)]">cari script</p>
+      <p class="mt-2 font-script text-4xl text-[var(--color-orange)]">{isCleanInstallation() ? "Pacifico script" : "cari script"}</p>
       <p class="mt-2 max-w-lg text-white/70">DM Sans para cuerpo: legible, moderna, street-food ready.</p>
     </div>
 

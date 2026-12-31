@@ -89,7 +89,7 @@ test.describe("Staff circuit", () => {
 
       expect(body.ok, `POST /api/pos/pedidos falló: ${body.error ?? "sin detalle"}`).toBe(true);
       codigo = body.codigo;
-      expect(codigo).toMatch(/^CARI-[A-Z0-9]{4}$/);
+      expect(codigo).toMatch(/^CARI-[A-Z0-9]{6}$/);
 
       /* ---------------- 2. Kitchen: cook it ---------------- */
       // A dine-in order is sent straight to the line, so it lands already cooking

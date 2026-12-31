@@ -28,6 +28,7 @@ describe("comprobante magic + codigo", () => {
 
   it("validates pedido codigo", () => {
     expect(isValidPedidoCodigo("CARI-A3F2")).toBe(true);
+    expect(isValidPedidoCodigo("CARI-A3F2K9")).toBe(true);
     expect(isValidPedidoCodigo("cari-a3f2")).toBe(false);
     expect(isValidPedidoCodigo("HACK")).toBe(false);
   });

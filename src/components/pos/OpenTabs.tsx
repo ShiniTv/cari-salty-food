@@ -211,10 +211,7 @@ function TabCard({
         ))}
       </ul>
 
-      <details className="mt-3">
-        <summary className="cursor-pointer text-[12px] text-white/65">Enlace de seguimiento</summary>
-        <PortalLinkActions codigo={pedido.codigo} telefono={pedido.telefono} />
-      </details>
+      <PortalLinkActions key={pedido.id} codigo={pedido.codigo} telefono={pedido.telefono} />
 
       <div className="mt-auto pt-3">
         <div className="flex items-end justify-between border-t border-white/10 pt-2.5">

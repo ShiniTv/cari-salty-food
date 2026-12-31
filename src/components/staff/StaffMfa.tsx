@@ -2,8 +2,24 @@ import { useCallback, useEffect, useId, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { hasAal2 } from "../../lib/mfa";
-import { Card } from "../gm/ui";
+import { Card, Spinner } from "../gm/ui";
+import { MenuSelect } from "../gm/MenuSelect";
+import { CariIcon } from "../ui/CariIcon";
 import { StaffChrome } from "./StaffSignIn";
+
+/* Same scale as StaffSignIn, the step immediately before this one. */
+const focus =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]";
+const primary = `flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 text-[16px] font-semibold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 ${focus}`;
+const secondary = `inline-flex min-h-11 items-center justify-center gap-2 px-2 text-[14px] font-medium text-white/60 transition hover:text-white disabled:opacity-40 ${focus}`;
+const gateField = `w-full border border-white/15 bg-black/50 px-4 py-3.5 text-white transition focus:border-[var(--color-orange)]/70 focus:outline-none disabled:opacity-50 ${focus}`;
+
+/** Enrollments are named "Autenticador <timestamp>". */
+function factorLabel(name: string | undefined, index: number): string {
+  const stamp = /^Autenticador (\d{13})$/.exec(name ?? "")?.[1];
+  if (stamp) return `Autenticador del ${new Date(Number(stamp)).toLocaleDateString("es-VE")}`;
+  return name || `Autenticador ${index + 1}`;
+}
 
 type Mode = "loading" | "enroll" | "verify" | "error";
 type Enrollment = { factorId: string; qr: string; secret: string };
@@ -107,8 +123,11 @@ export function StaffMfa({
   }
 
   const showCode = mode === "verify" || (mode === "enroll" && enrollment !== null);
-  const secondary =
-    "min-h-11 border border-white/15 px-4 text-[14px] text-white hover:bg-white/10 disabled:opacity-50 rounded-[var(--radius-cta)]";
+  const errorBox = error && (
+    <p role="alert" className="mt-4 border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-[14px] leading-snug text-red-100">
+      {error}
+    </p>
+  );
 
   return (
     <StaffChrome>
@@ -116,109 +135,116 @@ export function StaffMfa({
         <h1 className="font-display text-[1.85rem] uppercase leading-none tracking-[-0.03em] text-white">
           Verificación en dos pasos
         </h1>
-        <p className="mt-3 text-[14px] leading-relaxed text-white/65">
+        <p className="mt-2.5 text-[14px] leading-relaxed text-white/65">
           {mode === "enroll"
             ? "Las cuentas de administración requieren una aplicación de autenticación, como Google Authenticator, Microsoft Authenticator o 1Password."
             : "Ingresá el código de tu aplicación de autenticación para continuar."}
         </p>
 
         {mode === "loading" && (
-          <p role="status" className="mt-5 text-[14px] text-white/65">
+          <p role="status" className="mt-5 flex items-center gap-2 text-[14px] text-white/65">
+            <Spinner />
             Consultando tu configuración…
           </p>
         )}
+
+        {!showCode && errorBox}
 
         {mode === "enroll" && !enrollment && (
           <button
             type="button"
             disabled={busy}
             onClick={() => void startEnrollment()}
-            className="mt-6 min-h-12 w-full rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 font-semibold text-black disabled:opacity-50"
+            className={`mt-6 ${primary}`}
           >
+            {busy && <Spinner />}
             {busy ? "Preparando…" : "Configurar autenticador"}
           </button>
         )}
 
         {enrollment && (
           <div className="mt-5 space-y-3">
-            <p className="text-[14px] text-white/80">Escaneá este código QR con tu aplicación.</p>
-            <img
-              src={enrollment.qr}
-              alt="Código QR para configurar el autenticador"
-              className="mx-auto h-44 w-44 bg-white p-2"
-            />
+            <p className="text-[13px] font-medium text-white/80">Escaneá este código QR con tu aplicación.</p>
+            <div className="flex justify-center border border-white/10 bg-white/[0.03] p-4">
+              <img
+                src={enrollment.qr}
+                alt="Código QR para configurar el autenticador"
+                className="h-40 w-40 bg-white p-2"
+              />
+            </div>
             <p className="text-[13px] text-white/65">
               O ingresá esta clave manualmente:
-              <code className="mt-1 block select-all break-all text-[14px] text-white">{enrollment.secret}</code>
+              <code className="mt-1.5 block select-all break-all border border-white/10 bg-black/40 px-3 py-2.5 font-mono text-[13px] tracking-wider text-white">{enrollment.secret}</code>
             </p>
           </div>
         )}
 
         {showCode && (
-          <form className="mt-5 space-y-4" onSubmit={(e) => void verify(e)}>
-            {factors.length > 1 && (
-              <label className="block text-[13px] text-white/80">
-                Autenticador
-                <select
-                  value={factorId}
-                  onChange={(e) => setFactorId(e.target.value)}
-                  className="mt-2 w-full border border-white/15 bg-black px-3 py-3 text-white"
-                >
-                  {factors.map((f, i) => (
-                    <option key={f.id} value={f.id}>
-                      {f.friendly_name || `Autenticador ${i + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <div>
-              <label htmlFor={inputId} className="text-[13px] font-medium text-white/80">
-                Código de verificación
-              </label>
-              <input
-                id={inputId}
-                name="totp"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                value={code}
-                disabled={busy}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                className="mt-2 w-full border border-white/15 bg-black/50 px-4 py-3.5 text-center text-[20px] tracking-[0.3em] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-orange)]"
-              />
+          <form className="mt-5" onSubmit={(e) => void verify(e)}>
+            <div className="space-y-4">
+              {factors.length > 1 && (
+                <div>
+                  <label htmlFor={`${inputId}-factor`} className="text-[13px] font-medium text-white/80">
+                    Autenticador
+                  </label>
+                  <MenuSelect
+                    id={`${inputId}-factor`}
+                    className="mt-2"
+                    label="Autenticador"
+                    value={factorId}
+                    onChange={setFactorId}
+                    buttonClassName={`${gateField} text-[16px] hover:border-white/30`}
+                    options={factors.map((f, i) => ({ value: f.id, label: factorLabel(f.friendly_name, i) }))}
+                  />
+                </div>
+              )}
+              <div>
+                <label htmlFor={inputId} className="text-[13px] font-medium text-white/80">
+                  Código de verificación
+                </label>
+                <input
+                  id={inputId}
+                  name="totp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={code}
+                  disabled={busy}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className={`mt-2 block text-center text-[20px] tabular-nums tracking-[0.3em] placeholder:text-white/25 ${gateField}`}
+                />
+              </div>
             </div>
+            {errorBox}
             <button
               type="submit"
               disabled={busy || code.length !== 6}
-              className="min-h-12 w-full rounded-[var(--radius-cta)] bg-[var(--color-orange)] px-5 font-semibold text-black disabled:opacity-50"
+              className={`mt-4 ${primary}`}
             >
+              {busy && <Spinner />}
               {busy ? "Verificando…" : "Verificar"}
             </button>
           </form>
         )}
 
-        {error && (
-          <p role="alert" className="mt-4 border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-[14px] text-red-100">
-            {error}
-          </p>
+        {mode === "error" && (
+          <button type="button" className={`mt-4 ${primary}`} onClick={() => void load()}>
+            Reintentar
+          </button>
         )}
 
         {mode === "verify" && (
-          <p className="mt-4 text-[13px] leading-relaxed text-white/55">
+          <p className="mt-5 text-[13px] leading-relaxed text-white/55">
             Si perdiste el acceso a tu aplicación, pedí a otro administrador que restablezca tu segundo factor.
           </p>
         )}
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          {mode === "error" && (
-            <button type="button" className={secondary} onClick={() => void load()}>
-              Reintentar
-            </button>
-          )}
+        <div className="-ml-2 mt-3">
           <button type="button" className={secondary} disabled={busy} onClick={() => void onLogout()}>
+            <CariIcon name="logout" size={15} />
             Cerrar sesión
           </button>
         </div>

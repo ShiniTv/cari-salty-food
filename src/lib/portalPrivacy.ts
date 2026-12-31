@@ -1,7 +1,7 @@
 /** Shared helpers for pedido portal responses (testable without Astro). */
 
-/** Accepts default CARI-XXXX and white-label prefixes (2–6 uppercase alphanum). */
-const CODIGO_RE = /^[A-Z0-9]{2,6}-[A-Z0-9]{4}$/;
+/** Accepts order codes with a 2–6 character prefix. New codes use 6 characters; older 4-character codes remain valid. */
+const CODIGO_RE = /^[A-Z0-9]{2,6}-[A-Z0-9]{4,6}$/;
 
 export function maskPhoneLike(raw: string | null | undefined): string | null {
   if (!raw) return null;

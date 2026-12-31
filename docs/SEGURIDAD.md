@@ -25,7 +25,7 @@ Las tablas nuevas que se agreguen en migraciones futuras deben usar estas funcio
 
 ## Enlaces del portal
 
-Cada pedido tiene un token aleatorio de 256 bits (`pt_` seguido de 64 caracteres hexadecimales). El enlace es `/pedido/pt_…`. El código corto, por ejemplo `CARI-A3F2`, sigue siendo la referencia visible.
+Cada pedido tiene un token aleatorio de 256 bits (`pt_` seguido de 64 caracteres hexadecimales). El enlace es `/pedido/pt_…`. El código corto sigue siendo la referencia visible. Los códigos nuevos usan 6 caracteres; los anteriores de 4 siguen siendo válidos.
 
 Todas las operaciones del portal usan el token: consulta, ubicación, comprobantes, cambios y ajustes. Los tokens se guardan en `public.pedido_portal_tokens`, accesible únicamente con service role. El cliente recibe el token al crear el pedido. `gm` y `recepcion` pueden copiar o compartir el enlace seguro desde el panel GM y el POS mediante `POST /api/pos/pedidos/enlace`.
 

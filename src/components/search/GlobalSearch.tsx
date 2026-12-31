@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { formatPrice, type MenuItem } from "../../data/menu";
 import { resolveMediaSrc } from "../../lib/img";
+import { isCleanInstallation } from "../../lib/installation";
 import { parseModifierGroups, type ModifierGroup } from "../../lib/modificadores";
 import { useModalLock } from "../../lib/useModalLock";
 import { CariIcon } from "../ui/CariIcon";
@@ -164,7 +165,7 @@ export function GlobalSearch() {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscá burgers, bebidas, extras…"
+            placeholder={isCleanInstallation() ? "Buscá en el menú…" : "Buscá burgers, bebidas, extras…"}
             aria-label="Buscar productos"
             className="min-w-0 flex-1 bg-transparent py-1 text-[16px] text-white placeholder:text-white/40 focus:outline-none"
           />

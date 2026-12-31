@@ -40,6 +40,8 @@ import type { EditableItem } from "./ItemEditModal";
 import type { PaletteAction } from "./CommandPalette";
 import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, tabFromSearch, type Tab } from "./tabs";
 import { MenuSelect } from "./MenuSelect";
+import { rutaStaffActiva, tabActiva } from "../../lib/modulos";
+import { modulosCliente, useModulos } from "../../lib/useModulos";
 import { parseModifierGroups } from "../../lib/modificadores";
 
 const ItemEditModal = lazy(() => import("./ItemEditModal").then((m) => ({ default: m.ItemEditModal })));
@@ -51,6 +53,7 @@ const UsuariosPanel = lazy(() => import("./UsuariosPanel").then((m) => ({ defaul
 const MesasPanel = lazy(() => import("./MesasPanel").then((m) => ({ default: m.MesasPanel })));
 const ContabilidadPanel = lazy(() => import("./ContabilidadPanel").then((m) => ({ default: m.ContabilidadPanel })));
 const InstalacionPanel = lazy(() => import("./InstalacionPanel").then((m) => ({ default: m.InstalacionPanel })));
+const ModulosPanel = lazy(() => import("./ModulosPanel").then((m) => ({ default: m.ModulosPanel })));
 const AuditoriaPanel = lazy(() => import("./AuditoriaPanel").then((m) => ({ default: m.AuditoriaPanel })));
 const SuscripcionPanel = lazy(() => import("./SuscripcionPanel").then((m) => ({ default: m.SuscripcionPanel })));
 const MetodosPagoPanel = lazy(() => import("./MetodosPagoPanel").then((m) => ({ default: m.MetodosPagoPanel })));
@@ -317,13 +320,16 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   const { supabase, user, role, displayName, logout } = session;
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [tab, setTab] = useState<Tab>(() =>
+  const modulos = useModulos();
+  const [tabElegida, setTab] = useState<Tab>(() =>
     typeof window === "undefined" ? "pedidos" : tabFromSearch(window.location.search),
   );
+  const tab: Tab = tabActiva(modulos, tabElegida) ? tabElegida : "modulos";
   const [pedidoFocus, setPedidoFocus] = useState<string | null>(null);
   const [marcaDirty, setMarcaDirty] = useState(false);
   const [atajosOpen, setAtajosOpen] = useState(false);
   const selectTab = useCallback((next: Tab) => {
+    if (!tabActiva(modulosCliente(), next)) return;
     if (marcaDirty && next !== "marca") {
       const ok = window.confirm("Hay cambios de marca sin guardar. ¿Salir igual?");
       if (!ok) return;
@@ -539,6 +545,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       else if (k === "e") selectTab("equipo");
       else if (k === "k") selectTab("contabilidad");
       else if (k === "u") selectTab("auditoria");
+      else if (k === "h") selectTab("modulos");
       else if (k === "g") selectTab("pagos");
       else if (k === "n") {
         selectTab("menu");
@@ -1440,7 +1447,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       kind: "group" as const,
       id: group.id,
       label: group.title,
-      items: group.items.map((item) => ({
+      items: group.items.filter((item) => tabActiva(modulos, item.id)).map((item) => ({
         id: item.id,
         label: item.label,
         description: item.description,
@@ -1451,7 +1458,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       kind: "group" as const,
       id: "pantallas",
       label: "Pantallas",
-      items: STAFF_LINKS.map((link) => ({
+      items: STAFF_LINKS.filter((link) => rutaStaffActiva(modulos, link.href)).map((link) => ({
         id: link.href,
         label: link.label,
         description: link.description,
@@ -1982,7 +1989,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
           {/* PROMOS */}
           {tab === "promos" && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2">
-              <div className="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
+              {modulos.cupones && <div className="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
                 <Segmented
                   label="Sección de promociones"
                   value={promosView}
@@ -1992,8 +1999,8 @@ function GmWorkspace({ session }: { session: StaffSession }) {
                     { id: "cupones", label: "Cupones" },
                   ]}
                 />
-              </div>
-              {promosView === "cupones" && supabase ? (
+              </div>}
+              {modulos.cupones && promosView === "cupones" && supabase ? (
                 <Suspense fallback={<GmSplitPanelSkeleton />}>
                   <CuponesPanel supabase={supabase} success={success} error={error} />
                 </Suspense>
@@ -2222,6 +2229,14 @@ function GmWorkspace({ session }: { session: StaffSession }) {
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <Suspense fallback={<GmSplitPanelSkeleton />}>
                 <InstalacionPanel supabase={supabase} />
+              </Suspense>
+            </div>
+          )}
+
+          {tab === "modulos" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <ModulosPanel supabase={supabase} success={success} />
               </Suspense>
             </div>
           )}
@@ -2965,7 +2980,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </button>
             </div>
             <ul className="space-y-1.5 text-[13px] text-white/80">
-              {TAB_ITEMS.map((t) => (
+              {TAB_ITEMS.filter((t) => tabActiva(modulos, t.id)).map((t) => (
                 <li key={t.id} className="flex justify-between gap-3">
                   <span>{t.label}</span>
                   <kbd className="text-[var(--color-orange)]">{t.short}</kbd>

@@ -8,7 +8,9 @@ import {
 } from "../../lib/posBorrador";
 import { CATEGORIES as DEFAULT_CATEGORIES } from "../../data/menu";
 import { isCleanInstallation } from "../../lib/installation";
-import { POS_TIPOS, TIPO_LABELS, type MetodoPago, type PosTipo } from "../../lib/pos";
+import { POS_TIPOS, posPedidoRequestSchema, TIPO_LABELS, type MetodoPago, type PosTipo } from "../../lib/pos";
+import { referenciaLocal, type PedidoEnCola } from "../../lib/posCola";
+import { useModulos } from "../../lib/useModulos";
 import { modifiersKey, parseModifierGroups, type SelectedModifier } from "../../lib/modificadores";
 import { useModalLock } from "../../lib/useModalLock";
 import { MetodoPagoPicker } from "./MetodoPagoPicker";
@@ -38,6 +40,9 @@ export function Register({
   onDone,
   draftUserId,
   conexion = "online",
+  onEncolar,
+  hayEnCola = false,
+  conDelivery = true,
 }: {
   catalog: CatalogSnapshot;
   mesas?: { id: string; numero: number; etiqueta: string | null }[];
@@ -46,7 +51,14 @@ export function Register({
   onDone: (codigo: string) => void;
   draftUserId?: string;
   conexion?: "online" | "offline" | "checking";
+  /** Guarda el pedido en este dispositivo cuando no hay conexión. */
+  onEncolar?: (item: PedidoEnCola) => { ok: true } | { ok: false; error: string };
+  /** Con pedidos en espera, los nuevos se encolan para respetar el orden. */
+  hayEnCola?: boolean;
+  conDelivery?: boolean;
 }) {
+  const { cocina } = useModulos();
+  const [tipoElegido, setTipo] = useState<PosTipo>("local");
   const [lines, setLines] = useState<TicketLine[]>([]);
   const [selectedCategory, setCategory] = useState<string>("burgers");
   const clean = isCleanInstallation();
@@ -60,7 +72,10 @@ export function Register({
       ? CATEGORIES[0]?.id ?? ""
       : selectedCategory;
   const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState<PosTipo>("local");
+  const [pendiente, setPendiente] = useState<PosBorrador["pendiente"]>(null);
+  // Un envío sin confirmar conserva su tipo original.
+  const tipo: PosTipo = !conDelivery && tipoElegido === "delivery" && !pendiente ? "pickup" : tipoElegido;
+  const tipos = POS_TIPOS.filter((t) => conDelivery || t !== "delivery" || tipo === "delivery");
   const [retiroTercero, setRetiroTercero] = useState(false);
   const [repartoExterno, setRepartoExterno] = useState(false);
   const [mesa, setMesa] = useState("");
@@ -86,7 +101,6 @@ export function Register({
   const [draftReady, setDraftReady] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftStorageError, setDraftStorageError] = useState(false);
-  const [pendiente, setPendiente] = useState<PosBorrador["pendiente"]>(null);
   const pendienteRef = useRef<PosBorrador["pendiente"]>(null);
   const enviandoRef = useRef(false);
 
@@ -254,9 +268,37 @@ export function Register({
     if (draftUserId) borrarBorradorPos(draftUserId);
   }
 
+  function encolar(envio: { clave: string; payload: Record<string, unknown> }, incierto: boolean): boolean {
+    if (!onEncolar) return false;
+    const p = envio.payload as Partial<{ mesa: string | null; nombre_cliente: string | null }>;
+    const r = onEncolar({
+      version: 1,
+      clave: envio.clave,
+      referencia: referenciaLocal(envio.clave),
+      creadoAt: Date.now(),
+      payload: envio.payload,
+      tipo,
+      destino: [tipo === "local" && p.mesa ? `Mesa ${p.mesa}` : "", p.nombre_cliente ?? ""].filter(Boolean).join(" · "),
+      cobrado,
+      metodoPago: cobrado ? metodoPago : null,
+      total: totals.total,
+      lines: lines.map((l) => ({ id: l.id, title: l.title, price: l.price, qty: l.qty, notes: l.notes, modificadoresLabels: l.modificadoresLabels })),
+      incierto,
+      rechazo: null,
+    });
+    if (!r.ok) {
+      setError(r.error);
+      return false;
+    }
+    reset();
+    setTicketOpen(false);
+    return true;
+  }
+
   async function confirm() {
     if (lines.length === 0 || enviandoRef.current || !draftReady) return;
-    if (conexion === "offline" || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    const sinRed = conexion === "offline" || (typeof navigator !== "undefined" && !navigator.onLine);
+    if (sinRed && !onEncolar) {
       setError("Sin conexión. El borrador se conserva en este dispositivo; reintentá cuando vuelva la conexión.");
       return;
     }
@@ -267,8 +309,6 @@ export function Register({
         return;
       }
     }
-    enviandoRef.current = true;
-    setSending(true);
     setError(null);
     const anterior = pendienteRef.current;
     const payload: Record<string, unknown> = anterior?.payload ?? {
@@ -293,6 +333,19 @@ export function Register({
       metodo_pago: cobrado ? metodoPago : null,
     };
     const envio = anterior ?? { clave: crearClaveIdempotencia(), payload };
+    if (sinRed || (hayEnCola && onEncolar)) {
+      if (!anterior) {
+        const valido = posPedidoRequestSchema.safeParse(envio.payload);
+        if (!valido.success) {
+          setError(valido.error.issues[0]?.message || "Revisá los datos del pedido");
+          return;
+        }
+      }
+      encolar(envio, Boolean(anterior));
+      return;
+    }
+    enviandoRef.current = true;
+    setSending(true);
     pendienteRef.current = envio;
     setPendiente(envio);
     if (draftUserId) {
@@ -309,6 +362,8 @@ export function Register({
       setSending(false);
     }
     if (!result.ok) {
+      // La cola conserva la misma clave, así que reenviar no duplica el pedido.
+      if (result.incierto && onEncolar && encolar(envio, true)) return;
       if (!anterior && !result.incierto) {
         pendienteRef.current = null;
         setPendiente(null);
@@ -556,8 +611,8 @@ export function Register({
 
           {/* -------- Order type -------- */}
           <div className="shrink-0 border-t border-white/10 pt-1.5">
-            <div className="grid grid-cols-3 gap-1.5">
-              {POS_TIPOS.map((t) => (
+            <div className={`grid ${tipos.length === 2 ? "grid-cols-2" : "grid-cols-3"} gap-1.5`}>
+              {tipos.map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -738,7 +793,7 @@ export function Register({
             </div>
 
             {(draftRestored || pendiente || draftStorageError) && (
-              <div className="mt-2 border border-[var(--color-border)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text-xs)] text-[var(--color-muted)]" role="status">
+              <div className="mt-2 border border-white/10 bg-white/[0.03] px-3 py-2 text-[12px] leading-relaxed text-white/70" role="status">
                 {draftStorageError
                   ? "Este navegador no permite guardar el borrador. No cierres esta página."
                   : pendiente
@@ -770,17 +825,24 @@ export function Register({
 
             <button
               type="button"
-              disabled={lines.length === 0 || sending || !draftReady || conexion === "offline"}
+              disabled={lines.length === 0 || sending || !draftReady || (conexion === "offline" && !onEncolar)}
               onClick={() => void confirm()}
               className="mt-2 flex min-h-11 w-full shrink-0 items-center justify-center gap-2 bg-[var(--color-orange)] text-[14px] font-bold text-black transition duration-[var(--duration-fast)] hover:bg-[var(--color-orange-soft)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)]"
             >
               {sending ? <Spinner /> : <CariIcon name="check" size={16} />}
-              {pendiente ? "Reintentar envío" : cobrado ? "Cobrar y enviar" : tipo === "local" ? "Enviar a cocina" : "Registrar pedido"}
+              {conexion === "offline" && onEncolar
+                ? cobrado ? "Cobrar y guardar sin conexión" : "Guardar sin conexión"
+                : pendiente ? "Reintentar envío" : cobrado ? "Cobrar y enviar" : tipo === "local" ? (cocina ? "Enviar a cocina" : "Abrir cuenta") : "Registrar pedido"}
             </button>
+            {cocina && lines.length > 0 && conexion === "offline" && onEncolar && (cobrado || tipo === "local") && (
+              <p className="mt-2 text-[12px] leading-snug text-white/60">
+                Cocina lo recibe cuando vuelva la conexión. Avisale por otro medio o imprimí la comanda.
+              </p>
+            )}
             {!cobrado && tipo !== "local" && (
               <p className="mt-2 flex items-center gap-1.5 text-[12px] text-white/60">
                 <Badge tone="orange">Sin cobrar</Badge>
-                Queda esperando pago, no pasa a cocina.
+                {cocina ? "Queda esperando pago, no pasa a cocina." : "Queda esperando pago."}
               </p>
             )}
           </div>

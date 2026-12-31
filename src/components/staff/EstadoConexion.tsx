@@ -90,18 +90,18 @@ export function useConexion(onReconnect?: () => void) {
   return { conexion, comprobar };
 }
 
-export function IndicadorConexion({ conexion, onCheck }: { conexion: Conexion; onCheck: () => void }) {
+export function IndicadorConexion({ conexion, onCheck, mensaje }: { conexion: Conexion; onCheck: () => void; mensaje?: string }) {
   if (conexion !== "offline") return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-3 border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/10 px-3 py-2 text-[13px] text-white"
+      className="flex shrink-0 items-center justify-between gap-3 border border-[var(--color-orange)]/40 bg-[var(--color-orange)]/10 px-3 py-1.5 text-[12px] leading-snug text-white sm:text-[13px]"
     >
       <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 bg-[var(--color-orange)]" />
-        Sin conexión con el servidor. El borrador se conserva.
+        {mensaje ?? "Sin conexión con el servidor. El borrador se conserva."}
       </span>
       <button
         type="button"

@@ -87,5 +87,5 @@ test("pedidos api recalculates known item", async ({ request }) => {
   const body = await res.json();
   expect(body.ok).toBe(true);
   expect(body.total).toBe(10);
-  expect(body.codigo).toMatch(/^CARI-[A-Z0-9]{4}$/);
+  expect(body.codigo).toMatch(/^CARI-[A-Z0-9]{6}$/);
 });

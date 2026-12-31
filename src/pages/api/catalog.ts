@@ -4,6 +4,7 @@ import { resolveBrand } from "../../lib/brand";
 import { getOpenStatus } from "../../lib/hours";
 import { SITE } from "../../data/site";
 import { isCleanInstallation } from "../../lib/installation";
+import { aplicarModulosAContenido, modulosDesdeContenido } from "../../lib/modulos";
 import { getInstallationState, getPreviewAdmin, getStaffFromRequest } from "../../lib/installationServer";
 
 /**
@@ -68,6 +69,8 @@ export const GET: APIRoute = async ({ request }) => {
       open.label = "Horario por confirmar";
     }
     const brand = resolveBrand(content);
+    const modulos = modulosDesdeContenido(content);
+    const entrega = aplicarModulosAContenido(content);
     const hasItems = catalog.items.length > 0;
 
     return new Response(
@@ -120,9 +123,12 @@ export const GET: APIRoute = async ({ request }) => {
           label: open.label,
           hours: open.hoursRaw,
         },
-        delivery_local: content["ops.delivery_local"] !== "0",
+        delivery_local: entrega["ops.delivery_local"] !== "0",
         ...(clean ? { pickup: content["ops.pickup"] !== "0" } : {}),
-        delivery_externo: content["ops.delivery_externo"] === "1",
+        delivery_externo: entrega["ops.delivery_externo"] === "1",
+        pedidos_web: modulos.pedidos_web,
+        cupones: modulos.cupones,
+        salon: modulos.salon,
       }),
       { status: 200, headers: hasItems ? okHeaders : noStoreHeaders },
     );

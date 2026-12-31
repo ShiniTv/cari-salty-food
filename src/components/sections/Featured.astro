@@ -5,6 +5,7 @@ import Button from "../ui/Button.astro";
 import { FeaturedRows, type FeaturedRow } from "./FeaturedRows";
 import type { MenuItem } from "../../data/menu";
 import { LOCAL_MEDIA, isRemoteImage, resolveMediaKey } from "../../lib/img";
+import { isCleanInstallation } from "../../lib/installation";
 
 interface Props {
   items: MenuItem[];
@@ -49,7 +50,7 @@ const rows: FeaturedRow[] = await Promise.all(
       <span class="lm"><span>Favoritos de la casa</span></span>
     </h2>
     <p class="mx-auto mt-3.5 max-w-md text-[length:var(--text-base)] leading-relaxed text-[var(--color-muted)]" data-animate="fade-up">
-      Los más pedidos. Listos para el crunch.
+      Los más pedidos. {isCleanInstallation() ? "Listos para disfrutar." : "Listos para el crunch."}
     </p>
   </div>
 

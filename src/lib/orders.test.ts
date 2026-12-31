@@ -48,8 +48,8 @@ describe("whatsapp builders", () => {
 });
 
 describe("generatePedidoCodigo", () => {
-  it("returns CARI-XXXX format", () => {
-    expect(generatePedidoCodigo()).toMatch(/^CARI-[A-Z0-9]{4}$/);
+  it("returns CARI-XXXXXX format", () => {
+    expect(generatePedidoCodigo()).toMatch(/^CARI-[A-Z0-9]{6}$/);
   });
 });
 

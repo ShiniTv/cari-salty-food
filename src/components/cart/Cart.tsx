@@ -84,6 +84,8 @@ const kicker = "text-[10.5px] font-medium uppercase tracking-[0.16em] text-white
 const ctaClass =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-cta)] bg-[var(--color-orange)] text-[14px] font-semibold text-black transition hover:bg-[var(--color-orange-soft)] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] disabled:cursor-not-allowed disabled:opacity-60";
 
+const AVISO_SIN_PEDIDOS_WEB = "Este negocio no recibe pedidos por la web. Podés consultar el menú y pedir en el local.";
+
 export function CartTicket() {
   const { lines, total, count, setQty, setNotes, replaceLine, remove, clear, add, revalidate } = useCart();
   const { order: activeOrder, dismissed: activeOrderDismissed } = useActiveOrder();
@@ -115,7 +117,18 @@ export function CartTicket() {
   const [cuponOpen, setCuponOpen] = useState(false);
   const [cuponBusy, setCuponBusy] = useState(false);
   const [cuponError, setCuponError] = useState("");
-  const [shopOpen, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
+  const [horario, setShopOpen] = useState<{ open: boolean; label: string; hours: string } | null>(null);
+  const [pedidosWebOn, setPedidosWebOn] = useState(true);
+  const [cuponesOn, setCuponesOn] = useState(true);
+  const sinPedidosWeb = !pedidosWebOn && !mesaSession;
+  const shopOpen = sinPedidosWeb ? { open: false, label: AVISO_SIN_PEDIDOS_WEB, hours: "" } : horario;
+  useEffect(() => {
+    if (cuponesOn) return;
+    setCuponApplied(null);
+    setCuponInput("");
+    setCuponError("");
+    setCuponOpen(false);
+  }, [cuponesOn]);
   const [liveItems, setLiveItems] = useState<CatalogItem[]>([]);
   const [staleNotice, setStaleNotice] = useState("");
   const [sending, setSending] = useState(false);
@@ -470,6 +483,12 @@ export function CartTicket() {
       setDescuentoPct(Number(d.descuento_pct) || 0);
       setZonas((d.zonas || []) as DeliveryZona[]);
       if (d.open) setShopOpen(d.open);
+      setPedidosWebOn(d.pedidos_web !== false);
+      setCuponesOn(d.cupones !== false);
+      if (d.salon === false && mesaSessionStore.getSnapshot()) {
+        mesaSessionStore.clear();
+        setTipo("pickup");
+      }
       const localOn = d.delivery_local !== false;
       const externoOn = d.delivery_externo === true;
       setDeliveryLocal(localOn);
@@ -666,7 +685,7 @@ export function CartTicket() {
     setServerError("");
     setFieldErrors({});
     if (shopOpen && !shopOpen.open) {
-      setServerError(`${shopOpen.label}. Horario: ${formatHoursForCustomer(shopOpen.hours)}.`);
+      setServerError(sinPedidosWeb ? AVISO_SIN_PEDIDOS_WEB : `${shopOpen.label}. Horario: ${formatHoursForCustomer(shopOpen.hours)}.`);
       return;
     }
     const errs: { nombre?: string; telefono?: string; direccion?: string; zona?: string } = {};
@@ -1007,7 +1026,9 @@ export function CartTicket() {
               <>
                 {shopOpen && !shopOpen.open && (
                   <p className="shrink-0 bg-amber-500/10 px-4 py-2 text-[13px] leading-relaxed text-amber-100 sm:px-5" role="status">
-                    {shopOpen.label}. Horario: {formatHoursForCustomer(shopOpen.hours)}. Los pedidos se reciben en ese horario.
+                    {sinPedidosWeb
+                      ? AVISO_SIN_PEDIDOS_WEB
+                      : <>{shopOpen.label}. Horario: {formatHoursForCustomer(shopOpen.hours)}. Los pedidos se reciben en ese horario.</>}
                   </p>
                 )}
                 <div
@@ -1224,7 +1245,7 @@ export function CartTicket() {
                     </section>
                   )}
 
-                  {count > 0 && (
+                  {count > 0 && cuponesOn && (
                     <section className="border-t border-white/10 py-2">
                       {cuponApplied || cuponOpen || cuponError ? (
                         <>
@@ -1747,6 +1768,7 @@ export function CartTicket() {
                   <button
                     type="button"
                     disabled={
+                      sinPedidosWeb ||
                       sheetView === 3 &&
                       (sending || count === 0 || Boolean(shopOpen && !shopOpen.open))
                     }

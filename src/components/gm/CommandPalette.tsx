@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice, type MenuCategory, type MenuItem } from "../../data/menu";
 import { useModalLock } from "../../lib/useModalLock";
 import { TAB_ITEMS, type Tab } from "./tabs";
+import { tabActiva } from "../../lib/modulos";
+import { modulosCliente } from "../../lib/useModulos";
 import { Icon } from "./ui";
 
 export type PaletteAction =
@@ -78,7 +80,7 @@ export function CommandPalette({
     const match = (s: string) => !query || s.toLowerCase().includes(query);
     const entries: FlatEntry[] = [];
 
-    for (const t of TAB_ITEMS.filter((x) => match(x.label) || match(x.description))) {
+    for (const t of TAB_ITEMS.filter((x) => tabActiva(modulosCliente(), x.id) && (match(x.label) || match(x.description)))) {
       entries.push({
         key: `tab:${t.id}`,
         group: "Secciones",

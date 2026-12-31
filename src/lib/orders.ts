@@ -207,12 +207,12 @@ export function recalculatePedido(
   return { ok: true, items, subtotal, descuento, descuento_pct, cupon_descuento, costo_envio, total };
 }
 
-/** Short human code e.g. CARI-A3F2 (supports custom white-label prefix). */
+/** Short human code e.g. CARI-A3F2K9 (supports custom white-label prefix). Older 4-character codes remain valid. */
 export function generatePedidoCodigo(prefix = isCleanInstallation() ? "PED" : "CARI"): string {
   const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || (isCleanInstallation() ? "PED" : "CARI");
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
   for (const b of bytes) code += alphabet[b % alphabet.length];
   return `${cleanPrefix}-${code}`;
 }

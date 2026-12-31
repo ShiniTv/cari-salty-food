@@ -60,9 +60,24 @@ Registro: fecha **[fecha]**, participante **[nombre]**, rol **[rol]**, instructo
 - Designar a una persona responsable de coordinar el corte.
 - Si hay UPS o datos móviles, comprobar periódicamente que funcionan.
 
-### Durante el corte
+### Pedidos guardados en el POS sin internet
 
-1. Revisar el indicador de conexión del POS. Si la página sigue abierta, el borrador del pedido se conserva en ese navegador.
+Si el POS ya estaba abierto cuando se cortó internet, la caja puede seguir tomando pedidos con **Guardar sin conexión**.
+
+- Mantener la página abierta. Abrirla o recargarla requiere conexión.
+- Cada pedido recibe una referencia `SC-XXXX` y queda guardado en ese navegador, asociado al usuario que lo tomó. No borrar los datos del navegador mientras haya pendientes.
+- La cocina digital recibe estos pedidos al volver la conexión. Durante el corte, avisar a cocina o imprimir la **Comanda** desde la lista de pedidos sin enviar.
+- Al volver la conexión se envían solos, en orden y con una clave fija que evita duplicados. El pedido conserva la referencia y la hora original en la nota. La hora de registro y de cobro es la del envío.
+- Si un envío con conexión queda sin confirmar, pasa a la misma lista y se reintenta sin duplicarse.
+- El servidor vuelve a calcular precios y stock. Si algo cambió, o si el pedido tiene más de 12 horas, queda **por revisar** hasta que el cajero decida.
+- Cobrar cuentas ya registradas, cambiar estados, cerrar caja y usar salón, cocina y reparto siguen necesitando conexión. Si la caja usa PIN y se bloquea, hace falta conexión para desbloquearla y enviar los pendientes.
+- Antes de cerrar el arqueo, comprobar que no queden pedidos sin enviar.
+
+Usar el procedimiento en papel cuando no haya electricidad o el POS no esté abierto.
+
+### Procedimiento en papel durante el corte
+
+1. Si la página sigue abierta, el borrador en curso se conserva en ese navegador.
 2. Si un pedido ya se envió y no hubo confirmación, anotar en papel **«posible envío»** y no crear otro pedido igual en el sistema hasta verificarlo.
 3. Tomar los pedidos nuevos en formularios numerados: hora, mesa o tipo de entrega, productos, cantidades, notas, total, forma de pago y referencia. Anotar solo los datos personales necesarios.
 4. Entregar una copia a cocina y conservar otra en caja. Para delivery, coordinar por teléfono.
@@ -71,7 +86,7 @@ Registro: fecha **[fecha]**, participante **[nombre]**, rol **[rol]**, instructo
 
 ### Al recuperar el servicio
 
-1. Comprobar que el POS indique **Conectado**.
+1. Comprobar que haya desaparecido el aviso de falta de conexión del POS y que la lista de pedidos sin enviar quede vacía.
 2. Reintentar primero los envíos pendientes desde el mismo borrador. El reintento usa la misma clave y evita duplicados.
 3. Comparar cada formulario con los pedidos existentes en el sistema.
 4. Registrar una sola vez los pedidos manuales que no existan. Incluir el número del formulario en la nota, por ejemplo `Manual M-001`.
@@ -79,7 +94,7 @@ Registro: fecha **[fecha]**, participante **[nombre]**, rol **[rol]**, instructo
 6. Revisar inventario, cerrar la caja y comparar el efectivo con los formularios.
 7. El administrador firma la conciliación. Guardar los formularios en un lugar protegido y destruirlos cuando termine el plazo de conservación acordado.
 
-El POS no sincroniza pedidos automáticamente al recuperar la conexión y no es un sistema completo sin conexión.
+No volver a cargar en papel ni a mano los pedidos que el POS ya guardó en su lista sin conexión.
 
 ## 5. Incidentes de datos personales
 

@@ -1,5 +1,7 @@
 import type { PedidoEstado } from "./orders";
 import type { PosTipo } from "./pos";
+import { rutaStaffActiva } from "./modulos";
+import { modulosCliente } from "./useModulos";
 
 /**
  * Staff roles. `gm` is the admin superuser (matches `is_gm()` in Postgres);
@@ -47,8 +49,10 @@ export function parseStaffRole(value: unknown): StaffRole {
   return isStaffRole(value) ? value : "viewer";
 }
 
+/** Pantallas que se ofrecen al rol, sin las de módulos desactivados. */
 export function routesForRole(role: StaffRole): readonly StaffRoute[] {
-  return ROLE_ROUTES[role];
+  const modulos = modulosCliente();
+  return ROLE_ROUTES[role].filter((r) => rutaStaffActiva(modulos, r));
 }
 
 export function canAccessRoute(role: StaffRole, route: StaffRoute): boolean {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { STAFF_ROLES } from "./roles";
+import { isCleanInstallation } from "./installation";
 
 /** Roles an admin can hand out from the panel. `gm` is deliberately included. */
 export const assignableRoleSchema = z.enum(STAFF_ROLES);
@@ -65,7 +66,9 @@ export function lastAdminError(
 
 /** A readable password for handing over verbally at the counter. */
 export function suggestPassword(): string {
-  const words = ["cari", "salty", "burger", "papas", "queso", "tocino", "salsa", "brasa"];
+  const words = isCleanInstallation()
+    ? ["mesa", "plato", "sabor", "papas", "queso", "tocino", "salsa", "brasa"]
+    : ["cari", "salty", "burger", "papas", "queso", "tocino", "salsa", "brasa"];
   const bytes = crypto.getRandomValues(new Uint8Array(3));
   const word = words[bytes[0] % words.length];
   const other = words[bytes[1] % words.length];

@@ -3,7 +3,8 @@ import { PortalLinkActions } from "../staff/PortalLinkActions";
 import type { OpcionesAnulacion } from "../staff/ConfirmDeletePedido";
 import type { PartePago } from "./CobroPanel";
 import { ESTADO_LABELS, type PedidoEstado } from "../../lib/orders";
-import { labelMetodoPago, nextPosStep, type MetodoPago } from "../../lib/pos";
+import { labelMetodoPago, nextPosStepConModulos, type MetodoPago } from "../../lib/pos";
+import { useModulos } from "../../lib/useModulos";
 import { etiquetaEntrega } from "../../lib/entrega";
 import { CobroPanel } from "./CobroPanel";
 import { printPedidoTicket } from "../../lib/printTicket";
@@ -73,14 +74,15 @@ export function WebOrders({
 }) {
   const [activeProof, setActiveProof] = useState<ProofModalData | null>(null);
   const brand = useBrand();
+  const { cocina } = useModulos();
 
   if (pedidos.length === 0) {
     return (
       <div className="flex h-full min-h-0 items-center justify-center">
         <EmptyState
           icon="bag"
-          title="Nada pendiente de la web"
-          description="Los pedidos que entran por la página aparecen acá al instante."
+          title={cocina ? "Nada pendiente de la web" : "No hay pedidos en curso"}
+          description={cocina ? "Los pedidos que entran por la página aparecen acá al instante." : "Los pedidos que falta entregar aparecen acá."}
           className="w-full max-w-md"
         />
       </div>
@@ -168,7 +170,8 @@ function WebCard({
   const cuentaNombre = (pedido.metodo_pago_id && metodoNames?.[pedido.metodo_pago_id]) || null;
   const usdtAmount = orderUsdtAmount(pedido.total_bs, pedido.tasa_usdt_ves, pedido.metodo_pago);
 
-  const primary = nextPosStep(pedido.estado, pedido.tipo);
+  const modulos = useModulos();
+  const primary = nextPosStepConModulos(pedido.estado, pedido.tipo, modulos);
 
   async function submitAjuste() {
     const indices = Object.entries(selected)
@@ -255,10 +258,7 @@ function WebCard({
         ))}
       </ul>
 
-      <details className="mt-3">
-        <summary className="cursor-pointer text-[12px] text-white/65">Enlace de seguimiento</summary>
-        <PortalLinkActions codigo={pedido.codigo} telefono={pedido.telefono} />
-      </details>
+      <PortalLinkActions key={pedido.id} codigo={pedido.codigo} telefono={pedido.telefono} />
 
       {pedido.notas && (
         <p

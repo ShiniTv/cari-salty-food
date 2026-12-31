@@ -201,9 +201,11 @@ function CategoryBlock({
   const list = items.filter((i) => i.category === cat.id).sort((a, b) => a.orden - b.orden);
   if (!list.length) return null;
 
-  const skin = CAT_SKIN[cat.id] ?? "ink";
+  // Un negocio nuevo no hereda textos, colores ni columnas pensados para otro menú.
+  const clean = isCleanInstallation();
+  const skin = clean ? "ink" : CAT_SKIN[cat.id] ?? "ink";
   const { lead, accent } = splitTitle(cat.nombre);
-  const kicker = CAT_KICKER[cat.id];
+  const kicker = clean ? undefined : CAT_KICKER[cat.id];
 
   const shell =
     skin === "orange"
@@ -228,7 +230,7 @@ function CategoryBlock({
     <section
       id={cat.id}
       data-cat-block={cat.id}
-      className={`cari-cv scroll-mt-[calc(var(--sticky-stack)+0.75rem)] ${colClass(cat.id)} ${shell}`}
+      className={`cari-cv scroll-mt-[calc(var(--sticky-stack)+0.75rem)] ${clean ? "" : colClass(cat.id)} ${shell}`}
     >
       <div className={`mb-3 flex flex-wrap items-end gap-2 pb-2 ${skin === "ink" ? `border-b ${rule}` : ""}`}>
         <h2 className="font-display text-[1.75rem] uppercase leading-none sm:text-[2.15rem]">
