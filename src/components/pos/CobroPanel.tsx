@@ -41,6 +41,7 @@ export function CobroPanel({
 }) {
   const [metodo, setMetodo] = useState<MetodoPago | null>(null);
   const [recibido, setRecibido] = useState("");
+  const [personas, setPersonas] = useState(1);
   const [mixto, setMixto] = useState(false);
   const [partes, setPartes] = useState<{ metodo: MetodoPago; monto: string; referencia: string }[]>([
     { metodo: "efectivo_usd", monto: "", referencia: "" },
@@ -231,6 +232,32 @@ export function CobroPanel({
           >
             {confirmLabel}
           </button>
+        </div>
+      )}
+
+      {totalUsd > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[12px]">
+          <label className="flex items-center gap-2 text-white/65">
+            <span>Dividir entre</span>
+            <select
+              aria-label="Dividir cuenta entre personas"
+              value={personas}
+              onChange={(e) => setPersonas(Number(e.target.value))}
+              className="h-7 border border-white/15 bg-black/50 px-1.5 text-[12px] text-white"
+            >
+              {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                <option key={n} value={n}>
+                  {n} {n === 1 ? "persona" : "personas"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {personas > 1 && (
+            <span className="font-semibold tabular-nums text-[var(--color-orange)]">
+              {usd(totalUsd / personas)} c/u
+              {bs != null ? ` · Bs ${formatVes(bs / personas)}` : ""}
+            </span>
+          )}
         </div>
       )}
 

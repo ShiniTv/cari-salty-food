@@ -20,6 +20,7 @@ import { PosCardsSkeleton, PosRegisterSkeleton } from "../ui/Skeletons";
 import { Register } from "./Register";
 import { OpenTabs } from "./OpenTabs";
 import { CajaArqueo } from "./CajaArqueo";
+import { RecibosRecientes } from "./RecibosRecientes";
 import { StockPanel } from "./StockPanel";
 import { ClienteFicha } from "../staff/ClienteFicha";
 import { WEB_INBOX_ESTADOS, WebOrders } from "./WebOrders";
@@ -1059,6 +1060,7 @@ function Desk({ session }: { session: StaffSession }) {
                     : "flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain"
                 }
               >
+                <RecibosRecientes pedidos={pedidos} usdVes={usdVes} />
                 {modulos.inventario && (
                   <div className={arqueoPane === "cliente" ? "hidden lg:block" : "block"}>
                     <StockPanel supabase={supabase} />

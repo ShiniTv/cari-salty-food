@@ -19,6 +19,7 @@ import { CajaArqueoSkeleton } from "../ui/Skeletons";
 import { formatPrice } from "../../data/menu";
 import { printArqueoTicket } from "../../lib/printTicket";
 import { useBrand } from "../../lib/useBrand";
+import { CajaMovimientosCard } from "./CajaMovimientosCard";
 
 const btnPrimary =
   "inline-flex min-h-10 items-center justify-center bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45";
@@ -520,6 +521,8 @@ export function CajaArqueo({ supabase }: Props) {
           </label>
 
           {/* Close confirmation */}
+          <CajaMovimientosCard supabase={supabase} turnoId={turno.id} />
+
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.08] pt-3">
             {!confirmClose ? (
               <button
