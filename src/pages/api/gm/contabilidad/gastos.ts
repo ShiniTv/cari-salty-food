@@ -158,11 +158,12 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const usd = montoUsd(parsed.data.moneda, parsed.data.monto, parsed.data.tasa);
     let proveedorId = parsed.data.proveedor_id ?? null;
     if (parsed.data.factura_id) {
       const { data: fac } = await supabase
         .from("facturas_compra")
-        .select("id, proveedor_id, estado")
+        .select("id, proveedor_id, estado, monto_usd")
         .eq("id", parsed.data.factura_id)
         .maybeSingle();
       if (!fac) {
@@ -177,10 +178,31 @@ export const POST: APIRoute = async ({ request }) => {
           headers: HEADERS,
         });
       }
+      if (fac.estado === "pagada") {
+        return new Response(JSON.stringify({ ok: false, error: "La factura ya está pagada" }), {
+          status: 409,
+          headers: HEADERS,
+        });
+      }
+      const { data: abonos } = await supabase
+        .from("gastos")
+        .select("monto_usd")
+        .eq("factura_id", fac.id)
+        .eq("anulado", false);
+      const pagadoActual = round2((abonos ?? []).reduce((sum, row) => sum + Number(row.monto_usd || 0), 0));
+      const saldo = round2(Math.max(0, Number(fac.monto_usd || 0) - pagadoActual));
+      if (usd > round2(saldo + 0.01)) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: `El abono ($${usd.toFixed(2)}) supera el saldo pendiente de la factura ($${saldo.toFixed(2)}).`,
+          }),
+          { status: 409, headers: HEADERS },
+        );
+      }
       proveedorId = fac.proveedor_id;
     }
 
-    const usd = montoUsd(parsed.data.moneda, parsed.data.monto, parsed.data.tasa);
     const payload: Database["public"]["Tables"]["gastos"]["Insert"] = {
       fecha: parsed.data.fecha,
       categoria_id: parsed.data.categoria_id,

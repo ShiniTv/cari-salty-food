@@ -413,3 +413,154 @@ export function printPedidoTicket(data: PrintableTicketData, mode: TicketPrintMo
   iframe.srcdoc = html;
   document.body.appendChild(iframe);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Arqueo térmico: Corte X (parcial) y Cierre Z (definitivo)                  */
+/* -------------------------------------------------------------------------- */
+
+export type ArqueoTicketLine = {
+  label: string;
+  moneda: "USD" | "VES";
+  esperado: number;
+  contado: number;
+  count?: number;
+};
+
+export type PrintableArqueoData = {
+  tipo: "X" | "Z";
+  brand?: Partial<BrandConfig>;
+  abiertoAt: string;
+  cerradoAt?: string | null;
+  abiertoPor?: string | null;
+  cerradoPor?: string | null;
+  fondoUsd: number;
+  fondoVes: number;
+  ventasUsd: number;
+  totalPedidos?: number;
+  totalEsperadoUsd: number;
+  totalContadoUsd: number;
+  diferenciaUsd: number;
+  tasaBcv?: number | null;
+  notas?: string | null;
+  lines: ArqueoTicketLine[];
+};
+
+export function buildArqueoTicketHtml(data: PrintableArqueoData): string {
+  const brand = { ...defaultOutputBrand(), ...(data.brand ?? {}) };
+  const tradeName = brand.nombre;
+  const razonSocial = brand.razonSocial || tradeName;
+  const is58 = brand.anchoTicket === "58mm";
+  const pageSize = is58 ? "58mm" : "80mm";
+  const bodyWidth = is58 ? "48mm" : "72mm";
+  const baseFontPx = is58 ? "9.5px" : "11px";
+
+  const title = data.tipo === "Z" ? "CIERRE Z · ARQUEO DEFINITIVO" : "CORTE X · ARQUEO PARCIAL";
+  const { fecha: fAb, hora: hAb } = formatDateTimeVe(data.abiertoAt);
+  const cierreInfo = data.cerradoAt ? formatDateTimeVe(data.cerradoAt) : null;
+
+  const linesHtml = data.lines
+    .map((line) => {
+      const prefix = line.moneda === "VES" ? "Bs " : "$";
+      const diff = round2(line.contado - line.esperado);
+      const diffStr = Math.abs(diff) < 0.01 ? "OK" : `${diff > 0 ? "+" : "-"}${prefix}${Math.abs(diff).toFixed(2)}`;
+      return `<div class="row sm"><span>${escapeHtml(line.label)}${line.count != null ? ` (${line.count})` : ""}</span><span>${prefix}${line.contado.toFixed(2)} / ${prefix}${line.esperado.toFixed(2)}</span></div><div class="diff-line">Diferencia: ${diffStr}</div>`;
+    })
+    .join("");
+
+  const diffTotal = round2(data.diferenciaUsd);
+  const diffTotalLabel =
+    Math.abs(diffTotal) < 0.01
+      ? "CUADRADO ($0.00)"
+      : `${diffTotal > 0 ? "SOBRANTE +" : "FALTANTE -"}$${Math.abs(diffTotal).toFixed(2)}`;
+
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)} — ${escapeHtml(tradeName)}</title>
+  <style>
+    @page { size: ${pageSize} auto; margin: 0; }
+    * { box-sizing: border-box; }
+    body {
+      width: ${bodyWidth};
+      margin: 0 auto;
+      padding: 4mm 2mm;
+      font-family: "Courier New", Courier, monospace;
+      font-size: ${baseFontPx};
+      line-height: 1.3;
+      color: #000;
+      background: #fff;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 700; }
+    .big { font-size: ${is58 ? "12px" : "14px"}; }
+    .sep { border-top: 1px dashed #000; margin: 5px 0; }
+    .sep-thin { border-top: 1px dotted #444; margin: 4px 0; }
+    .row { display: flex; justify-content: space-between; gap: 6px; }
+    .sm { font-size: ${is58 ? "8.5px" : "10px"}; }
+    .diff-line { text-align: right; font-size: ${is58 ? "8px" : "9px"}; margin-bottom: 3px; color: #222; }
+    .total { font-weight: 700; font-size: ${is58 ? "11px" : "13px"}; }
+    .box { border: 1px solid #000; padding: 3px 4px; text-align: center; font-weight: 700; margin: 5px 0; }
+    .footer { text-align: center; margin-top: 8px; font-size: ${is58 ? "8px" : "9.5px"}; }
+  </style>
+</head>
+<body>
+  <div class="center bold big">${escapeHtml(tradeName.toUpperCase())}</div>
+  ${razonSocial !== tradeName ? `<div class="center sm">${escapeHtml(razonSocial)}</div>` : ""}
+  ${brand.rif ? `<div class="center sm">RIF: ${escapeHtml(brand.rif)}</div>` : ""}
+  <div class="box">${escapeHtml(title)}</div>
+  <div class="center sm">DOCUMENTO NO FISCAL</div>
+  <div class="sep"></div>
+  <div class="row sm"><span>APERTURA:</span><span>${escapeHtml(fAb)} ${escapeHtml(hAb)}</span></div>
+  ${data.abiertoPor ? `<div class="row sm"><span>ABRIÓ:</span><span>${escapeHtml(data.abiertoPor)}</span></div>` : ""}
+  ${cierreInfo ? `<div class="row sm"><span>CIERRE:</span><span>${escapeHtml(cierreInfo.fecha)} ${escapeHtml(cierreInfo.hora)}</span></div>` : ""}
+  ${data.cerradoPor ? `<div class="row sm"><span>CERRÓ:</span><span>${escapeHtml(data.cerradoPor)}</span></div>` : ""}
+  ${data.tasaBcv ? `<div class="row sm"><span>TASA BCV:</span><span>Bs ${formatVes(data.tasaBcv)}</span></div>` : ""}
+  <div class="sep"></div>
+  <div class="row sm"><span>FONDO INICIAL USD:</span><span>$${data.fondoUsd.toFixed(2)}</span></div>
+  ${data.fondoVes > 0 ? `<div class="row sm"><span>FONDO INICIAL Bs:</span><span>Bs ${formatVes(data.fondoVes)}</span></div>` : ""}
+  <div class="row sm"><span>VENTAS COBRADAS:</span><span>$${data.ventasUsd.toFixed(2)}</span></div>
+  ${data.totalPedidos != null ? `<div class="row sm"><span>PEDIDOS COBRADOS:</span><span>${data.totalPedidos}</span></div>` : ""}
+  <div class="sep"></div>
+  <div class="bold sm" style="margin-bottom:4px;">DETALLE (CONTADO / ESPERADO)</div>
+  ${linesHtml}
+  <div class="sep"></div>
+  <div class="row total"><span>ESPERADO USD:</span><span>$${data.totalEsperadoUsd.toFixed(2)}</span></div>
+  <div class="row total"><span>CONTADO USD:</span><span>$${data.totalContadoUsd.toFixed(2)}</span></div>
+  <div class="box">${escapeHtml(diffTotalLabel)}</div>
+  ${data.notas ? `<div class="sep-thin"></div><div class="sm"><strong>NOTAS:</strong> ${escapeHtml(data.notas)}</div>` : ""}
+  <div class="footer">${escapeHtml(brand.pieTicket)}</div>
+</body>
+</html>`;
+}
+
+export function printArqueoTicket(data: PrintableArqueoData): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const html = buildArqueoTicketHtml(data);
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.setAttribute("aria-hidden", "true");
+  const cleanup = () => {
+    window.setTimeout(() => {
+      iframe.remove();
+    }, 500);
+  };
+  iframe.onload = () => {
+    const win = iframe.contentWindow;
+    if (!win) {
+      cleanup();
+      return;
+    }
+    win.onafterprint = cleanup;
+    win.focus();
+    win.print();
+    window.setTimeout(cleanup, 15_000);
+  };
+  iframe.srcdoc = html;
+  document.body.appendChild(iframe);
+}

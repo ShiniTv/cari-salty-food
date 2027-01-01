@@ -119,6 +119,7 @@ export function ContabilidadPanel({
 
   // Proveedor form state
   const [pNombre, setPNombre] = useState("");
+  const [pRif, setPRif] = useState("");
   const [pTelefono, setPTelefono] = useState("");
   const [pNota, setPNota] = useState("");
 
@@ -306,7 +307,7 @@ export function ContabilidadPanel({
       })),
       proveedores: allProveedores.map((p) => ({
         nombre: p.nombre,
-        rif: null,
+        rif: p.rif ?? null,
         telefono: p.telefono,
         categoria: p.activo ? "Activo" : "Inactivo",
         notas: p.nota,
@@ -543,6 +544,7 @@ export function ContabilidadPanel({
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         nombre: pNombre.trim(),
+        rif: pRif.trim() || null,
         telefono: pTelefono.trim() || null,
         nota: pNota.trim() || null,
       }),
@@ -555,6 +557,7 @@ export function ContabilidadPanel({
       return;
     }
     setPNombre("");
+    setPRif("");
     setPTelefono("");
     setPNota("");
     success("Proveedor creado");
@@ -942,11 +945,11 @@ export function ContabilidadPanel({
                       type="number"
                       step="0.0001"
                       min="0.0001"
-                      disabled={gMoneda === "USD"}
+                      disabled={gMoneda !== "VES"}
                       required={gMoneda === "VES"}
                       value={gMoneda === "VES" ? gTasa : ""}
                       onChange={(e) => setGTasa(e.target.value)}
-                      placeholder={gMoneda === "USD" ? "—" : "BCV"}
+                      placeholder={gMoneda !== "VES" ? "—" : "BCV"}
                       className={`${fieldCls} disabled:opacity-40`}
                     />
                   </div>
@@ -1043,7 +1046,11 @@ export function ContabilidadPanel({
                       <p className="text-[11px] text-white/40">
                         {g.fecha} · {labelMetodoPago(g.metodo_pago)}
                         {g.proveedor_id ? ` · ${proveedorById.get(g.proveedor_id) || ""}` : ""}
-                        {g.moneda === "VES" ? ` · Bs ${Number(g.monto).toFixed(2)}` : ""}
+                        {g.moneda === "VES"
+                          ? ` · Bs ${Number(g.monto).toFixed(2)}`
+                          : g.moneda === "USDT"
+                            ? ` · ${Number(g.monto).toFixed(2)} USDT`
+                            : ""}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -1168,11 +1175,11 @@ export function ContabilidadPanel({
                       type="number"
                       step="0.0001"
                       min="0.0001"
-                      disabled={fMoneda === "USD"}
+                      disabled={fMoneda !== "VES"}
                       required={fMoneda === "VES"}
                       value={fMoneda === "VES" ? fTasa : ""}
                       onChange={(e) => setFTasa(e.target.value)}
-                      placeholder={fMoneda === "USD" ? "—" : "BCV"}
+                      placeholder={fMoneda !== "VES" ? "—" : "BCV"}
                       className={`${fieldCls} disabled:opacity-40`}
                     />
                   </div>
@@ -1274,6 +1281,16 @@ export function ContabilidadPanel({
                     placeholder="Ej. Distribuidora Central"
                     value={pNombre}
                     onChange={(e) => setPNombre(e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>RIF</label>
+                  <input
+                    type="text"
+                    placeholder="Ej. J-50123456-7 (opcional)"
+                    value={pRif}
+                    onChange={(e) => setPRif(e.target.value.toUpperCase())}
                     className={fieldCls}
                   />
                 </div>

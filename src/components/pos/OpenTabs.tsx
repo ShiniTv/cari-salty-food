@@ -41,7 +41,7 @@ export function OpenTabs({
       const label = p.mesa ? `Mesa ${p.mesa}` : "Sin mesa asignada";
       const entry = map.get(key) ?? { label, items: [], total: 0 };
       entry.items.push(p);
-      entry.total += Number(p.total_estimado);
+      entry.total = Math.round((entry.total + Number(p.total_estimado)) * 100) / 100;
       map.set(key, entry);
     }
     return Array.from(map.entries());
@@ -71,18 +71,21 @@ export function OpenTabs({
           onCobrar={onCobrar}
         >
           <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {group.items.map((pedido) => (
-              <TabCard
-                key={pedido.id}
-                brand={brand}
-                pedido={pedido}
-                now={now}
-                usdVes={usdVes}
-                busy={busyId === pedido.id}
-                onCobrar={onCobrar}
-                onDelete={onDelete}
-              />
-            ))}
+            {group.items.map((pedido) => {
+              const groupBusy = group.items.some((r) => r.id === busyId);
+              return (
+                <TabCard
+                  key={pedido.id}
+                  brand={brand}
+                  pedido={pedido}
+                  now={now}
+                  usdVes={usdVes}
+                  busy={groupBusy}
+                  onCobrar={onCobrar}
+                  onDelete={onDelete}
+                />
+              );
+            })}
           </div>
         </MesaGroup>
       ))}

@@ -831,7 +831,7 @@ export type Database = {
           fecha: string;
           vencimiento: string | null;
           categoria_id: string;
-          moneda: "USD" | "VES";
+          moneda: "USD" | "VES" | "USDT";
           monto: number;
           tasa: number | null;
           monto_usd: number;
@@ -846,7 +846,7 @@ export type Database = {
           fecha: string;
           vencimiento?: string | null;
           categoria_id: string;
-          moneda: "USD" | "VES";
+          moneda: "USD" | "VES" | "USDT";
           monto: number;
           tasa?: number | null;
           monto_usd: number;
@@ -862,7 +862,7 @@ export type Database = {
           fecha: string;
           categoria_id: string;
           concepto: string;
-          moneda: "USD" | "VES";
+          moneda: "USD" | "VES" | "USDT";
           monto: number;
           tasa: number | null;
           monto_usd: number;
@@ -878,7 +878,7 @@ export type Database = {
           fecha: string;
           categoria_id: string;
           concepto: string;
-          moneda: "USD" | "VES";
+          moneda: "USD" | "VES" | "USDT";
           monto: number;
           tasa?: number | null;
           monto_usd: number;

@@ -71,9 +71,9 @@ Las migraciones de base de datos se aplican antes de publicar, siguiendo [MIGRAC
 
 ## 2. Variables de entorno en Vercel
 
-Production y Preview deben usar proyectos Supabase distintos. Ver [ENTORNOS.md](./ENTORNOS.md).
+Production y Preview deben usar proyectos Supabase distintos. Ver [ENTORNOS.md](./ENTORNOS.md). Una vista previa sin esas variables compila con el catálogo local; si se configuran, tienen que ser del proyecto de pruebas.
 
-Obligatorias (Production, Preview y Development):
+Obligatorias en Production. En Preview y Development hacen falta para pedidos, login y datos de prueba:
 
 ```
 PUBLIC_SUPABASE_URL

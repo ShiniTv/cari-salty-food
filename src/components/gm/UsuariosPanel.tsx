@@ -9,6 +9,7 @@ import { MenuSelect, menuSelectCompactClass } from "./MenuSelect";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { CariIcon, type CariIconName } from "../ui/CariIcon";
 import { SkeletonBlock } from "../ui/Skeletons";
+import { RolesPermisosPanel } from "./RolesPermisosPanel";
 
 const compactField =
   "w-full min-w-0 border border-white/15 bg-[var(--color-bg)]/40 px-3 py-2 text-base text-white placeholder:text-white/45 transition focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:text-[13px]";
@@ -51,6 +52,7 @@ export function UsuariosPanel({
   success: (msg: string) => void;
   error: (msg: string) => void;
 }) {
+  const [subTab, setSubTab] = useState<"cuentas" | "roles">("cuentas");
   const [users, setUsers] = useState<StaffUserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -237,6 +239,39 @@ export function UsuariosPanel({
   }
 
   return (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 items-center gap-1 border-b border-white/10 pb-2" role="tablist" aria-label="Equipo">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "cuentas"}
+          onClick={() => setSubTab("cuentas")}
+          className={`min-h-9 border px-3 text-[12px] font-semibold transition ${
+            subTab === "cuentas"
+              ? "border-[var(--color-orange)]/70 bg-[var(--color-orange)]/15 text-white"
+              : "border-white/10 text-white/60 hover:text-white"
+          }`}
+        >
+          Cuentas ({users.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "roles"}
+          onClick={() => setSubTab("roles")}
+          className={`min-h-9 border px-3 text-[12px] font-semibold transition ${
+            subTab === "roles"
+              ? "border-[var(--color-orange)]/70 bg-[var(--color-orange)]/15 text-white"
+              : "border-white/10 text-white/60 hover:text-white"
+          }`}
+        >
+          Roles y permisos
+        </button>
+      </div>
+
+      {subTab === "roles" ? (
+        <RolesPermisosPanel supabase={supabase} success={success} error={notifyError} />
+      ) : (
     <>
     <MobileSplitView
       wide
@@ -506,6 +541,8 @@ export function UsuariosPanel({
     />
     <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
     </>
+      )}
+    </div>
   );
 }
 

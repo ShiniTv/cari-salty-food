@@ -164,11 +164,15 @@ export function Register({
       const n = opts?.notes?.trim() || undefined;
       const inc = Math.max(1, Math.min(50, opts?.qty ?? 1));
       const stock = catalog.items.find((row) => row.id === item.id)?.stock;
+      let exhausted = false;
       setLines((prev) => {
         const used = prev.reduce((sum, line) => (line.id === item.id ? sum + line.qty : sum), 0);
         const room = stock == null ? 50 : Math.max(0, stock - used);
         const addQty = Math.min(inc, room);
-        if (addQty <= 0) return prev;
+        if (addQty <= 0) {
+          exhausted = true;
+          return prev;
+        }
         const hit = prev.find(
           (l) => l.id === item.id && (l.notes || "") === (n || "") && modifiersKey(l.modificadores) === mKey,
         );
@@ -186,6 +190,11 @@ export function Register({
           },
         ];
       });
+      if (exhausted && stock != null) {
+        setError(`Sin stock suficiente: solo quedan ${stock} unidad${stock === 1 ? "" : "es"} de ${item.title}.`);
+      } else {
+        setError(null);
+      }
     },
     [catalog.items],
   );

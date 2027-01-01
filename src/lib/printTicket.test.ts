@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTicketHtml, computeFiscalBreakdown, escapeHtml, printableLineNotes } from "./printTicket";
+import { buildArqueoTicketHtml, buildTicketHtml, computeFiscalBreakdown, escapeHtml, printableLineNotes } from "./printTicket";
 
 describe("printTicket (formato Venezuela)", () => {
   it("escapes HTML special characters in customer data", () => {
@@ -132,5 +132,52 @@ describe("printTicket (formato Venezuela)", () => {
     );
     expect(html).toContain("Extra queso");
     expect(html).toContain("Sin cebolla");
+  });
+
+  it("renders Corte X (parcial) and Cierre Z (definitivo) thermal arqueo tickets", () => {
+    const corteX = buildArqueoTicketHtml({
+      tipo: "X",
+      brand: { nombre: "Mi Local", rif: "J-12345678-9", anchoTicket: "80mm" },
+      abiertoAt: "2027-01-01T14:00:00.000Z",
+      abiertoPor: "Ana",
+      fondoUsd: 20,
+      fondoVes: 0,
+      ventasUsd: 100,
+      totalPedidos: 8,
+      totalEsperadoUsd: 120,
+      totalContadoUsd: 120,
+      diferenciaUsd: 0,
+      tasaBcv: 500,
+      lines: [
+        { label: "Efectivo USD", moneda: "USD", esperado: 70, contado: 70, count: 4 },
+        { label: "Pago Móvil", moneda: "USD", esperado: 50, contado: 50, count: 4 },
+      ],
+    });
+    expect(corteX).toContain("CORTE X");
+    expect(corteX).toContain("CUADRADO ($0.00)");
+    expect(corteX).toContain("Efectivo USD (4)");
+    expect(corteX).toContain("DOCUMENTO NO FISCAL");
+
+    const cierreZ = buildArqueoTicketHtml({
+      tipo: "Z",
+      brand: { nombre: "Mi Local", anchoTicket: "58mm" },
+      abiertoAt: "2027-01-01T14:00:00.000Z",
+      cerradoAt: "2027-01-01T22:00:00.000Z",
+      abiertoPor: "Ana",
+      cerradoPor: "Luis",
+      fondoUsd: 20,
+      fondoVes: 500,
+      ventasUsd: 150,
+      totalEsperadoUsd: 170,
+      totalContadoUsd: 168.5,
+      diferenciaUsd: -1.5,
+      notas: "Faltante menor",
+      lines: [{ label: "Efectivo USD", moneda: "USD", esperado: 100, contado: 98.5 }],
+    });
+    expect(cierreZ).toContain("CIERRE Z");
+    expect(cierreZ).toContain("size: 58mm auto");
+    expect(cierreZ).toContain("FALTANTE -$1.50");
+    expect(cierreZ).toContain("Faltante menor");
+    expect(cierreZ).toContain("Luis");
   });
 });
