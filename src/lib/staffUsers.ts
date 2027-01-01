@@ -17,8 +17,13 @@ export const createStaffUserSchema = z.object({
 
 export const updateStaffRoleSchema = z.object({
   user_id: z.uuid(),
-  role: assignableRoleSchema,
-});
+  role: assignableRoleSchema.optional(),
+  display_name: z.string().trim().max(80).nullable().optional(),
+  alcance_reparto: z.enum(["local", "externo"]).optional(),
+}).refine(
+  (v) => v.role !== undefined || v.display_name !== undefined || v.alcance_reparto !== undefined,
+  { message: "Indicá qué campo querés actualizar." },
+);
 
 export const deleteStaffUserSchema = z.object({
   user_id: z.uuid(),

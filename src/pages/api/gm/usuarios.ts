@@ -40,10 +40,16 @@ async function gate(request: Request): Promise<Gate> {
 
 /** Auth users joined with their profile role. Emails only live in `auth.users`. */
 async function listStaff(supabase: ServiceClient) {
-  const [{ data: authData, error: authErr }, profileRes] = await Promise.all([
-    supabase.auth.admin.listUsers({ page: 1, perPage: 200 }),
-    supabase.from("profiles").select("user_id, role, display_name, alcance_reparto"),
-  ]);
+  const authUsers: { id: string; email?: string | null; last_sign_in_at?: string | null; created_at: string }[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const { data: authData, error: authErr } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
+    if (authErr) throw authErr;
+    const batch = authData?.users ?? [];
+    authUsers.push(...batch);
+    if (batch.length < 200) break;
+  }
+
+  const profileRes = await supabase.from("profiles").select("user_id, role, display_name, alcance_reparto");
   let profiles = profileRes.data;
   let profErr = profileRes.error;
   if (profErr) {
@@ -51,11 +57,10 @@ async function listStaff(supabase: ServiceClient) {
     profiles = fallback.data as typeof profiles;
     profErr = fallback.error;
   }
-  if (authErr) throw authErr;
   if (profErr) throw profErr;
 
   const byId = new Map((profiles ?? []).map((p) => [p.user_id, p]));
-  const users: StaffUserRow[] = (authData?.users ?? []).map((u) => {
+  const users: StaffUserRow[] = authUsers.map((u) => {
     const profile = byId.get(u.id);
     return {
       user_id: u.id,
@@ -157,48 +162,61 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (!parsed.success) {
       return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);
     }
-    const { user_id, role } = parsed.data;
+    const { user_id, role, display_name, alcance_reparto } = parsed.data;
 
-    const selfError = selfEditError(g.userId, user_id, "role");
-    if (selfError) return json({ ok: false, error: selfError }, 400);
+    if (role !== undefined) {
+      const selfError = selfEditError(g.userId, user_id, "role");
+      if (selfError) return json({ ok: false, error: selfError }, 400);
 
-    const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
-    if (readErr) return json({ ok: false, error: "No pudimos leer los perfiles" }, 502);
+      const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
+      if (readErr) return json({ ok: false, error: "No pudimos leer los perfiles" }, 502);
 
-    const adminError = lastAdminError(profiles ?? [], user_id, role);
-    if (adminError) return json({ ok: false, error: adminError }, 400);
+      const adminError = lastAdminError(profiles ?? [], user_id, role);
+      if (adminError) return json({ ok: false, error: adminError }, 400);
+    }
+
+    const patch: {
+      role?: "gm" | "recepcion" | "cocina" | "mesero" | "repartidor" | "viewer";
+      display_name?: string | null;
+      alcance_reparto?: "local" | "externo";
+    } = {};
+    if (role !== undefined) patch.role = role;
+    if (display_name !== undefined) patch.display_name = display_name || null;
+    if (alcance_reparto !== undefined) patch.alcance_reparto = alcance_reparto;
 
     const { data: updated, error: updateErr } = await g.supabase
       .from("profiles")
-      .update({ role })
+      .update(patch)
       .eq("user_id", user_id)
-      .select("user_id");
-    if (updateErr) return json({ ok: false, error: "No pudimos actualizar el rol" }, 502);
+      .select("user_id, role, display_name, alcance_reparto");
+    if (updateErr) return json({ ok: false, error: "No pudimos actualizar el perfil" }, 502);
     if (!updated?.length) return json({ ok: false, error: "Usuario no encontrado" }, 404);
 
-    // Sincronizar cualquier claim legacy en app_metadata (fail-closed) y revocar
-    // sesiones activas para que un rol degradado pierda acceso de inmediato.
-    const { data: target, error: targetErr } = await g.supabase.auth.admin.getUserById(user_id);
-    if (targetErr) {
-      logError("api.gm.usuarios.patch.getUser", targetErr, { user_id });
-      return json({ ok: false, error: "Rol actualizado, pero no pudimos verificar la sesión del usuario. Reintentá." }, 502);
-    }
-    if (target?.user?.app_metadata?.role) {
-      const { error: metaErr } = await g.supabase.auth.admin.updateUserById(user_id, {
-        app_metadata: { role },
-      });
-      if (metaErr) {
-        logError("api.gm.usuarios.patch.meta", metaErr, { user_id });
-        return json({ ok: false, error: "No pudimos revocar los permisos previos del usuario. Reintentá." }, 502);
+    if (role !== undefined) {
+      // Sincronizar cualquier claim legacy en app_metadata (fail-closed) y revocar
+      // sesiones activas para que un rol degradado pierda acceso de inmediato.
+      const { data: target, error: targetErr } = await g.supabase.auth.admin.getUserById(user_id);
+      if (targetErr) {
+        logError("api.gm.usuarios.patch.getUser", targetErr, { user_id });
+        return json({ ok: false, error: "Rol actualizado, pero no pudimos verificar la sesión del usuario. Reintentá." }, 502);
+      }
+      if (target?.user?.app_metadata?.role) {
+        const { error: metaErr } = await g.supabase.auth.admin.updateUserById(user_id, {
+          app_metadata: { role },
+        });
+        if (metaErr) {
+          logError("api.gm.usuarios.patch.meta", metaErr, { user_id });
+          return json({ ok: false, error: "No pudimos revocar los permisos previos del usuario. Reintentá." }, 502);
+        }
+      }
+      try {
+        await g.supabase.auth.admin.signOut(user_id, "global");
+      } catch (signOutErr) {
+        logError("api.gm.usuarios.patch.signOut", signOutErr, { user_id });
       }
     }
-    try {
-      await g.supabase.auth.admin.signOut(user_id, "global");
-    } catch (signOutErr) {
-      logError("api.gm.usuarios.patch.signOut", signOutErr, { user_id });
-    }
 
-    return json({ ok: true, user_id, role });
+    return json({ ok: true, user_id, ...patch });
   } catch (err) {
     logError("api.gm.usuarios.patch", err);
     return json({ ok: false, error: "Error interno" }, 500);
