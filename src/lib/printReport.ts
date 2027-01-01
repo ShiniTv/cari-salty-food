@@ -384,6 +384,12 @@ export function buildContabilidadReportHtml(input: ContabilidadWorkbookInput): s
   const brand = { ...defaultOutputBrand(), ...(input.brand ?? {}) };
   const margen = input.ingresosUsd > 0 ? (input.resultadoNetoUsd / input.ingresosUsd) * 100 : 0;
 
+  const metodoRows = (input.porMetodo ?? [])
+    .slice()
+    .sort((a, b) => b.total_usd - a.total_usd)
+    .map((m) => `<tr><td>${escapeHtml(labelMetodoPago(m.metodo))}</td><td class="num">${m.count}</td><td class="num">${fmtUsd(m.total_usd)}</td></tr>`)
+    .join("");
+
   const catRows = Object.entries(input.gastosPorCategoria)
     .sort((a, b) => b[1] - a[1])
     .map(([cat, amount]) => {
@@ -444,6 +450,16 @@ export function buildContabilidadReportHtml(input: ContabilidadWorkbookInput): s
         <div class="kpi-sub">${input.porPagarFacturas} facturas pendientes</div>
       </div>
     </div>
+
+    ${
+      metodoRows
+        ? `<h2>Ingresos por Método de Pago</h2>
+           <table>
+             <thead><tr><th>Método</th><th class="num">Mov.</th><th class="num">Neto USD</th></tr></thead>
+             <tbody>${metodoRows}</tbody>
+           </table>`
+        : ""
+    }
 
     <h2>Gastos por Categoría</h2>
     <table>

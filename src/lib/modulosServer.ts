@@ -23,10 +23,17 @@ export async function verificarModuloApi(path: string): Promise<Response | null>
       .eq("section_key", MODULOS_SECCION);
     if (error) {
       logWarn("modulos.lectura", error.message, { modulo: id });
-      return null;
+      return new Response(
+        JSON.stringify({ ok: false, error: "No se pudo verificar la disponibilidad del módulo." }),
+        { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
+      );
     }
     return modulosDesdeFilas(data)[id] ? null : respuestaModuloInactivo(id);
-  } catch {
-    return null;
+  } catch (err) {
+    logWarn("modulos.lectura", err instanceof Error ? err.message : "error", { modulo: id });
+    return new Response(
+      JSON.stringify({ ok: false, error: "No se pudo verificar la disponibilidad del módulo." }),
+      { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
+    );
   }
 }

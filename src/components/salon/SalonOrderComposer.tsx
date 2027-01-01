@@ -108,7 +108,16 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
     const mKey = modifiersKey(opts?.modificadores);
     const n = opts?.notes?.trim() || undefined;
     const inc = Math.max(1, Math.min(MAX_LINE_QTY, opts?.qty ?? 1));
+    const stock = catalog.items.find((row) => row.id === item.id)?.stock;
+    let exhausted = false;
     setLines((prev) => {
+      const used = prev.reduce((sum, line) => (line.id === item.id ? sum + line.qty : sum), 0);
+      const room = stock == null ? MAX_LINE_QTY : Math.max(0, stock - used);
+      const addQty = Math.min(inc, room);
+      if (addQty <= 0) {
+        exhausted = true;
+        return prev;
+      }
       const idx = prev.findIndex(
         (l) => l.id === item.id && (l.notes || "") === (n || "") && modifiersKey(l.modificadores) === mKey,
       );
@@ -119,7 +128,7 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
             id: item.id,
             title: item.title,
             price: item.price,
-            qty: inc,
+            qty: addQty,
             notes: n,
             modificadores: opts?.modificadores,
             modificadoresLabels: opts?.modificadoresLabels,
@@ -127,9 +136,14 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
         ];
       }
       const next = [...prev];
-      next[idx] = { ...next[idx], qty: Math.min(MAX_LINE_QTY, next[idx].qty + inc) };
+      next[idx] = { ...next[idx], qty: Math.min(MAX_LINE_QTY, next[idx].qty + addQty) };
       return next;
     });
+    if (exhausted && stock != null) {
+      setError(`Sin stock suficiente: solo quedan ${stock} unidad${stock === 1 ? "" : "es"} de ${item.title}.`);
+    } else {
+      setError(null);
+    }
   }
 
   function addItem(item: CatalogItem) {
@@ -144,7 +158,13 @@ export function SalonOrderComposer({ supabase, mesa, catalog, usdVes, onCancel, 
   function stepItem(index: number, delta: number) {
     setLines((prev) =>
       prev
-        .map((l, idx) => (idx === index ? { ...l, qty: Math.min(MAX_LINE_QTY, l.qty + delta) } : l))
+        .map((l, idx) => {
+          if (idx !== index) return l;
+          const stock = catalog.items.find((row) => row.id === l.id)?.stock;
+          const used = prev.reduce((sum, line, i) => (line.id === l.id && i !== index ? sum + line.qty : sum), 0);
+          const room = stock == null ? MAX_LINE_QTY : Math.max(0, stock - used);
+          return { ...l, qty: Math.min(MAX_LINE_QTY, room, l.qty + delta) };
+        })
         .filter((l) => l.qty > 0),
     );
   }

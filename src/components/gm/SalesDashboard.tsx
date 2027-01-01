@@ -97,8 +97,10 @@ export function SalesDashboard({
         supabase
           .from("caja_turnos")
           .select("*")
+          .gte("abierto_at", `${windowRange.desde}T00:00:00-04:00`)
+          .lte("abierto_at", `${windowRange.hasta}T23:59:59.999-04:00`)
           .order("abierto_at", { ascending: false })
-          .limit(12),
+          .limit(30),
       ]);
       if (seq !== requestSeq.current) return;
       setResumen(ventas);
