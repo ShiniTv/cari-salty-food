@@ -11,6 +11,7 @@
     "build": "astro build",
     "postbuild": "node scripts/clean-build.mjs",
     "install:business": "node scripts/install-business.mjs",
+    "provision:client": "node scripts/provision-client.mjs",
     "base:neutra": "node scripts/export-neutral-base.mjs",
     "preview": "astro preview",
     "astro": "astro",

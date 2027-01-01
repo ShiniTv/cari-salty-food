@@ -2,6 +2,12 @@
 
 Checklist operativo para clonar e instalar este sistema a un nuevo local de comida en ~15 minutos, sin tocar código fuente (salvo dominio propio cuando el cliente lo contrate).
 
+> **Atajo rápido (plan + `.env` + invitación del dueño en 1 comando):**
+> ```bash
+> npm run provision:client -- --nombre "Nombre del Local" --dominio https://cliente.vercel.app --owner-email dueno@cliente.com --control proveedor --plantilla restaurante
+> ```
+> Agregá `--yes` con `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en el entorno para invitar al dueño y asignarle `profiles.role = 'gm'` automáticamente.
+
 ## 1. Proyecto Supabase dedicado para el cliente
 1. Crear un nuevo proyecto en [Supabase](https://supabase.com/) (ej. `restaurante-xyz-prod`).
 2. Instalar el esquema sin datos de CARI con el instalador de [INSTALACION_LIMPIA.md](./INSTALACION_LIMPIA.md). No aplicar directamente las migraciones históricas a un cliente nuevo: contienen las semillas del negocio original.
