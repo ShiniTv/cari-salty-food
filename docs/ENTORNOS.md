@@ -32,12 +32,12 @@ En Preview, en entornos personalizados de Vercel y cuando `CARI_ENV` indica un e
 
 - se bloquea cualquier URL o clave JWT que corresponda a un proyecto de producción;
 - solo se permiten los proyectos incluidos en `CARI_TEST_SUPABASE_REFS`;
-- si falta la configuración necesaria, el build o la conexión fallan;
+- si hay URL de Supabase, tiene que ser un proyecto de pruebas; si no hay URL, la vista previa compila con el catálogo local;
 - `PUBLIC_SUPABASE_URL` y `SUPABASE_URL` deben apuntar al mismo proyecto.
 
 Las claves nuevas de Supabase (`sb_publishable_…`, `sb_secret_…`) no contienen el ref del proyecto. Para esas claves, el control se basa en la URL.
 
-**Producción no necesita variables nuevas.** Con `VERCEL_ENV=production` y sin `CARI_ENV`, el despliegue actual continúa funcionando. Las vistas previas que todavía usen producción dejarán de compilar hasta configurar el proyecto de pruebas.
+**Producción no necesita variables nuevas.** Con `VERCEL_ENV=production` y sin `CARI_ENV`, el despliegue actual continúa funcionando. Una vista previa sin Supabase muestra el menú local. Si la vista previa trae URL de Supabase, esa URL no puede ser de producción: hay que configurar el proyecto de pruebas. Pedidos, login de personal y datos de prueba reales siguen necesitando ese proyecto.
 
 El desarrollo local sin `CARI_ENV` conserva su comportamiento anterior. Para trabajar localmente con aislamiento, definir `CARI_ENV=local`.
 

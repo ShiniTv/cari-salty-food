@@ -38,11 +38,11 @@ describe("aislamiento de entornos", () => {
     ).toThrow(/producción/);
   });
 
-  it("bloquea vistas previas sin configuración de aislamiento", () => {
+  it("permite una vista previa sin Supabase y bloquea producción", () => {
     expect(() =>
       assertSupabaseEnvironment({ VERCEL_ENV: "preview", PUBLIC_SUPABASE_URL: prodUrl }),
     ).toThrow(/CARI_PRODUCTION_SUPABASE_REFS/);
-    expect(() => assertSupabaseEnvironment({ VERCEL_ENV: "preview" }, { requireConfigured: true })).toThrow();
+    expect(() => assertSupabaseEnvironment({ VERCEL_ENV: "preview" }, { requireConfigured: true })).not.toThrow();
     expect(() => assertSupabaseEnvironment({ ...isolated, CARI_ENV: "production", PUBLIC_SUPABASE_URL: prodUrl })).toThrow();
   });
 

@@ -119,6 +119,7 @@ export function requiresIsolation(env) {
  * @param {{ requireConfigured?: boolean }} [options]
  */
 export function assertSupabaseEnvironment(env, options = {}) {
+  void options;
   const cari = str(env.CARI_ENV);
   if (cari && !["local", "test", "preview", "production"].includes(cari)) {
     throw new Error("CARI_ENV inválido. Usá local, test, preview o production.");
@@ -132,9 +133,8 @@ export function assertSupabaseEnvironment(env, options = {}) {
     (str(env.VERCEL_TARGET_ENV) !== "" && str(env.VERCEL_TARGET_ENV) !== "production");
 
   if (urls.length === 0) {
-    if (options.requireConfigured && (vercelNonProd || cari === "preview")) {
-      throw new Error("La vista previa necesita un proyecto Supabase de pruebas. Ver docs/ENTORNOS.md.");
-    }
+    // Sin Supabase, la vista previa usa el catálogo local. Si más adelante se
+    // configura un proyecto, sigue teniendo que ser uno de pruebas.
     return;
   }
 
