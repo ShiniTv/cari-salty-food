@@ -119,14 +119,17 @@ export function StockPanel({ supabase }: { supabase: SupabaseClient<Database> })
       )}
       {canEnter && movimientos.length > 0 && (
         <ul className="mt-3 space-y-1">
-          {movimientos.slice(0, 8).map((mov) => (
-            <li key={mov.id} className="flex justify-between text-[11px] text-white/50">
-              <span>
-                {mov.item_id} · {mov.motivo}
-              </span>
-              <span className="tabular-nums">{mov.delta > 0 ? `+${mov.delta}` : mov.delta}</span>
-            </li>
-          ))}
+          {movimientos.slice(0, 8).map((mov) => {
+            const label = items.find((i) => i.id === mov.item_id)?.titulo ?? mov.item_id;
+            return (
+              <li key={mov.id} className="flex justify-between gap-2 text-[11px] text-white/50">
+                <span className="truncate">
+                  {label} · {mov.motivo}
+                </span>
+                <span className="shrink-0 tabular-nums">{mov.delta > 0 ? `+${mov.delta}` : mov.delta}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

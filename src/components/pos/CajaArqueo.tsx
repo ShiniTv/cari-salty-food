@@ -17,6 +17,8 @@ import { CariIcon } from "../ui/CariIcon";
 import { cajaAuthHeaders } from "../../lib/cajaPinClient";
 import { CajaArqueoSkeleton } from "../ui/Skeletons";
 import { formatPrice } from "../../data/menu";
+import { printArqueoTicket } from "../../lib/printTicket";
+import { useBrand } from "../../lib/useBrand";
 
 const btnPrimary =
   "inline-flex min-h-10 items-center justify-center bg-[var(--color-orange)] px-4 text-[13px] font-bold text-black transition hover:bg-[var(--color-orange-soft)] disabled:opacity-45";
@@ -60,6 +62,7 @@ function diffLabel(diff: number): string {
 }
 
 export function CajaArqueo({ supabase }: Props) {
+  const brand = useBrand();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -252,6 +255,38 @@ export function CajaArqueo({ supabase }: Props) {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={turno ? "green" : "neutral"}>{turno ? "Turno abierto" : "Cerrada"}</Badge>
+          {turno && arqueo && (
+            <button
+              type="button"
+              onClick={() =>
+                printArqueoTicket({
+                  tipo: "X",
+                  brand,
+                  abiertoAt: turno.abierto_at,
+                  abiertoPor: turno.abierto_por_nombre,
+                  fondoUsd: Number(turno.fondo_usd || 0),
+                  fondoVes: Number(turno.fondo_ves || 0),
+                  ventasUsd: arqueo.ventas_usd,
+                  totalPedidos: arqueo.total_pedidos,
+                  totalEsperadoUsd: arqueo.total_esperado_usd,
+                  totalContadoUsd: liveContadoUsd,
+                  diferenciaUsd: liveDiffUsd,
+                  tasaBcv,
+                  notas: closeNotas.trim() || null,
+                  lines: arqueo.lines.map((l) => ({
+                    label: l.label,
+                    moneda: l.moneda,
+                    esperado: l.esperado,
+                    contado: contadoNum[l.metodo],
+                    count: l.count,
+                  })),
+                })
+              }
+              className="inline-flex h-9 items-center gap-1.5 border border-white/15 bg-white/[0.03] px-2.5 text-[12px] font-medium text-white/80 transition hover:border-[var(--color-orange)]/60 hover:text-white"
+            >
+              Corte X
+            </button>
+          )}
           <StaffIconButton label="Actualizar arqueo" disabled={refreshing} onClick={() => void load()}>
             <CariIcon name="refresh" size={16} className={refreshing ? "animate-spin" : undefined} />
           </StaffIconButton>
@@ -453,7 +488,9 @@ export function CajaArqueo({ supabase }: Props) {
                     </div>
 
                     <div className="text-right text-[12px] tabular-nums">
-                      {Math.abs(diff) < 0.01 ? (
+                      {contadoStr[line.metodo].trim() === "" && line.esperado > 0 ? (
+                        <span className="text-white/35">Sin contar</span>
+                      ) : Math.abs(diff) < 0.01 ? (
                         <span className="text-emerald-300/80">Cuadrado</span>
                       ) : (
                         <span className={diff > 0 ? "text-amber-300" : "text-red-300"}>
@@ -593,6 +630,41 @@ export function CajaArqueo({ supabase }: Props) {
                           Notas: {h.notas}
                         </p>
                       )}
+                      <div className="mt-2 flex justify-end border-t border-white/[0.06] pt-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            printArqueoTicket({
+                              tipo: "Z",
+                              brand,
+                              abiertoAt: h.abierto_at,
+                              cerradoAt: h.cerrado_at,
+                              abiertoPor: h.abierto_por_nombre,
+                              cerradoPor: h.cerrado_por_nombre,
+                              fondoUsd: Number(h.fondo_usd || 0),
+                              fondoVes: Number(h.fondo_ves || 0),
+                              ventasUsd: Math.max(
+                                0,
+                                Math.round((Number(h.total_esperado_usd ?? 0) - Number(h.fondo_usd || 0)) * 100) / 100,
+                              ),
+                              totalEsperadoUsd: Number(h.total_esperado_usd ?? 0),
+                              totalContadoUsd: Number(h.total_contado_usd ?? 0),
+                              diferenciaUsd: diff,
+                              tasaBcv: h.tasa_bcv ?? tasaBcv,
+                              notas: h.notas,
+                              lines: CAJA_METODOS.map((m) => ({
+                                label: CAJA_METODO_LABELS[m],
+                                moneda: (m === "efectivo_ves" ? "VES" : "USD") as "USD" | "VES",
+                                esperado: Number(h.esperado_json?.[m] ?? 0),
+                                contado: Number(h.contado_json?.[m] ?? 0),
+                              })).filter((l) => l.esperado !== 0 || l.contado !== 0),
+                            })
+                          }
+                          className="inline-flex h-8 items-center gap-1.5 border border-white/15 px-2.5 text-[11px] font-medium text-white/80 transition hover:border-[var(--color-orange)]/60 hover:text-white"
+                        >
+                          Reimprimir Cierre Z
+                        </button>
+                      </div>
                     </div>
                   )}
                 </li>

@@ -10,6 +10,7 @@ Checklist operativo para clonar e instalar este sistema a un nuevo local de comi
    > No setear `app_metadata.role` en cuentas nuevas; el rol vive solo en `public.profiles`.
 5. Copiar las credenciales del proyecto:
    - `PUBLIC_SUPABASE_URL`
+   - `SUPABASE_URL` (mismo valor, para servidor)
    - `PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY` (solo servidor)
 
@@ -19,6 +20,7 @@ Checklist operativo para clonar e instalar este sistema a un nuevo local de comi
    - `PUBLIC_CARI_INSTALLATION=clean`
    - `PUBLIC_SITE_URL` (URL pública del cliente, por ejemplo `https://<cliente>.vercel.app`)
    - `PUBLIC_SUPABASE_URL`
+   - `SUPABASE_URL`
    - `PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `CRON_SECRET` (secreto aleatorio para `/api/cron/tasa`)

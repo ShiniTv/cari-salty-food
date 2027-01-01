@@ -111,8 +111,8 @@ export function moduloDeApi(path: string): ModuloId | null {
   if (p === "/api/gm/cupones" || p === "/api/cupones/validar") return "cupones";
   if (p === "/api/pos/clientes") return "clientes";
   if (p === "/api/pos/stock") return "inventario";
-  if (p.startsWith("/api/reparto/")) return "delivery";
-  if (p.startsWith("/api/mesas/")) return "salon";
+  if (p.startsWith("/api/reparto/") || p === "/api/pos/repartidores") return "delivery";
+  if (p.startsWith("/api/mesas/") || p === "/api/gm/mesas") return "salon";
   return null;
 }
 

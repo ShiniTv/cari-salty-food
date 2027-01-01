@@ -152,9 +152,10 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const usd = montoUsd(parsed.data.moneda, parsed.data.monto, parsed.data.tasa);
-    const payload: Database["public"]["Tables"]["facturas_compra"]["Insert"] = {
+    const payload = {
       proveedor_id: parsed.data.proveedor_id,
       numero: parsed.data.numero,
+      numero_control: parsed.data.numero_control || null,
       fecha: parsed.data.fecha,
       vencimiento: parsed.data.vencimiento || null,
       categoria_id: parsed.data.categoria_id,
@@ -162,9 +163,16 @@ export const POST: APIRoute = async ({ request }) => {
       monto: round2(parsed.data.monto),
       tasa: parsed.data.tasa ?? null,
       monto_usd: usd,
+      exento_usd: parsed.data.exento_usd ?? 0,
+      base_imponible_usd: parsed.data.base_imponible_usd ?? 0,
+      iva_pct: parsed.data.iva_pct ?? 0,
+      iva_usd: parsed.data.iva_usd ?? 0,
+      igtf_usd: parsed.data.igtf_usd ?? 0,
+      retencion_iva_usd: parsed.data.retencion_iva_usd ?? 0,
+      retencion_islr_usd: parsed.data.retencion_islr_usd ?? 0,
       estado: "pendiente",
       notas: parsed.data.notas || null,
-    };
+    } as Database["public"]["Tables"]["facturas_compra"]["Insert"];
 
     const { data, error } = await supabase
       .from("facturas_compra")
@@ -173,6 +181,12 @@ export const POST: APIRoute = async ({ request }) => {
       .single();
 
     if (error) {
+      if (error.code === "23505") {
+        return new Response(
+          JSON.stringify({ ok: false, error: "Ya existe una factura activa con ese número para este proveedor." }),
+          { status: 409, headers: HEADERS },
+        );
+      }
       logError("api.gm.contabilidad.facturas.post", error, { userId: auth.userId });
       return new Response(JSON.stringify({ ok: false, error: "No pudimos registrar la factura" }), {
         status: 500,

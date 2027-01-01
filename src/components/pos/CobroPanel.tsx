@@ -42,14 +42,18 @@ export function CobroPanel({
   const [metodo, setMetodo] = useState<MetodoPago | null>(null);
   const [recibido, setRecibido] = useState("");
   const [mixto, setMixto] = useState(false);
-  const [partes, setPartes] = useState<{ metodo: MetodoPago; monto: string }[]>([
-    { metodo: "efectivo_usd", monto: "" },
-    { metodo: "pago_movil", monto: "" },
+  const [partes, setPartes] = useState<{ metodo: MetodoPago; monto: string; referencia: string }[]>([
+    { metodo: "efectivo_usd", monto: "", referencia: "" },
+    { metodo: "pago_movil", monto: "", referencia: "" },
   ]);
-  const partesNormalizadas = partes.map((p) => ({
-    metodo_pago: p.metodo,
-    monto_usd: Math.round(Number(p.monto.replace(",", ".")) * 100) / 100,
-  }));
+  const partesNormalizadas: PartePago[] = partes.map((p) => {
+    const ref = p.referencia.trim();
+    return {
+      metodo_pago: p.metodo,
+      monto_usd: Math.round(Number(p.monto.replace(",", ".")) * 100) / 100,
+      ...(ref ? { referencia: ref } : {}),
+    };
+  });
   const sumaPartes =
     Math.round(partesNormalizadas.reduce((sum, p) => sum + (Number.isFinite(p.monto_usd) ? p.monto_usd : 0), 0) * 100) / 100;
   const mixtoValido =
@@ -79,29 +83,45 @@ export function CobroPanel({
           <span>USD</span>
         </div>
         {partes.map((parte, index) => (
-          <div key={index} className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
-            <MenuSelect
-              label={`${ariaPrefix} método ${index + 1}`}
-              value={parte.metodo}
-              disabled={busy}
-              options={SPLIT_METHODS}
-              onChange={(next) =>
-                setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, metodo: next as MetodoPago } : p)))
-              }
-              buttonClassName={`${splitField} px-2.5 text-[13px] hover:border-white/30`}
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              aria-label={`${ariaPrefix} importe USD ${index + 1}`}
-              placeholder="0,00"
-              value={parte.monto}
-              disabled={busy}
-              onChange={(e) =>
-                setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, monto: e.target.value } : p)))
-              }
-              className={`${splitField} px-2.5 text-base tabular-nums placeholder:text-white/40`}
-            />
+          <div key={index} className="space-y-1">
+            <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+              <MenuSelect
+                label={`${ariaPrefix} método ${index + 1}`}
+                value={parte.metodo}
+                disabled={busy}
+                options={SPLIT_METHODS}
+                onChange={(next) =>
+                  setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, metodo: next as MetodoPago } : p)))
+                }
+                buttonClassName={`${splitField} px-2.5 text-[13px] hover:border-white/30`}
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label={`${ariaPrefix} importe USD ${index + 1}`}
+                placeholder="0,00"
+                value={parte.monto}
+                disabled={busy}
+                onChange={(e) =>
+                  setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, monto: e.target.value } : p)))
+                }
+                className={`${splitField} px-2.5 text-base tabular-nums placeholder:text-white/40`}
+              />
+            </div>
+            {!isMetodoEfectivo(parte.metodo) && (
+              <input
+                type="text"
+                maxLength={64}
+                aria-label={`${ariaPrefix} referencia ${index + 1}`}
+                placeholder="Referencia (opcional)"
+                value={parte.referencia}
+                disabled={busy}
+                onChange={(e) =>
+                  setPartes((prev) => prev.map((p, i) => (i === index ? { ...p, referencia: e.target.value } : p)))
+                }
+                className={`${splitField} h-9 px-2.5 text-[12px] placeholder:text-white/35`}
+              />
+            )}
           </div>
         ))}
         <p className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 border-y border-white/10 py-2 text-[12px] tabular-nums text-white/65" role="status">
@@ -115,7 +135,7 @@ export function CobroPanel({
             <button
               type="button"
               disabled={busy}
-              onClick={() => setPartes((prev) => [...prev, { metodo: "otro", monto: "" }])}
+              onClick={() => setPartes((prev) => [...prev, { metodo: "otro", monto: "", referencia: "" }])}
               className={splitAction}
             >
               <CariIcon name="plus" size={14} />

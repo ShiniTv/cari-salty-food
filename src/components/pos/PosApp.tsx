@@ -165,6 +165,20 @@ function Desk({ session }: { session: StaffSession }) {
     void refreshPin();
   }, [refreshPin]);
 
+  // Atajos de teclado operativos para cambiar de vista (F1-F4)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (pinLocked || e.ctrlKey || e.metaKey || e.altKey) return;
+      const keyMap: Record<string, View> = { F1: "caja", F2: "web", F3: "cuentas", F4: "arqueo" };
+      const target = keyMap[e.key];
+      if (!target) return;
+      e.preventDefault();
+      setView(target);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pinLocked]);
+
   const lockCaja = useCallback(async () => {
     clearCajaUnlockToken();
     setPinLocked(true);
@@ -553,7 +567,7 @@ function Desk({ session }: { session: StaffSession }) {
         const res = await fetchIdempotente("/api/pos/pedidos/estado", {
           method: "PATCH",
           headers: cajaAuthHeaders(token, true),
-          body: JSON.stringify({ id: pedido.id, ...patch }),
+          body: JSON.stringify({ id: pedido.id, estado_anterior: pedido.estado, ...patch }),
         });
         const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
         if (!res.ok || !json?.ok) {

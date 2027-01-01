@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ConciliacionReporte } from "./reportes";
 
-export const MONEDAS = ["USD", "VES"] as const;
+export const MONEDAS = ["USD", "VES", "USDT"] as const;
 export type Moneda = (typeof MONEDAS)[number];
 
 export const FACTURA_ESTADOS = ["pendiente", "parcial", "pagada", "anulada"] as const;
@@ -23,6 +23,8 @@ export const METODOS_PAGO_LIBRO = [
   "pago_movil",
   "transferencia",
   "tarjeta",
+  "zelle",
+  "binance",
   "efectivo",
   "otro",
 ] as const;
@@ -38,7 +40,10 @@ export type CategoriaGastoRow = {
 export type ProveedorRow = {
   id: string;
   nombre: string;
+  rif?: string | null;
   telefono: string | null;
+  email?: string | null;
+  direccion?: string | null;
   nota: string | null;
   activo: boolean;
   created_at: string;
@@ -48,6 +53,7 @@ export type FacturaRow = {
   id: string;
   proveedor_id: string;
   numero: string;
+  numero_control?: string | null;
   fecha: string;
   vencimiento: string | null;
   categoria_id: string;
@@ -55,6 +61,13 @@ export type FacturaRow = {
   monto: number;
   tasa: number | null;
   monto_usd: number;
+  exento_usd?: number | null;
+  base_imponible_usd?: number | null;
+  iva_pct?: number | null;
+  iva_usd?: number | null;
+  igtf_usd?: number | null;
+  retencion_iva_usd?: number | null;
+  retencion_islr_usd?: number | null;
   estado: FacturaEstado;
   notas: string | null;
   created_at: string;
@@ -94,7 +107,7 @@ export function montoUsd(moneda: Moneda, monto: number, tasa?: number | null): n
   if (!Number.isFinite(monto) || monto <= 0) {
     throw new Error("El monto debe ser mayor a 0");
   }
-  if (moneda === "USD") {
+  if (moneda === "USD" || moneda === "USDT") {
     return round2(monto);
   }
   if (tasa == null || !Number.isFinite(tasa) || tasa <= 0) {
@@ -202,14 +215,20 @@ export function periodoRangeCaracas(vista: VistaPeriodo, fecha: string): Periodo
 
 export const createProveedorSchema = z.object({
   nombre: z.string().trim().min(1, "Indicá el nombre del proveedor").max(120),
+  rif: z.string().trim().max(32).nullable().optional(),
   telefono: z.string().trim().max(40).nullable().optional(),
+  email: z.string().trim().max(120).nullable().optional(),
+  direccion: z.string().trim().max(240).nullable().optional(),
   nota: z.string().trim().max(300).nullable().optional(),
 });
 
 export const updateProveedorSchema = z.object({
   id: z.uuid(),
   nombre: z.string().trim().min(1).max(120).optional(),
+  rif: z.string().trim().max(32).nullable().optional(),
   telefono: z.string().trim().max(40).nullable().optional(),
+  email: z.string().trim().max(120).nullable().optional(),
+  direccion: z.string().trim().max(240).nullable().optional(),
   nota: z.string().trim().max(300).nullable().optional(),
   activo: z.boolean().optional(),
 });
@@ -218,18 +237,32 @@ export const createFacturaSchema = z
   .object({
     proveedor_id: z.uuid("Seleccioná un proveedor"),
     numero: z.string().trim().min(1, "Indicá el número de factura").max(60),
+    numero_control: z.string().trim().max(60).nullable().optional(),
     fecha: dateStringSchema,
     vencimiento: dateStringSchema.nullable().optional(),
     categoria_id: z.string().trim().min(1, "Seleccioná una categoría").max(40),
     moneda: z.enum(MONEDAS),
     monto: z.number().positive("El monto debe ser mayor a 0").max(1_000_000_000),
     tasa: z.number().positive("La tasa debe ser mayor a 0").max(1_000_000).nullable().optional(),
+    exento_usd: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    base_imponible_usd: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    iva_pct: z.number().min(0).max(100).nullable().optional(),
+    iva_usd: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    igtf_usd: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    retencion_iva_usd: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    retencion_islr_usd: z.number().min(0).max(1_000_000_000).nullable().optional(),
     notas: z.string().trim().max(400).nullable().optional(),
   })
   .refine((v) => v.moneda !== "VES" || (v.tasa != null && v.tasa > 0), {
     message: "Para facturas en bolívares indicá la tasa",
     path: ["tasa"],
   });
+
+export const periodoContableSchema = z.object({
+  periodo: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Período inválido (usa YYYY-MM)"),
+  estado: z.enum(["abierto", "cerrado"]),
+  notas: z.string().trim().max(400).nullable().optional(),
+});
 
 export const anularFacturaSchema = z.object({
   id: z.uuid(),

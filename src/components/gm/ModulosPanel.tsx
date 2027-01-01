@@ -116,6 +116,12 @@ export function ModulosPanel({ supabase, success }: { supabase: SupabaseClient<D
       </div>
 
       {error && <p role="alert" className="mb-2 mr-3 border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">{error}</p>}
+      {!draft.delivery && draft.pedidos_web && (
+        <p role="status" className="mb-2 mr-3 border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-100/90">
+          Tenés <strong>Delivery</strong> desactivado con <strong>Pedidos web</strong> activo: verificá en{" "}
+          <strong>Sitio → Contenido → Operación</strong> que <strong>Retiro en local (pickup)</strong> siga encendido para que los clientes puedan completar pedidos.
+        </p>
+      )}
       {sucio && (
         <div className="mr-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3">
           <span className="mr-auto text-[12px] text-white/60" role="status">Cambios sin guardar. Se aplican en cada pantalla al volver a abrirla.</span>

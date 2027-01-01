@@ -100,12 +100,15 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const payload: Database["public"]["Tables"]["proveedores"]["Insert"] = {
+    const payload = {
       nombre: parsed.data.nombre,
+      rif: parsed.data.rif || null,
       telefono: parsed.data.telefono || null,
+      email: parsed.data.email || null,
+      direccion: parsed.data.direccion || null,
       nota: parsed.data.nota || null,
       activo: true,
-    };
+    } as Database["public"]["Tables"]["proveedores"]["Insert"];
 
     const { data, error } = await supabase
       .from("proveedores")

@@ -22,6 +22,7 @@ import {
   esFechaValida,
   fetchExportacionVentas,
   fetchResumenVentas,
+  TIPO_MOVIMIENTO_LABELS,
   type ReporteVentas,
 } from "../../lib/reportes";
 import { labelMetodoPago } from "../../lib/pos";
@@ -445,7 +446,9 @@ export function SalesDashboard({
                   className="min-h-11 border border-white/10 px-2.5 text-left text-[12px] text-white/80 hover:border-[var(--color-orange)]/50"
                 >
                   <span className="font-semibold text-white">{p.codigo}</span>
-                  {p.tipo !== "cobro" && <span className="ml-2 text-white/55">Devolución</span>}
+                  {p.tipo !== "cobro" && (
+                    <span className="ml-2 text-white/55">{TIPO_MOVIMIENTO_LABELS[p.tipo] ?? p.tipo}</span>
+                  )}
                   <span className="ml-2 tabular-nums text-[var(--color-orange)]">{money(Number(p.monto_usd))}</span>
                 </button>
               </li>
