@@ -26,6 +26,7 @@ import {
 import { labelMetodoPago } from "../../lib/pos";
 import { fetchPaginasReporte, verificarDetallePagos, type ReportePago } from "../../lib/reportes";
 import { ConciliacionReportePanel } from "./ConciliacionReporte";
+import { PeriodosContablesCard } from "./PeriodosContablesCard";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle } from "./ui";
 import { MenuSelect } from "./MenuSelect";
@@ -35,7 +36,7 @@ import { StaffTotal } from "../staff/StaffTotal";
 import { CariIcon } from "../ui/CariIcon";
 import { GmContabilidadSkeleton } from "../ui/Skeletons";
 
-type Segment = "resumen" | "gastos" | "facturas" | "proveedores";
+type Segment = "resumen" | "gastos" | "facturas" | "proveedores" | "cierres";
 
 type FacturaWithSaldo = FacturaRow & {
   pagado_usd: number;
@@ -592,6 +593,7 @@ export function ContabilidadPanel({
     { id: "gastos", label: "Gastos", count: gastos.filter((g) => !g.anulado).length },
     { id: "facturas", label: "Facturas", count: facturasAbiertas.length },
     { id: "proveedores", label: "Proveedores", count: proveedoresActivos.length },
+    { id: "cierres", label: "Cierres" },
   ];
 
   return (
@@ -1260,6 +1262,8 @@ export function ContabilidadPanel({
           </div>
           }
         />
+      ) : segment === "cierres" ? (
+        <PeriodosContablesCard supabase={supabase} success={success} error={toastError} />
       ) : (
         <MobileSplitView
           listLabel="Proveedores"

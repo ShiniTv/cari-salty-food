@@ -28,6 +28,7 @@ import {
 import { Badge, IconButton, Spinner } from "./ui";
 import { CariIcon } from "../ui/CariIcon";
 import { GmSplitPanelSkeleton } from "../ui/Skeletons";
+import { InstalacionSaludCard } from "./InstalacionSaludCard";
 
 type Zone = { id?: string; nombre: string; costo_usd: number };
 type ConfirmKey = "pagos" | "whatsapp" | "horarios" | "entrega";
@@ -857,6 +858,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
               </div>
               <div className="min-w-0 space-y-3">
                 {publishSection}
+                <InstalacionSaludCard supabase={supabase} />
                 {testSection}
                 {versionSection}
               </div>
@@ -867,7 +869,10 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
                 {importSection}
                 {testSection}
               </div>
-              <div className="min-w-0 space-y-3">{versionSection}</div>
+              <div className="min-w-0 space-y-3">
+                <InstalacionSaludCard supabase={supabase} />
+                {versionSection}
+              </div>
             </div>
           )}
         </div>
