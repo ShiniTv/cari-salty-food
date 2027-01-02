@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 
 export function CajaPinLock({
   bloqueado,
@@ -13,7 +13,7 @@ export function CajaPinLock({
 }) {
   const [pin, setPin] = useState("");
 
-  function submit(e: FormEvent) {
+  function submit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || bloqueado) return;
     onUnlock(pin);

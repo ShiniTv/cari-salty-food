@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import { descargarDatosCompletos } from "../../lib/exportarDatos";
@@ -166,7 +166,7 @@ export function SuscripcionPanel({ supabase }: { supabase: SupabaseClient<Databa
     }
   }
 
-  async function otorgar(e: FormEvent) {
+  async function otorgar(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);

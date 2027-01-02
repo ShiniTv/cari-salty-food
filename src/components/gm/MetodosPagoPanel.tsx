@@ -1,5 +1,5 @@
 import { businessName } from "../../lib/installation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import {
@@ -221,7 +221,7 @@ export function MetodosPagoPanel({
     };
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const token = await getToken();
     if (!token) return;
@@ -350,7 +350,7 @@ export function MetodosPagoPanel({
     }
   }
 
-  function submitManualRate(e: FormEvent) {
+  function submitManualRate(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const num = Number(manualUsdtInput.replace(",", "."));
     if (!Number.isFinite(num) || num <= 0) {

@@ -1,5 +1,5 @@
 import { businessName, currentInstallationBrand, isCleanInstallation } from "../../lib/installation";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 import { isPortalToken } from "../../lib/portalLinks";
 import { fetchIdempotente } from "../../lib/idempotenciaClient";
 import { formatPrice } from "../../data/menu";
@@ -254,7 +254,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     return () => window.clearInterval(id);
   }, [load, isTerminal]);
 
-  async function onUpload(e: FormEvent<HTMLFormElement>, metodoPagoId: string | null) {
+  async function onUpload(e: SyntheticEvent<HTMLFormElement>, metodoPagoId: string | null) {
     e.preventDefault();
     const form = e.currentTarget;
     const input = form.elements.namedItem("file") as HTMLInputElement | null;
@@ -360,7 +360,7 @@ export function PedidoPortal({ codigo }: { codigo: string }) {
     }
   }
 
-  async function submitCambio(e: FormEvent<HTMLFormElement>) {
+  async function submitCambio(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     setCambioBusy(true);
     setCambioStatus("");

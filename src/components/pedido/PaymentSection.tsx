@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import {
   computePaymentAmount,
   extractCopyFields,
@@ -109,7 +109,7 @@ export function PaymentSection({
   onReferenciaChange: (val: string) => void;
   uploading: boolean;
   uploadMsg: string;
-  onUpload: (e: FormEvent<HTMLFormElement>, metodoPagoId: string | null) => void;
+  onUpload: (e: SyntheticEvent<HTMLFormElement>, metodoPagoId: string | null) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string>(() => {
     if (savedMetodoId && metodos.some((m) => m.id === savedMetodoId)) return savedMetodoId;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type SyntheticEvent } from "react";
 import { ESTADO_SUSCRIPCION_LABEL, type EstadoSuscripcion } from "../../lib/suscripcion";
 import { MenuSelect } from "../gm/MenuSelect";
 import { enumLabel, fieldLabel, formatDateTime, formatValue, isRecord, stateLabel } from "../gm/panelLabels";
@@ -236,7 +236,7 @@ export function SoporteConsulta() {
     return () => window.clearTimeout(timer);
   }, [vence]);
 
-  async function consultar(e: FormEvent) {
+  async function consultar(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);

@@ -97,7 +97,7 @@ export function StaffMfa({
     }
   }
 
-  async function verify(e: React.FormEvent) {
+  async function verify(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!factorId || !/^\d{6}$/.test(code)) {
       setError("Escribí el código de 6 dígitos de tu aplicación.");

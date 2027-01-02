@@ -729,7 +729,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
     success("Ítem actualizado");
   }
 
-  async function createItem(e: React.FormEvent) {
+  async function createItem(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!supabase) return;
     const errs: typeof itemErrors = {};
@@ -1194,7 +1194,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }
 
   /* ---- Promos ---- */
-  async function savePromo(e: React.FormEvent) {
+  async function savePromo(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!supabase) return;
     const errs: typeof promoErrors = {};
@@ -1299,7 +1299,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   }
 
   /* ---- Reseñas ---- */
-  async function createResena(e: React.FormEvent) {
+  async function createResena(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!supabase) return;
     const errs: typeof resenaErrors = {};

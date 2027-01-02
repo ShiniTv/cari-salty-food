@@ -75,7 +75,7 @@ export function StaffSignIn({
     setCaps(e.getModifierState("CapsLock"));
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
     const nextEmail = normalizeStaffEmail(email);
