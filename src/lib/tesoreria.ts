@@ -117,3 +117,75 @@ export const toggleConciliadoSchema = z.object({
   id: z.uuid("ID inválido."),
   conciliado: z.boolean(),
 });
+
+export interface ExtractoCsvRow {
+  fecha: string;
+  concepto: string;
+  referencia: string | null;
+  tipo: "ingreso" | "egreso";
+  monto: number;
+}
+
+function normalizeCsvDate(raw: string): string | null {
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s);
+  if (dmy) {
+    const [, d, m, y] = dmy;
+    return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  }
+  return null;
+}
+
+function parseCsvAmount(raw: string): number {
+  const cleaned = raw.trim().replace(/\s+/g, "").replace(/[^\d.,-]/g, "");
+  if (!cleaned) return NaN;
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+  if (lastComma > lastDot) {
+    return Number(cleaned.replace(/\./g, "").replace(",", "."));
+  }
+  return Number(cleaned.replace(/,/g, ""));
+}
+
+/**
+ * Parsea un extracto bancario CSV simple (`fecha,concepto,monto[,referencia]`).
+ * Soporta `,` o `;` como separador, montos negativos como egreso y fechas YYYY-MM-DD o DD/MM/YYYY.
+ */
+export function parseExtractoCsv(csvText: string): ExtractoCsvRow[] {
+  const lines = csvText
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const delimiter = lines[0].includes(";") && !lines[0].includes(",") ? ";" : ",";
+  const splitLine = (line: string) =>
+    line.split(delimiter).map((cell) => cell.trim().replace(/^"|"$/g, ""));
+
+  const firstCells = splitLine(lines[0]).map((c) => c.toLowerCase());
+  const hasHeader =
+    firstCells.some((c) => c.includes("fecha") || c.includes("date")) ||
+    firstCells.some((c) => c.includes("monto") || c.includes("amount"));
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+
+  const rows: ExtractoCsvRow[] = [];
+  for (const line of dataLines) {
+    const cells = splitLine(line);
+    if (cells.length < 3) continue;
+    const fecha = normalizeCsvDate(cells[0]);
+    const concepto = cells[1].trim().slice(0, 200);
+    const montoRaw = parseCsvAmount(cells[2]);
+    const referencia = cells[3]?.trim().slice(0, 80) || null;
+    if (!fecha || concepto.length < 2 || !Number.isFinite(montoRaw) || montoRaw === 0) continue;
+    rows.push({
+      fecha,
+      concepto,
+      referencia,
+      tipo: montoRaw < 0 ? "egreso" : "ingreso",
+      monto: Math.round(Math.abs(montoRaw) * 100) / 100,
+    });
+  }
+  return rows;
+}

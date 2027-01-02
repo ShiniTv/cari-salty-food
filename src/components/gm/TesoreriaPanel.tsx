@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/supabase/client";
 import {
@@ -7,6 +7,7 @@ import {
   CUENTA_TIPOS,
   MOVIMIENTO_TIPO_LABELS,
   MOVIMIENTO_TIPOS,
+  parseExtractoCsv,
   TESORERIA_MONEDAS,
   type CuentaTipo,
   type MovimientoTipo,
@@ -67,6 +68,7 @@ export function TesoreriaPanel({
   const [mTasa, setMTasa] = useState("");
   const [mRef, setMRef] = useState("");
   const [mConcepto, setMConcepto] = useState("");
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   const getToken = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -224,6 +226,53 @@ export function TesoreriaPanel({
     }
   }
 
+  async function importCsvExtracto(file: File) {
+    if (!mCuenta) {
+      notifyError("Creá o seleccioná una cuenta antes de importar.");
+      return;
+    }
+    const text = await file.text();
+    const parsed = parseExtractoCsv(text);
+    if (parsed.length === 0) {
+      notifyError("No se encontraron filas válidas (formato: fecha,concepto,monto[,referencia]).");
+      return;
+    }
+    setBusy(true);
+    let okCount = 0;
+    try {
+      const token = await getToken();
+      if (!token) return;
+      const inserted: TesoreriaMovimientoRow[] = [];
+      for (const row of parsed.slice(0, 200)) {
+        const res = await fetch("/api/gm/tesoreria", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            cuenta_id: mCuenta,
+            fecha: row.fecha,
+            tipo: row.tipo,
+            monto: row.monto,
+            referencia: row.referencia,
+            concepto: row.concepto,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as { ok?: boolean; movimiento?: TesoreriaMovimientoRow } | null;
+        if (res.ok && json?.ok && json.movimiento) {
+          inserted.push(json.movimiento);
+          okCount++;
+        }
+      }
+      if (inserted.length > 0) {
+        setMovs((prev) => [...inserted, ...prev]);
+        success(`Importados ${okCount} de ${parsed.length} movimientos en la cuenta seleccionada.`);
+      } else {
+        notifyError("No se pudo importar ningún movimiento.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-10 text-[13px] text-white/60">
@@ -365,11 +414,37 @@ export function TesoreriaPanel({
         </div>
 
         <Card className="p-3">
-          <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
-            <h3 className="font-display text-[13px] uppercase tracking-tight text-white">
-              Movimientos y conciliación
-            </h3>
-            <Badge tone="neutral">{movs.length}</Badge>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+            <div className="flex items-center gap-2">
+              <h3 className="font-display text-[13px] uppercase tracking-tight text-white">
+                Movimientos y conciliación
+              </h3>
+              <Badge tone="neutral">{movs.length}</Badge>
+            </div>
+            {cuentas.length > 0 && migrated && (
+              <>
+                <input
+                  ref={csvInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="sr-only"
+                  aria-label="Importar extracto CSV"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void importCsvExtracto(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => csvInputRef.current?.click()}
+                  className="h-7 border border-white/15 px-2.5 text-[11px] text-white/80 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-45"
+                >
+                  Importar CSV
+                </button>
+              </>
+            )}
           </div>
           {movs.length === 0 ? (
             <p className="py-8 text-[12px] text-white/45">Aún no hay movimientos registrados.</p>

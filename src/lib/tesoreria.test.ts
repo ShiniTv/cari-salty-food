@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeSaldosPorCuenta,
   createMovimientoTesoreriaSchema,
+  parseExtractoCsv,
   type TesoreriaCuentaRow,
   type TesoreriaMovimientoRow,
 } from "./tesoreria";
@@ -46,5 +47,19 @@ describe("tesoreria", () => {
         concepto: "Cambio de caja",
       }).success,
     ).toBe(true);
+  });
+
+  it("parsea extractos bancarios CSV con encabezados, fechas DD/MM/YYYY y montos negativos", () => {
+    const csv = [
+      "fecha;concepto;monto;referencia",
+      "02/01/2027;Pago Movil cliente;1.250,50;REF-100",
+      "2027-01-03;Comision bancaria;-15,25;FEE-1",
+      "linea invalida",
+    ].join("\n");
+    const rows = parseExtractoCsv(csv);
+    expect(rows).toEqual([
+      { fecha: "2027-01-02", concepto: "Pago Movil cliente", referencia: "REF-100", tipo: "ingreso", monto: 1250.5 },
+      { fecha: "2027-01-03", concepto: "Comision bancaria", referencia: "FEE-1", tipo: "egreso", monto: 15.25 },
+    ]);
   });
 });
