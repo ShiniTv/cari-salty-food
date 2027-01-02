@@ -16,7 +16,7 @@ export const envioDiferidoSchema = z.object({
   tomado_at: z.iso.datetime(),
   referencia: z.string().regex(/^SC-[A-Z0-9]{4}$/),
   /** Solo sirve para detener el envío si cambió el precio; el servidor recalcula el total. */
-  total_esperado: z.number().finite().min(0).max(1_000_000),
+  total_esperado: z.number().min(0).max(1_000_000),
 });
 export type EnvioDiferido = z.infer<typeof envioDiferidoSchema>;
 

@@ -36,7 +36,7 @@ const configSchema = z
           .object({
             id: z.string().min(1).max(200).optional(),
             nombre: text(120).min(1, "Indicá el nombre de cada zona"),
-            costo_usd: z.number().finite().min(0).max(100_000),
+            costo_usd: z.number().min(0).max(100_000),
           })
           .strict(),
       )

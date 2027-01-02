@@ -134,9 +134,12 @@ export function ContabilidadPanel({
   const [fNotas, setFNotas] = useState("");
 
   // Proveedor form state
+  const [editingProveedorId, setEditingProveedorId] = useState<string | null>(null);
   const [pNombre, setPNombre] = useState("");
   const [pRif, setPRif] = useState("");
   const [pTelefono, setPTelefono] = useState("");
+  const [pEmail, setPEmail] = useState("");
+  const [pDireccion, setPDireccion] = useState("");
   const [pNota, setPNota] = useState("");
 
   useEffect(() => {
@@ -606,6 +609,27 @@ export function ContabilidadPanel({
     await loadAll();
   }
 
+  function resetProveedorForm() {
+    setEditingProveedorId(null);
+    setPNombre("");
+    setPRif("");
+    setPTelefono("");
+    setPEmail("");
+    setPDireccion("");
+    setPNota("");
+  }
+
+  function startEditProveedor(p: ProveedorRow) {
+    setEditingProveedorId(p.id);
+    setPNombre(p.nombre);
+    setPRif(p.rif ?? "");
+    setPTelefono(p.telefono ?? "");
+    setPEmail(p.email ?? "");
+    setPDireccion(p.direccion ?? "");
+    setPNota(p.nota ?? "");
+    setError(null);
+  }
+
   async function submitProveedor(e: React.FormEvent) {
     e.preventDefault();
     if (!pNombre.trim()) {
@@ -620,28 +644,30 @@ export function ContabilidadPanel({
       setBusy(false);
       return;
     }
+    const isEdit = Boolean(editingProveedorId);
     const res = await fetch("/api/gm/contabilidad/proveedores", {
-      method: "POST",
+      method: isEdit ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({
+        ...(isEdit ? { id: editingProveedorId } : {}),
         nombre: pNombre.trim(),
         rif: pRif.trim() || null,
         telefono: pTelefono.trim() || null,
+        email: pEmail.trim() || null,
+        direccion: pDireccion.trim() || null,
         nota: pNota.trim() || null,
       }),
     });
     const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
     setBusy(false);
     if (!res.ok || !json?.ok) {
-      setError(json?.error || "No pudimos crear el proveedor");
-      toastError(json?.error || "No pudimos crear el proveedor");
+      const msg = json?.error || (isEdit ? "No pudimos actualizar el proveedor" : "No pudimos crear el proveedor");
+      setError(msg);
+      toastError(msg);
       return;
     }
-    setPNombre("");
-    setPRif("");
-    setPTelefono("");
-    setPNota("");
-    success("Proveedor creado");
+    resetProveedorForm();
+    success(isEdit ? "Proveedor actualizado" : "Proveedor creado");
     await loadAll();
   }
 
@@ -1437,8 +1463,17 @@ export function ContabilidadPanel({
           form={
             <div className="lg:cari-scroll-ghost lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               <Card className="p-3">
-              <h3 className="mb-2.5 border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
-                Nuevo proveedor
+              <h3 className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-1.5 font-display text-[13px] uppercase tracking-tight text-white">
+                <span>{editingProveedorId ? "Editar proveedor" : "Nuevo proveedor"}</span>
+                {editingProveedorId && (
+                  <button
+                    type="button"
+                    onClick={resetProveedorForm}
+                    className="font-sans text-[11px] font-normal normal-case tracking-normal text-white/60 hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                )}
               </h3>
               <form onSubmit={submitProveedor} className="space-y-2.5">
                 <div>
@@ -1452,23 +1487,45 @@ export function ContabilidadPanel({
                     className={fieldCls}
                   />
                 </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className={labelCls}>RIF</label>
+                    <input
+                      type="text"
+                      placeholder="J-50123456-7"
+                      value={pRif}
+                      onChange={(e) => setPRif(e.target.value.toUpperCase())}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Teléfono</label>
+                    <input
+                      type="text"
+                      placeholder="Opcional"
+                      value={pTelefono}
+                      onChange={(e) => setPTelefono(e.target.value)}
+                      className={fieldCls}
+                    />
+                  </div>
+                </div>
                 <div>
-                  <label className={labelCls}>RIF</label>
+                  <label className={labelCls}>Email</label>
                   <input
-                    type="text"
-                    placeholder="Ej. J-50123456-7 (opcional)"
-                    value={pRif}
-                    onChange={(e) => setPRif(e.target.value.toUpperCase())}
+                    type="email"
+                    placeholder="compras@proveedor.com (opcional)"
+                    value={pEmail}
+                    onChange={(e) => setPEmail(e.target.value)}
                     className={fieldCls}
                   />
                 </div>
                 <div>
-                  <label className={labelCls}>Teléfono</label>
+                  <label className={labelCls}>Dirección</label>
                   <input
                     type="text"
                     placeholder="Opcional"
-                    value={pTelefono}
-                    onChange={(e) => setPTelefono(e.target.value)}
+                    value={pDireccion}
+                    onChange={(e) => setPDireccion(e.target.value)}
                     className={fieldCls}
                   />
                 </div>
@@ -1476,7 +1533,7 @@ export function ContabilidadPanel({
                   <label className={labelCls}>Nota</label>
                   <input
                     type="text"
-                    placeholder="Rubro, RIF o datos de pago"
+                    placeholder="Rubro o datos de pago"
                     value={pNota}
                     onChange={(e) => setPNota(e.target.value)}
                     className={fieldCls}
@@ -1487,7 +1544,11 @@ export function ContabilidadPanel({
                   disabled={busy}
                   className="min-h-11 w-full bg-[var(--color-orange)] text-[12px] font-semibold uppercase tracking-wider text-black transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-9"
                 >
-                  {busy ? "Guardando…" : "Guardar proveedor"}
+                  {busy
+                    ? "Guardando…"
+                    : editingProveedorId
+                      ? "Actualizar proveedor"
+                      : "Guardar proveedor"}
                 </button>
               </form>
             </Card>
@@ -1507,16 +1568,28 @@ export function ContabilidadPanel({
                 {proveedores.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
                     <div className={`min-w-0 ${p.activo ? "" : "opacity-50"}`}>
-                      <p className="truncate text-white">{p.nombre}</p>
-                      <p className="text-[11px] text-white/60">
-                        {[p.telefono, p.nota].filter(Boolean).join(" · ") || "Sin datos adicionales"}
+                      <p className="truncate text-white">
+                        {p.nombre}
+                        {p.rif ? <span className="ml-2 font-mono text-[11px] text-white/50">{p.rif}</span> : null}
+                      </p>
+                      <p className="truncate text-[11px] text-white/60">
+                        {[p.telefono, p.email, p.direccion, p.nota].filter(Boolean).join(" · ") || "Sin datos adicionales"}
                       </p>
                     </div>
-                    <Toggle
-                      checked={p.activo}
-                      onChange={() => void toggleProveedor(p)}
-                      label={p.activo ? "Activo" : "Inactivo"}
-                    />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditProveedor(p)}
+                        className="border border-white/15 px-2 py-1 text-[11px] text-white/75 transition hover:border-[var(--color-orange)]/60 hover:text-white"
+                      >
+                        Editar
+                      </button>
+                      <Toggle
+                        checked={p.activo}
+                        onChange={() => void toggleProveedor(p)}
+                        label={p.activo ? "Activo" : "Inactivo"}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>

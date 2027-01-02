@@ -19,7 +19,7 @@ export const catalogoFilaSchema = z
   .object({
     titulo: z.string().trim().min(1, "Falta el título").max(300),
     categoria: z.string().trim().min(1, "Falta la categoría").max(80),
-    precio: z.number().finite().min(0).max(1_000_000),
+    precio: z.number().min(0).max(1_000_000),
     descripcion: z.string().trim().max(5000).nullable(),
     imagen_url: z
       .string()
