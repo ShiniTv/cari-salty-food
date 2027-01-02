@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { createServiceClient, type Database } from "../../../lib/supabase/client";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { cuponCreateSchema, cuponUpdateSchema } from "../../../lib/cupones";
 import { logError } from "../../../lib/observability";
 
@@ -12,7 +12,7 @@ function json(body: unknown, status = 200) {
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "promos.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();
@@ -33,7 +33,7 @@ export const GET: APIRoute = async ({ request }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "promos.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();
@@ -75,7 +75,7 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const PATCH: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "promos.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();
@@ -120,7 +120,7 @@ export const PATCH: APIRoute = async ({ request }) => {
 const deleteSchema = z.object({ id: z.uuid() });
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "promos.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();

@@ -27,6 +27,7 @@ vi.mock("./supabase/client", () => ({
 }));
 vi.mock("./staffAuth", () => ({
   authorizeStaff: m.auth,
+  authorizePermission: m.auth,
   bearerToken: (r: Request) => r.headers.get("authorization")?.replace(/^Bearer /, "") ?? null,
 }));
 vi.mock("./ratelimit", () => ({ checkRateLimitDurable: async () => true }));
@@ -134,7 +135,7 @@ describe("exportación", () => {
     m.auth.mockResolvedValue({ ok: false, status: 403, error: "Sin permiso" });
     expect((await call(exportar.POST, "/api/gm/exportar", "POST")).status).toBe(403);
     expect((await call(exportar.GET, "/api/gm/exportar?tabla=clientes")).status).toBe(403);
-    expect(m.auth).toHaveBeenCalledWith(expect.any(Request), ["gm"]);
+    expect(m.auth).toHaveBeenCalledWith(expect.any(Request), "suscripcion.ver");
     expect(m.rpc).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
@@ -19,7 +19,7 @@ const upsertSchema = z.object({
 });
 
 async function gate(request: Request) {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "promos.editar");
   if (!auth.ok) return { ok: false as const, response: json({ ok: false, error: auth.error }, auth.status) };
   if (!(await checkRateLimitDurable(`gm-combos:${auth.userId}`, 40, 60_000))) {
     return { ok: false as const, response: json({ ok: false, error: "Demasiadas solicitudes" }, 429) };

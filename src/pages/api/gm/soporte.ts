@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { jsonSuscripcion as json } from "../../../lib/suscripcionServer";
 import { respuestaErrorOperacion } from "../../../lib/operaciones";
@@ -21,7 +21,7 @@ const schema = z.discriminatedUnion("accion", [
 
 export const GET: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "suscripcion.ver");
     if (!auth.ok) return json({ ok: false, error: auth.error, code: auth.code }, auth.status);
     const db = createServiceClient();
     if (!db) return json({ ok: false, error: "Backend no configurado" }, 503);
@@ -38,7 +38,7 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "suscripcion.ver");
     if (!auth.ok) return json({ ok: false, error: auth.error, code: auth.code }, auth.status);
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);

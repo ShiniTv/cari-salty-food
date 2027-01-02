@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { modifierGroupsSchema } from "../../../lib/modificadores";
 import {
@@ -46,7 +46,7 @@ function json(body: unknown, status = 200) {
 
 export const PATCH: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "menu.editar");
     if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ ok: false, error: "Datos del producto inválidos" }, 400);

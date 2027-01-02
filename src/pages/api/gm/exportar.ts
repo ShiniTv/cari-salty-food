@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { cursorExportacionSchema, exportacionQuerySchema } from "../../../lib/exportarDatos";
@@ -9,7 +9,7 @@ import { respuestaErrorOperacion } from "../../../lib/operaciones";
 import { logError } from "../../../lib/observability";
 
 async function acceso(request: Request) {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "suscripcion.ver");
   if (!auth.ok) return { response: json({ ok: false, error: auth.error, code: auth.code }, auth.status) };
   const db = createServiceClient();
   if (!db) return { response: json({ ok: false, error: "Backend no configurado" }, 503) };

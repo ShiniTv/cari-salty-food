@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import {
   getUsdVesRate,
   getUsdtVesRate,
@@ -27,7 +27,7 @@ const postSchema = z.discriminatedUnion("mode", [
 /** GM-only control for BCV and USDT/VES rates (manual override or force refresh). */
 export const GET: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "metodos_pago.editar");
     if (!auth.ok) return json(auth.status, { ok: false, error: auth.error });
 
     const [bcv, usdt] = await Promise.all([getUsdVesRate(), getUsdtVesRate()]);
@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "metodos_pago.editar");
     if (!auth.ok) return json(auth.status, { ok: false, error: auth.error });
 
     const parsed = postSchema.safeParse(await request.json().catch(() => null));
