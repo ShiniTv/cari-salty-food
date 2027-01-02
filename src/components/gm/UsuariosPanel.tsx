@@ -168,7 +168,7 @@ export function UsuariosPanel({
     }
   }
 
-  async function create(e: React.FormEvent) {
+  async function create(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
     setCreating(true);

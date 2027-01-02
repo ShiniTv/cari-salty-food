@@ -102,6 +102,7 @@ export function Register({
   const [mesa, setMesa] = useState("");
   const [mesaId, setMesaId] = useState("");
   const [nombre, setNombre] = useState("");
+  const [ciRif, setCiRif] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
   const [zonaId, setZonaId] = useState(catalog.zonas[0]?.id ?? "");
@@ -329,6 +330,7 @@ export function Register({
     setMesa("");
     setMesaId("");
     setNombre("");
+    setCiRif("");
     setTelefono("");
     setDireccion("");
     setNotas("");
@@ -406,7 +408,14 @@ export function Register({
       zona_id: tipo === "delivery" && !repartoExterno ? zonaId : null,
       retiro_tercero: tipo === "pickup" && retiroTercero,
       reparto_modo: tipo === "delivery" ? (repartoExterno ? "externo" : "local") : null,
-      notas: notas.trim() || null,
+      notas: (() => {
+        const parts: string[] = [];
+        const doc = ciRif.trim().toUpperCase();
+        if (doc) parts.push(`CI/RIF: ${doc}`);
+        const note = notas.trim();
+        if (note) parts.push(note);
+        return parts.length > 0 ? parts.join(" · ").slice(0, 500) : null;
+      })(),
       ...(cuponAplicado ? { cupon_codigo: cuponAplicado.codigo } : {}),
       cobrado,
       metodo_pago: cobrado ? metodoPago : null,
@@ -817,6 +826,15 @@ export function Register({
                 aria-label="Nombre del cliente"
                 maxLength={80}
                 className={`h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base text-white placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px] ${tipo !== "local" ? "col-span-2" : ""}`}
+              />
+              <input
+                type="text"
+                value={ciRif}
+                onChange={(e) => setCiRif(e.target.value.toUpperCase())}
+                placeholder="CI / RIF (opcional, ej. V-12345678)"
+                aria-label="Cédula o RIF del cliente"
+                maxLength={24}
+                className="col-span-2 h-10 min-w-0 border border-white/10 bg-black/35 px-3 text-base uppercase text-white placeholder:normal-case placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-9 sm:text-[13px]"
               />
               {tipo !== "local" && (
                 <input

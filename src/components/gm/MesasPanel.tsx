@@ -71,7 +71,7 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
     void load();
   }, [load]);
 
-  async function createMesa(e: React.FormEvent) {
+  async function createMesa(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const num = Number.parseInt(numero, 10);
     if (!Number.isFinite(num) || num < 1) {

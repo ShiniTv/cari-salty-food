@@ -474,7 +474,7 @@ export function ContabilidadPanel({
     setCategorias((prev) => prev.map((x) => (x.id === c.id ? { ...x, activa: !c.activa } : x)));
   }
 
-  async function submitGasto(e: React.FormEvent) {
+  async function submitGasto(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const montoNum = Number.parseFloat(gMonto);
     const tasaNum = gMoneda === "VES" ? Number.parseFloat(gTasa) : null;
@@ -560,7 +560,7 @@ export function ContabilidadPanel({
     await loadAll();
   }
 
-  async function submitFactura(e: React.FormEvent) {
+  async function submitFactura(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const montoNum = Number.parseFloat(fMonto);
     const tasaNum = fMoneda === "VES" ? Number.parseFloat(fTasa) : null;
@@ -678,7 +678,7 @@ export function ContabilidadPanel({
     setError(null);
   }
 
-  async function submitProveedor(e: React.FormEvent) {
+  async function submitProveedor(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!pNombre.trim()) {
       setError("Indicá el nombre del proveedor.");
