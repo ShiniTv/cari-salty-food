@@ -117,6 +117,12 @@ export function ContabilidadPanel({
   const [fMoneda, setFMoneda] = useState<Moneda>("USD");
   const [fMonto, setFMonto] = useState("");
   const [fTasa, setFTasa] = useState("");
+  const [fNumeroControl, setFNumeroControl] = useState("");
+  const [fIvaPct, setFIvaPct] = useState("");
+  const [fIvaUsd, setFIvaUsd] = useState("");
+  const [fExentoUsd, setFExentoUsd] = useState("");
+  const [fRetIvaUsd, setFRetIvaUsd] = useState("");
+  const [fRetIslrUsd, setFRetIslrUsd] = useState("");
   const [fNotas, setFNotas] = useState("");
 
   // Proveedor form state
@@ -474,6 +480,12 @@ export function ContabilidadPanel({
         moneda: fMoneda,
         monto: montoNum,
         tasa: tasaNum,
+        numero_control: fNumeroControl.trim() || null,
+        iva_pct: fIvaPct.trim() ? Number.parseFloat(fIvaPct) || 0 : 0,
+        iva_usd: fIvaUsd.trim() ? Number.parseFloat(fIvaUsd) || 0 : 0,
+        exento_usd: fExentoUsd.trim() ? Number.parseFloat(fExentoUsd) || 0 : 0,
+        retencion_iva_usd: fRetIvaUsd.trim() ? Number.parseFloat(fRetIvaUsd) || 0 : 0,
+        retencion_islr_usd: fRetIslrUsd.trim() ? Number.parseFloat(fRetIslrUsd) || 0 : 0,
         notas: fNotas.trim() || null,
       }),
     });
@@ -487,6 +499,12 @@ export function ContabilidadPanel({
     setFNumero("");
     setFMonto("");
     setFVencimiento("");
+    setFNumeroControl("");
+    setFIvaPct("");
+    setFIvaUsd("");
+    setFExentoUsd("");
+    setFRetIvaUsd("");
+    setFRetIslrUsd("");
     setFNotas("");
     success("Factura registrada");
     await loadAll();
@@ -928,6 +946,7 @@ export function ContabilidadPanel({
                       options={[
                         { value: "USD", label: "USD" },
                         { value: "VES", label: "VES" },
+                        { value: "USDT", label: "USDT" },
                       ]}
                     />
                   </div>
@@ -1158,6 +1177,7 @@ export function ContabilidadPanel({
                       options={[
                         { value: "USD", label: "USD" },
                         { value: "VES", label: "VES" },
+                        { value: "USDT", label: "USDT" },
                       ]}
                     />
                   </div>
@@ -1188,6 +1208,45 @@ export function ContabilidadPanel({
                     />
                   </div>
                 </div>
+
+                <details className="border border-white/10 bg-black/20 p-2">
+                  <summary className="cursor-pointer text-[11px] font-medium uppercase tracking-wider text-white/60 hover:text-white">
+                    Datos fiscales VE (opcional)
+                  </summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
+                      <label className={labelCls}>N° Control</label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        placeholder="Ej. 00-001234"
+                        value={fNumeroControl}
+                        onChange={(e) => setFNumeroControl(e.target.value)}
+                        className={fieldCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Exento USD</label>
+                      <input type="number" step="0.01" min="0" value={fExentoUsd} onChange={(e) => setFExentoUsd(e.target.value)} className={fieldCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>IVA %</label>
+                      <input type="number" step="0.01" min="0" max="100" placeholder="16" value={fIvaPct} onChange={(e) => setFIvaPct(e.target.value)} className={fieldCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>IVA USD</label>
+                      <input type="number" step="0.01" min="0" value={fIvaUsd} onChange={(e) => setFIvaUsd(e.target.value)} className={fieldCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Ret. IVA USD</label>
+                      <input type="number" step="0.01" min="0" value={fRetIvaUsd} onChange={(e) => setFRetIvaUsd(e.target.value)} className={fieldCls} />
+                    </div>
+                    <div className="col-span-2">
+                      <label className={labelCls}>Ret. ISLR USD</label>
+                      <input type="number" step="0.01" min="0" value={fRetIslrUsd} onChange={(e) => setFRetIslrUsd(e.target.value)} className={fieldCls} />
+                    </div>
+                  </div>
+                </details>
 
                 <div>
                   <label className={labelCls}>Notas</label>
