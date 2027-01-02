@@ -115,6 +115,8 @@ export function ContabilidadPanel({
   const [gReferencia, setGReferencia] = useState("");
   const [gProveedorId, setGProveedorId] = useState("");
   const [gFacturaId, setGFacturaId] = useState("");
+  const [catNueva, setCatNueva] = useState("");
+  const [catsOpen, setCatsOpen] = useState(false);
 
   // Factura form state
   const [fProveedorId, setFProveedorId] = useState("");
@@ -424,6 +426,52 @@ export function ContabilidadPanel({
       setGMoneda("USD");
       setGMonto(String(fac.saldo_usd));
     }
+  }
+
+  async function submitCategoriaNueva() {
+    const nombre = catNueva.trim();
+    if (nombre.length < 2) return;
+    setBusy(true);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/categorias", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ nombre }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; categoria?: CategoriaGastoRow; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok || !json.categoria) {
+      toastError(json?.error || "No pudimos crear la categoría");
+      return;
+    }
+    setCategorias((prev) => [...prev, json.categoria!]);
+    setCatNueva("");
+    success("Categoría creada");
+  }
+
+  async function toggleCategoria(c: CategoriaGastoRow) {
+    setBusy(true);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/categorias", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id: c.id, activa: !c.activa }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      toastError(json?.error || "No pudimos actualizar la categoría");
+      return;
+    }
+    setCategorias((prev) => prev.map((x) => (x.id === c.id ? { ...x, activa: !c.activa } : x)));
   }
 
   async function submitGasto(e: React.FormEvent) {
@@ -1141,6 +1189,49 @@ export function ContabilidadPanel({
                   {busy ? "Guardando…" : "Guardar gasto"}
                 </button>
               </form>
+            </Card>
+            <Card className="mt-3 p-3.5">
+              <button
+                type="button"
+                onClick={() => setCatsOpen((v) => !v)}
+                className="flex w-full items-center justify-between text-left text-[12px] font-semibold uppercase tracking-wider text-white/80 hover:text-white"
+              >
+                <span>Categorías de gasto ({categorias.length})</span>
+                <span className="text-[11px] font-normal text-white/50">{catsOpen ? "Ocultar" : "Gestionar"}</span>
+              </button>
+              {catsOpen && (
+                <div className="mt-2.5 space-y-2 border-t border-white/10 pt-2.5">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={catNueva}
+                      onChange={(e) => setCatNueva(e.target.value)}
+                      placeholder="Nueva categoría (ej. Delivery)"
+                      className={fieldCls}
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || catNueva.trim().length < 2}
+                      onClick={() => void submitCategoriaNueva()}
+                      className="shrink-0 border border-white/15 px-3 text-[11px] font-medium text-white/85 hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
+                    >
+                      Agregar
+                    </button>
+                  </div>
+                  <ul className="divide-y divide-white/[0.06] text-[12px]">
+                    {categorias.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between py-1.5">
+                        <span className={c.activa ? "text-white/85" : "text-white/40 line-through"}>{c.nombre}</span>
+                        <Toggle
+                          checked={c.activa}
+                          onChange={() => void toggleCategoria(c)}
+                          label={c.activa ? "Activa" : "Inactiva"}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </Card>
             </div>
           }
