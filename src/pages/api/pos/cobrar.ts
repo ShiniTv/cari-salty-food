@@ -4,6 +4,7 @@ import { authorizeStaff } from "../../../lib/staffAuth";
 import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
+import { descontarRecetaPedidoSafe } from "../../../lib/recetasServer";
 import { assertLoteCobro, cobrarPedidoRequestSchema, planCobro, type CobroPedidoInput } from "../../../lib/pedidoCobro";
 import type { PedidoEstado } from "../../../lib/orders";
 import {
@@ -104,6 +105,7 @@ export const POST: APIRoute = async ({ request }) => {
       logError("api.pos.cobrar", result.error);
       return respuestaErrorOperacion(result.error, "No pudimos registrar el cobro");
     }
+    await Promise.all(ids.map((id) => descontarRecetaPedidoSafe(supabase, id)));
     return json(result.data);
   } catch (err) {
     logError("api.pos.cobrar", err);
