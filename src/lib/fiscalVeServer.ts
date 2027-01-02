@@ -41,16 +41,23 @@ export async function guardarFiscalPedidoSafe(
   },
 ): Promise<void> {
   try {
-    const aplicaIgtf =
-      params.partes && params.partes.length > 0
-        ? params.partes.some((p) => esMetodoDivisa(p.metodo_pago) && p.monto_usd > 0)
-        : esMetodoDivisa(params.metodoPago);
+    const hasPartes = Boolean(params.partes && params.partes.length > 0);
+    const montoDivisaUsd = hasPartes
+      ? params.partes!.reduce(
+          (sum, p) => sum + (esMetodoDivisa(p.metodo_pago) && p.monto_usd > 0 ? p.monto_usd : 0),
+          0,
+        )
+      : undefined;
+    const aplicaIgtf = hasPartes
+      ? (montoDivisaUsd ?? 0) > 0
+      : esMetodoDivisa(params.metodoPago);
 
     const fiscal = computeFiscalBreakdown({
       totalUsd: params.totalUsd,
       ivaPct: params.config.ivaPct,
       igtfPct: params.config.igtfPct,
       aplicaIgtf,
+      montoDivisaUsd,
       ivaIncluido: true,
     });
 

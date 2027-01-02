@@ -138,7 +138,6 @@ export function MarcaPanel({
     if (!dirty) return;
     const onLeave = (e: BeforeUnloadEvent) => {
       e.preventDefault();
-      e.returnValue = "";
     };
     window.addEventListener("beforeunload", onLeave);
     return () => window.removeEventListener("beforeunload", onLeave);

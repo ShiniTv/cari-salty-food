@@ -19,6 +19,8 @@ export interface FiscalInput {
   igtfPct?: number;
   /** Indica si el pago es en divisas (efectivo USD, Zelle, Binance/USDT). */
   aplicaIgtf?: boolean;
+  /** Monto efectivamente pagado en divisas (USD). Si se omite y `aplicaIgtf` es true, usa el total con IVA. */
+  montoDivisaUsd?: number;
   /** Si true, `totalUsd` ya incluye IVA y se desglosa hacia atrás. */
   ivaIncluido?: boolean;
 }
@@ -60,7 +62,11 @@ export function computeFiscalBreakdown(input: FiscalInput): FiscalBreakdown {
   }
 
   const subtotalConIva = round2(exento + base + iva);
-  const igtf = igtfPct > 0 ? round2(subtotalConIva * (igtfPct / 100)) : 0;
+  const igtfBase =
+    input.montoDivisaUsd !== undefined && Number.isFinite(input.montoDivisaUsd)
+      ? Math.min(subtotalConIva, Math.max(0, round2(input.montoDivisaUsd)))
+      : subtotalConIva;
+  const igtf = igtfPct > 0 ? round2(igtfBase * (igtfPct / 100)) : 0;
 
   return {
     exento_usd: exento,

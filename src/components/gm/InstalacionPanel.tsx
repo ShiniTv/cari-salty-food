@@ -4,6 +4,7 @@ import type { Database } from "../../lib/supabase/client";
 import { CATALOGO_CSV_HEADERS, type CatalogoFila } from "../../lib/catalogoCsv";
 import { downloadCsv } from "../../lib/csv";
 import { useModulos } from "../../lib/useModulos";
+import { validateMediaFile } from "../../lib/mediaUpload";
 import { DAY_OPTIONS, formatOpeningHours, parseOpeningHoursParts, type OpeningHoursParts } from "../../lib/hours";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { enumLabel, formatUsd, stateLabel } from "./panelLabels";
@@ -160,6 +161,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
   const [fileInput, setFileInput] = useState(0);
   const [fileName, setFileName] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const logoRef = useRef<HTMLInputElement>(null);
 
   const [product, setProduct] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -273,9 +275,131 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
     ...DAY_OPTIONS.map((d) => ({ value: d.code as string, label: d.label as string })),
   ];
   const payments = data?.pagos?.filter((p) => p.activo) ?? [];
+  const logoUrl = data?.contenido?.["brand.logo_url"]?.trim() || "";
   const doneCount = Object.keys(REQUIREMENTS).filter((k) => data?.requisitos?.[k]).length;
   const testCount = data ? data.pruebas.pedidos.length + data.pruebas.turnos.length : 0;
   const selectedCount = selectedOrders.length + selectedShifts.length;
+
+  async function uploadLogo(file: File) {
+    const check = validateMediaFile(file);
+    if (!check.ok) throw new Error(check.error);
+    if (!file.type.startsWith("image/")) {
+      throw new Error("El logo debe ser una imagen (PNG, JPG, WebP o SVG).");
+    }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData.session?.user.id ?? null;
+    if (!userId) throw new Error("Sesión expirada. Recargá el panel.");
+
+    const path = `logo-${Date.now()}-${key().slice(0, 8)}.${check.ext}`;
+    const { error: upErr } = await supabase.storage.from("menu-media").upload(path, file, {
+      cacheControl: "3600",
+      upsert: false,
+      contentType: file.type,
+    });
+    if (upErr) throw new Error(upErr.message);
+
+    const { data: pub } = supabase.storage.from("menu-media").getPublicUrl(path);
+    const { error: assetErr } = await supabase.from("media_assets").insert({
+      path,
+      public_url: pub.publicUrl,
+      kind: "image",
+      alt: "Logo del negocio",
+      bytes: file.size,
+      created_by: userId,
+    });
+    if (assetErr) throw new Error(assetErr.message);
+
+    const { error: contentErr } = await supabase.from("site_content").upsert(
+      {
+        section_key: "brand",
+        field_key: "logo_url",
+        value_text: pub.publicUrl,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "section_key,field_key" },
+    );
+    if (contentErr) throw new Error(contentErr.message);
+
+    await load();
+    setMessage("Logo actualizado.");
+  }
+
+  async function clearLogo() {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData.session?.user.id ?? null;
+    if (!userId) throw new Error("Sesión expirada. Recargá el panel.");
+
+    const { error: contentErr } = await supabase.from("site_content").upsert(
+      {
+        section_key: "brand",
+        field_key: "logo_url",
+        value_text: "",
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "section_key,field_key" },
+    );
+    if (contentErr) throw new Error(contentErr.message);
+
+    await load();
+    setMessage("Logo quitado.");
+  }
+
+  const logoSection = data && (
+    <Section
+      title="Logo del negocio"
+      hint="Subí el logo que se mostrará en el encabezado, pie de página y tickets."
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        {logoUrl ? (
+          <img
+            src={logoUrl}
+            alt="Logo actual"
+            className="h-14 w-auto max-w-[160px] border border-white/15 bg-black/40 object-contain p-1.5"
+          />
+        ) : (
+          <div className="flex h-14 w-28 items-center justify-center border border-dashed border-white/15 text-[11px] text-white/45">
+            Sin logo
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={secondary}
+            disabled={busy}
+            onClick={() => logoRef.current?.click()}
+          >
+            <CariIcon name="upload" size={14} />
+            {logoUrl ? "Cambiar logo" : "Subir logo"}
+          </button>
+          {logoUrl && (
+            <button
+              type="button"
+              className={textBtn}
+              disabled={busy}
+              onClick={() => void run(clearLogo)}
+            >
+              Quitar
+            </button>
+          )}
+        </div>
+        <input
+          ref={logoRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml,image/avif"
+          disabled={busy}
+          tabIndex={-1}
+          className="sr-only"
+          aria-label="Subir logo del negocio"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            void run(() => uploadLogo(file));
+          }}
+        />
+      </div>
+    </Section>
+  );
 
   const configSection = data && clean && form && (
     <Section title="Configuración del negocio" aside={dirty ? <Badge tone="orange">Sin guardar</Badge> : undefined}>
@@ -853,6 +977,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
             <div className="grid items-start gap-3 lg:grid-cols-2">
               <div className="min-w-0 space-y-3">
                 {configSection}
+                {logoSection}
                 {paymentsSection}
                 {importSection}
               </div>
@@ -866,6 +991,7 @@ export function InstalacionPanel({ supabase }: { supabase: SupabaseClient<Databa
           ) : (
             <div className="grid items-start gap-3 lg:grid-cols-2">
               <div className="min-w-0 space-y-3">
+                {logoSection}
                 {importSection}
                 {testSection}
               </div>

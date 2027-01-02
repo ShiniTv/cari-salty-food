@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { isCleanInstallation } from "./installation";
-import { checkRateLimitMemory } from "./ratelimit";
 import {
   mergeModifierNotes,
   selectedModifierSchema,
@@ -215,14 +214,6 @@ export function generatePedidoCodigo(prefix = isCleanInstallation() ? "PED" : "C
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   for (const b of bytes) code += alphabet[b % alphabet.length];
   return `${cleanPrefix}-${code}`;
-}
-
-/**
- * Rate limit — durable (Upstash/Vercel KV) with per-instance in-memory fallback.
- * @deprecated use checkRateLimitDurable from ./ratelimit
- */
-export function checkRateLimit(key: string, limit = 20, windowMs = 60_000): boolean {
-  return checkRateLimitMemory(key, limit, windowMs);
 }
 
 export function getClientIp(request: Request): string {

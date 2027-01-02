@@ -3,7 +3,6 @@ import { formatPrice } from "../data/menu";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "./whatsapp";
 import { checkRateLimitDurable, checkRateLimitMemory, isKvConfigured } from "./ratelimit";
 import {
-  checkRateLimit,
   generatePedidoCodigo,
   getClientIp,
   pedidoRequestSchema,
@@ -194,15 +193,8 @@ describe("pedidoRequestSchema security", () => {
 describe("rate limit", () => {
   it("allows under limit and blocks after", () => {
     const key = `test-${Math.random()}`;
-    for (let i = 0; i < 5; i++) expect(checkRateLimit(key, 5, 60_000)).toBe(true);
-    expect(checkRateLimit(key, 5, 60_000)).toBe(false);
-  });
-
-  it("legacy sync checkRateLimit keeps in-memory semantics", () => {
-    const key = `legacy-${Math.random()}`;
-    expect(checkRateLimit(key, 2, 60_000)).toBe(true);
-    expect(checkRateLimit(key, 2, 60_000)).toBe(true);
-    expect(checkRateLimit(key, 2, 60_000)).toBe(false);
+    for (let i = 0; i < 5; i++) expect(checkRateLimitMemory(key, 5, 60_000)).toBe(true);
+    expect(checkRateLimitMemory(key, 5, 60_000)).toBe(false);
   });
 });
 

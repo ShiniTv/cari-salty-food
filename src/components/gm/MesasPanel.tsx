@@ -174,19 +174,26 @@ export function MesasPanel({ supabase }: { supabase: SupabaseClient<Database> })
     if (!qrFor || !qrDataUrl) return;
     const w = window.open("", "_blank", "noopener,noreferrer,width=420,height=560");
     if (!w) return;
-    w.document.write(`<!doctype html><html><head><title>QR Mesa ${qrFor.numero}</title>
-      <style>
-        body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}
-        img{width:280px;height:280px}
-        h1{font-size:22px;margin:0 0 8px}
-        p{font-size:13px;color:#555;word-break:break-all}
-      </style></head><body>
-      <h1>Mesa ${qrFor.numero}${qrFor.etiqueta ? ` · ${qrFor.etiqueta}` : ""}</h1>
-      <img src="${qrDataUrl}" alt="QR mesa ${qrFor.numero}" />
-      <p>${mesaPublicUrl(window.location.origin, qrFor.qr_token || "")}</p>
-      <script>window.onload=()=>{window.print();}</script>
-      </body></html>`);
-    w.document.close();
+    const doc = w.document;
+    doc.title = `QR Mesa ${qrFor.numero}`;
+    const style = doc.createElement("style");
+    style.textContent =
+      "body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}img{width:280px;height:280px}h1{font-size:22px;margin:0 0 8px}p{font-size:13px;color:#555;word-break:break-all}";
+    doc.head.appendChild(style);
+    const h1 = doc.createElement("h1");
+    h1.textContent = `Mesa ${qrFor.numero}${qrFor.etiqueta ? ` · ${qrFor.etiqueta}` : ""}`;
+    const img = doc.createElement("img");
+    img.src = qrDataUrl;
+    img.alt = `QR mesa ${qrFor.numero}`;
+    const p = doc.createElement("p");
+    p.textContent = mesaPublicUrl(window.location.origin, qrFor.qr_token || "");
+    doc.body.replaceChildren(h1, img, p);
+    doc.close();
+    const triggerPrint = () => {
+      w.print();
+    };
+    if (img.complete) triggerPrint();
+    else img.onload = triggerPrint;
   }
 
   function askRemoveMesa(mesa: MesaRow) {

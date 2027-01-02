@@ -1,9 +1,16 @@
 import type { APIRoute } from "astro";
 import { createServiceClient, type Database } from "../../../../lib/supabase/client";
 import { authorizePermission } from "../../../../lib/staffAuth";
-import { anularFacturaSchema, createFacturaSchema, montoUsd, round2 } from "../../../../lib/contabilidad";
+import {
+  anularFacturaSchema,
+  createFacturaSchema,
+  montoUsd,
+  round2,
+  updateFacturaSchema,
+} from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
 import { checkPeriodoAbierto } from "../../../../lib/contabilidadServer";
+import { estadoErrorOperacion } from "../../../../lib/operaciones";
 import { parseCursorReporte } from "../../../../lib/reportes";
 import { leerPaginaReporte } from "../../../../lib/reportesServer";
 
@@ -226,13 +233,8 @@ export const PATCH: APIRoute = async ({ request }) => {
       });
     }
 
-    const parsed = anularFacturaSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) {
-      return new Response(
-        JSON.stringify({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }),
-        { status: 400, headers: HEADERS },
-      );
-    }
+    const body = await request.json().catch(() => null);
+    const isAnular = Boolean(body && typeof body === "object" && (body as Record<string, unknown>).anulada === true);
 
     const supabase = createServiceClient();
     if (!supabase) {
@@ -242,57 +244,162 @@ export const PATCH: APIRoute = async ({ request }) => {
       });
     }
 
-    // No se anula una factura que todavía tiene pagos vivos.
-    const { data: pagos, error: pagosErr } = await supabase
-      .from("gastos")
-      .select("id")
-      .eq("factura_id", parsed.data.id)
-      .eq("anulado", false)
-      .limit(1);
+    if (isAnular) {
+      const parsed = anularFacturaSchema.safeParse(body);
+      if (!parsed.success) {
+        return new Response(
+          JSON.stringify({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }),
+          { status: 400, headers: HEADERS },
+        );
+      }
 
-    if (pagosErr) {
-      logError("api.gm.contabilidad.facturas.patch.check", pagosErr, { userId: auth.userId });
-      return new Response(JSON.stringify({ ok: false, error: "No pudimos verificar los pagos" }), {
-        status: 500,
+      const rpcRes = await (supabase as any).rpc("ops_factura_anular", {
+        p_factura_id: parsed.data.id,
+        p_actor: auth.userId,
+        p_motivo: null,
+      });
+      if (!rpcRes.error && rpcRes.data?.factura) {
+        return new Response(JSON.stringify({ ok: true, factura: rpcRes.data.factura }), {
+          status: 200,
+          headers: HEADERS,
+        });
+      }
+      if (rpcRes.error && rpcRes.error.code !== "PGRST202" && rpcRes.error.code !== "42883") {
+        const status = estadoErrorOperacion(rpcRes.error, 500);
+        if (status >= 400 && status < 500) {
+          return new Response(JSON.stringify({ ok: false, error: rpcRes.error.message }), {
+            status,
+            headers: HEADERS,
+          });
+        }
+        logError("api.gm.contabilidad.facturas.patch.rpc", rpcRes.error, { userId: auth.userId, id: parsed.data.id });
+        return new Response(JSON.stringify({ ok: false, error: "No pudimos anular la factura" }), {
+          status: 500,
+          headers: HEADERS,
+        });
+      }
+
+      // No se anula una factura que todavía tiene pagos vivos.
+      const { data: pagos, error: pagosErr } = await supabase
+        .from("gastos")
+        .select("id")
+        .eq("factura_id", parsed.data.id)
+        .eq("anulado", false)
+        .limit(1);
+
+      if (pagosErr) {
+        logError("api.gm.contabilidad.facturas.patch.check", pagosErr, { userId: auth.userId });
+        return new Response(JSON.stringify({ ok: false, error: "No pudimos verificar los pagos" }), {
+          status: 500,
+          headers: HEADERS,
+        });
+      }
+
+      if ((pagos ?? []).length > 0) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "Esta factura tiene pagos activos. Anulá esos pagos antes de anular la factura.",
+          }),
+          { status: 409, headers: HEADERS },
+        );
+      }
+
+      const { data: existingFac } = await supabase
+        .from("facturas_compra")
+        .select("id, fecha")
+        .eq("id", parsed.data.id)
+        .maybeSingle();
+      if (existingFac?.fecha) {
+        const periodoCheck = await checkPeriodoAbierto(supabase, existingFac.fecha);
+        if (!periodoCheck.ok) {
+          return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
+            status: periodoCheck.status,
+            headers: HEADERS,
+          });
+        }
+      }
+
+      const { data, error } = await (supabase as any)
+        .from("facturas_compra")
+        .update({ estado: "anulada", anulado_at: new Date().toISOString(), anulado_por: auth.userId })
+        .eq("id", parsed.data.id)
+        .select("*")
+        .single();
+
+      if (error) {
+        logError("api.gm.contabilidad.facturas.patch", error, { userId: auth.userId, id: parsed.data.id });
+        return new Response(JSON.stringify({ ok: false, error: "No pudimos anular la factura" }), {
+          status: 500,
+          headers: HEADERS,
+        });
+      }
+
+      return new Response(JSON.stringify({ ok: true, factura: data }), {
+        status: 200,
         headers: HEADERS,
       });
     }
 
-    if ((pagos ?? []).length > 0) {
+    const parsedUpdate = updateFacturaSchema.safeParse(body);
+    if (!parsedUpdate.success) {
       return new Response(
-        JSON.stringify({
-          ok: false,
-          error: "Esta factura tiene pagos activos. Anulá esos pagos antes de anular la factura.",
-        }),
-        { status: 409, headers: HEADERS },
+        JSON.stringify({ ok: false, error: parsedUpdate.error.issues[0]?.message || "Datos inválidos" }),
+        { status: 400, headers: HEADERS },
       );
     }
 
-    const { data: existingFac } = await supabase
+    const { data: existing } = await supabase
       .from("facturas_compra")
-      .select("id, fecha")
-      .eq("id", parsed.data.id)
+      .select("id, fecha, estado")
+      .eq("id", parsedUpdate.data.id)
       .maybeSingle();
-    if (existingFac?.fecha) {
-      const periodoCheck = await checkPeriodoAbierto(supabase, existingFac.fecha);
-      if (!periodoCheck.ok) {
-        return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
-          status: periodoCheck.status,
-          headers: HEADERS,
-        });
-      }
+    if (!existing) {
+      return new Response(JSON.stringify({ ok: false, error: "Factura no encontrada" }), {
+        status: 404,
+        headers: HEADERS,
+      });
+    }
+    if (existing.estado === "anulada") {
+      return new Response(JSON.stringify({ ok: false, error: "No se puede editar una factura anulada" }), {
+        status: 409,
+        headers: HEADERS,
+      });
     }
 
-    const { data, error } = await (supabase as any)
+    const periodoCheck = await checkPeriodoAbierto(supabase, existing.fecha);
+    if (!periodoCheck.ok) {
+      return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
+        status: periodoCheck.status,
+        headers: HEADERS,
+      });
+    }
+
+    const patch: Database["public"]["Tables"]["facturas_compra"]["Update"] = {};
+    if (parsedUpdate.data.numero_control !== undefined) {
+      (patch as Record<string, unknown>).numero_control = parsedUpdate.data.numero_control || null;
+    }
+    if (parsedUpdate.data.vencimiento !== undefined) patch.vencimiento = parsedUpdate.data.vencimiento || null;
+    if (parsedUpdate.data.categoria_id !== undefined) patch.categoria_id = parsedUpdate.data.categoria_id;
+    if (parsedUpdate.data.notas !== undefined) patch.notas = parsedUpdate.data.notas || null;
+
+    if (Object.keys(patch).length === 0) {
+      return new Response(JSON.stringify({ ok: false, error: "Nada para actualizar" }), {
+        status: 400,
+        headers: HEADERS,
+      });
+    }
+
+    const { data, error } = await supabase
       .from("facturas_compra")
-      .update({ estado: "anulada", anulado_at: new Date().toISOString(), anulado_por: auth.userId })
-      .eq("id", parsed.data.id)
+      .update(patch)
+      .eq("id", parsedUpdate.data.id)
       .select("*")
       .single();
 
     if (error) {
-      logError("api.gm.contabilidad.facturas.patch", error, { userId: auth.userId, id: parsed.data.id });
-      return new Response(JSON.stringify({ ok: false, error: "No pudimos anular la factura" }), {
+      logError("api.gm.contabilidad.facturas.patch.update", error, { userId: auth.userId, id: parsedUpdate.data.id });
+      return new Response(JSON.stringify({ ok: false, error: "No pudimos actualizar la factura" }), {
         status: 500,
         headers: HEADERS,
       });

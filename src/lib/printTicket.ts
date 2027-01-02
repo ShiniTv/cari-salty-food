@@ -22,8 +22,6 @@ export function printableLineNotes(line: Pick<PrintableTicketLine, "notes" | "mo
 export type PrintableTicketData = {
   /** Live white-label brand & fiscal configuration (RIF, razón social, IVA, 58mm/80mm). */
   brand?: Partial<BrandConfig>;
-  /** @deprecated prefer `brand.nombre` */
-  businessName?: string;
   codigo: string;
   createdAt: string;
   tipo?: string | null;
@@ -151,7 +149,7 @@ const PAID_ESTADOS = new Set(["pagado", "entregado"]);
  */
 export function buildTicketHtml(data: PrintableTicketData, mode: TicketPrintMode = "ticket"): string {
   const brand = { ...defaultOutputBrand(), ...(data.brand ?? {}) };
-  const tradeName = data.businessName || brand.nombre;
+  const tradeName = brand.nombre;
   const razonSocial = brand.razonSocial || tradeName;
   const is58 = brand.anchoTicket === "58mm";
   const pageSize = is58 ? "58mm" : "80mm";

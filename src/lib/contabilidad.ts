@@ -269,6 +269,14 @@ export const anularFacturaSchema = z.object({
   anulada: z.literal(true),
 });
 
+export const updateFacturaSchema = z.object({
+  id: z.uuid(),
+  numero_control: z.string().trim().max(60).nullable().optional(),
+  vencimiento: dateStringSchema.nullable().optional(),
+  categoria_id: z.string().trim().min(1, "Seleccioná una categoría").max(40).optional(),
+  notas: z.string().trim().max(400).nullable().optional(),
+});
+
 export const createGastoSchema = z
   .object({
     fecha: dateStringSchema,
@@ -290,6 +298,15 @@ export const createGastoSchema = z
 export const anularGastoSchema = z.object({
   id: z.uuid(),
   anulado: z.literal(true),
+});
+
+export const updateGastoSchema = z.object({
+  id: z.uuid(),
+  fecha: dateStringSchema.optional(),
+  categoria_id: z.string().trim().min(1, "Seleccioná una categoría").max(40).optional(),
+  concepto: z.string().trim().min(1, "Indicá el concepto del gasto").max(200).optional(),
+  metodo_pago: z.enum(METODOS_PAGO_LIBRO).optional(),
+  referencia: z.string().trim().max(80).nullable().optional(),
 });
 
 export const resumenQuerySchema = z.object({

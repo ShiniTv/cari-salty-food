@@ -118,6 +118,21 @@ export function ContabilidadPanel({
   const [catNueva, setCatNueva] = useState("");
   const [catsOpen, setCatsOpen] = useState(false);
 
+  // Gasto inline edit state
+  const [editingGastoId, setEditingGastoId] = useState<string | null>(null);
+  const [egFecha, setEgFecha] = useState("");
+  const [egCategoria, setEgCategoria] = useState("");
+  const [egConcepto, setEgConcepto] = useState("");
+  const [egMetodo, setEgMetodo] = useState<MetodoPagoLibro>("efectivo_usd");
+  const [egReferencia, setEgReferencia] = useState("");
+
+  // Factura inline edit state
+  const [editingFacturaId, setEditingFacturaId] = useState<string | null>(null);
+  const [efCategoria, setEfCategoria] = useState("");
+  const [efNumeroControl, setEfNumeroControl] = useState("");
+  const [efVencimiento, setEfVencimiento] = useState("");
+  const [efNotas, setEfNotas] = useState("");
+
   // Factura form state
   const [fProveedorId, setFProveedorId] = useState("");
   const [fNumero, setFNumero] = useState("");
@@ -522,6 +537,96 @@ export function ContabilidadPanel({
     setGReferencia("");
     setGFacturaId("");
     success("Gasto registrado");
+    await loadAll();
+  }
+
+  function startEditGasto(g: GastoRow) {
+    setEditingGastoId(g.id);
+    setEgFecha(g.fecha);
+    setEgCategoria(g.categoria_id);
+    setEgConcepto(g.concepto);
+    setEgMetodo((METODOS_PAGO_LIBRO.includes(g.metodo_pago as MetodoPagoLibro) ? g.metodo_pago : "otro") as MetodoPagoLibro);
+    setEgReferencia(g.referencia ?? "");
+    setError(null);
+  }
+
+  async function saveEditGasto(id: string) {
+    if (!egConcepto.trim()) {
+      setError("Indicá el concepto del gasto.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      setError("Sesión expirada");
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/gastos", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        id,
+        fecha: egFecha,
+        categoria_id: egCategoria,
+        concepto: egConcepto.trim(),
+        metodo_pago: egMetodo,
+        referencia: egReferencia.trim() || null,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      const msg = json?.error || "No pudimos actualizar el gasto";
+      setError(msg);
+      toastError(msg);
+      return;
+    }
+    setEditingGastoId(null);
+    success("Gasto actualizado");
+    await loadAll();
+  }
+
+  function startEditFactura(f: FacturaWithSaldo) {
+    setEditingFacturaId(f.id);
+    setEfCategoria(f.categoria_id);
+    setEfNumeroControl(f.numero_control ?? "");
+    setEfVencimiento(f.vencimiento ?? "");
+    setEfNotas(f.notas ?? "");
+    setError(null);
+  }
+
+  async function saveEditFactura(id: string) {
+    setBusy(true);
+    setError(null);
+    const token = await getToken();
+    if (!token) {
+      setBusy(false);
+      setError("Sesión expirada");
+      return;
+    }
+    const res = await fetch("/api/gm/contabilidad/facturas", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        id,
+        categoria_id: efCategoria,
+        numero_control: efNumeroControl.trim() || null,
+        vencimiento: efVencimiento || null,
+        notas: efNotas.trim() || null,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!res.ok || !json?.ok) {
+      const msg = json?.error || "No pudimos actualizar la factura";
+      setError(msg);
+      toastError(msg);
+      return;
+    }
+    setEditingFacturaId(null);
+    success("Factura actualizada");
     await loadAll();
   }
 
@@ -1246,45 +1351,125 @@ export function ContabilidadPanel({
               />
             ) : (
               <ul className="divide-y divide-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-                {gastos.map((g) => (
-                  <li
-                    key={g.id}
-                    className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap ${
-                      g.anulado ? "opacity-45 line-through" : ""
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-white">
-                        {g.concepto}
-                        <span className="ml-2 text-[11px] text-white/40">
-                          {categoriaById.get(g.categoria_id) || g.categoria_id}
-                        </span>
-                      </p>
-                      <p className="text-[11px] text-white/40">
-                        {g.fecha} · {labelMetodoPago(g.metodo_pago)}
-                        {g.proveedor_id ? ` · ${proveedorById.get(g.proveedor_id) || ""}` : ""}
-                        {g.moneda === "VES"
-                          ? ` · Bs ${Number(g.monto).toFixed(2)}`
-                          : g.moneda === "USDT"
-                            ? ` · ${Number(g.monto).toFixed(2)} USDT`
-                            : ""}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="tabular-nums text-white">{fmtUsd(Number(g.monto_usd))}</span>
-                      {!g.anulado && (
+                {gastos.map((g) =>
+                  editingGastoId === g.id ? (
+                    <li key={g.id} className="space-y-2 bg-white/[0.03] p-2.5 text-[13px]">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          className={fieldCls}
+                          value={egConcepto}
+                          onChange={(e) => setEgConcepto(e.target.value)}
+                          placeholder="Concepto"
+                          aria-label="Concepto del gasto"
+                        />
+                        <input
+                          type="date"
+                          className={fieldCls}
+                          value={egFecha}
+                          onChange={(e) => setEgFecha(e.target.value)}
+                          aria-label="Fecha del gasto"
+                        />
+                        <select
+                          className={fieldCls}
+                          value={egCategoria}
+                          onChange={(e) => setEgCategoria(e.target.value)}
+                          aria-label="Categoría del gasto"
+                        >
+                          {categorias.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nombre}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className={fieldCls}
+                          value={egMetodo}
+                          onChange={(e) => setEgMetodo(e.target.value as MetodoPagoLibro)}
+                          aria-label="Método de pago"
+                        >
+                          {METODOS_PAGO_LIBRO.map((m) => (
+                            <option key={m} value={m}>
+                              {labelMetodoPago(m)}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className={`${fieldCls} sm:col-span-2`}
+                          value={egReferencia}
+                          onChange={(e) => setEgReferencia(e.target.value)}
+                          placeholder="Referencia (opcional)"
+                          aria-label="Referencia del gasto"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => askAnularGasto(g.id)}
-                          className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
+                          onClick={() => setEditingGastoId(null)}
+                          className="border border-white/15 px-2.5 py-1 text-[11px] text-white/70 hover:text-white"
                         >
-                          Anular
+                          Cancelar
                         </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void saveEditGasto(g.id)}
+                          className="border border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 px-2.5 py-1 text-[11px] text-[var(--color-orange)] hover:bg-[var(--color-orange)]/25"
+                        >
+                          Guardar
+                        </button>
+                      </div>
+                    </li>
+                  ) : (
+                    <li
+                      key={g.id}
+                      className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap ${
+                        g.anulado ? "opacity-45 line-through" : ""
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-white">
+                          {g.concepto}
+                          <span className="ml-2 text-[11px] text-white/40">
+                            {categoriaById.get(g.categoria_id) || g.categoria_id}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-white/40">
+                          {g.fecha} · {labelMetodoPago(g.metodo_pago)}
+                          {g.proveedor_id ? ` · ${proveedorById.get(g.proveedor_id) || ""}` : ""}
+                          {g.moneda === "VES"
+                            ? ` · Bs ${Number(g.monto).toFixed(2)}`
+                            : g.moneda === "USDT"
+                              ? ` · ${Number(g.monto).toFixed(2)} USDT`
+                              : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="tabular-nums text-white">{fmtUsd(Number(g.monto_usd))}</span>
+                        {!g.anulado && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => startEditGasto(g)}
+                              className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-white/40 hover:text-white"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => askAnularGasto(g.id)}
+                              className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
+                            >
+                              Anular
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             )}
           </div>
@@ -1499,43 +1684,114 @@ export function ContabilidadPanel({
               />
             ) : (
               <ul className="divide-y divide-white/10 lg:cari-scroll-ghost lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-                {facturas.map((f) => (
-                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-white">
-                          {proveedorById.get(f.proveedor_id) || "Proveedor"} · #{f.numero}
-                        </span>
-                        <Badge tone={estadoTone(f.estado)}>{FACTURA_ESTADO_LABELS[f.estado]}</Badge>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-white/40">
-                        {f.fecha}
-                        {f.vencimiento ? ` · vence ${f.vencimiento}` : ""}
-                        {` · ${categoriaById.get(f.categoria_id) || f.categoria_id}`}
+                {facturas.map((f) =>
+                  editingFacturaId === f.id ? (
+                    <li key={f.id} className="space-y-2 bg-white/[0.03] p-2.5 text-[13px]">
+                      <p className="text-[12px] text-white/75">
+                        {proveedorById.get(f.proveedor_id) || "Proveedor"} · #{f.numero}
                       </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <div className="text-right tabular-nums">
-                        <p className="text-white">{fmtUsd(Number(f.monto_usd))}</p>
-                        {f.saldo_usd > 0 && f.estado !== "anulada" && (
-                          <p className="text-[11px] text-[var(--color-orange)]">
-                            saldo {fmtUsd(f.saldo_usd)}
-                          </p>
-                        )}
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <select
+                          className={fieldCls}
+                          value={efCategoria}
+                          onChange={(e) => setEfCategoria(e.target.value)}
+                          aria-label="Categoría de la factura"
+                        >
+                          {categorias.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nombre}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className={fieldCls}
+                          value={efNumeroControl}
+                          onChange={(e) => setEfNumeroControl(e.target.value)}
+                          placeholder="N° control (opcional)"
+                          aria-label="Número de control"
+                        />
+                        <input
+                          type="date"
+                          className={fieldCls}
+                          value={efVencimiento}
+                          onChange={(e) => setEfVencimiento(e.target.value)}
+                          aria-label="Fecha de vencimiento"
+                        />
+                        <input
+                          className={fieldCls}
+                          value={efNotas}
+                          onChange={(e) => setEfNotas(e.target.value)}
+                          placeholder="Notas (opcional)"
+                          aria-label="Notas de la factura"
+                        />
                       </div>
-                      {f.estado !== "anulada" && f.pagado_usd <= 0 && (
+                      <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => askAnularFactura(f.id)}
-                          className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
+                          onClick={() => setEditingFacturaId(null)}
+                          className="border border-white/15 px-2.5 py-1 text-[11px] text-white/70 hover:text-white"
                         >
-                          Anular
+                          Cancelar
                         </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void saveEditFactura(f.id)}
+                          className="border border-[var(--color-orange)]/60 bg-[var(--color-orange)]/15 px-2.5 py-1 text-[11px] text-[var(--color-orange)] hover:bg-[var(--color-orange)]/25"
+                        >
+                          Guardar
+                        </button>
+                      </div>
+                    </li>
+                  ) : (
+                    <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px] sm:flex-nowrap">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-white">
+                            {proveedorById.get(f.proveedor_id) || "Proveedor"} · #{f.numero}
+                          </span>
+                          <Badge tone={estadoTone(f.estado)}>{FACTURA_ESTADO_LABELS[f.estado]}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-white/40">
+                          {f.fecha}
+                          {f.vencimiento ? ` · vence ${f.vencimiento}` : ""}
+                          {` · ${categoriaById.get(f.categoria_id) || f.categoria_id}`}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="text-right tabular-nums">
+                          <p className="text-white">{fmtUsd(Number(f.monto_usd))}</p>
+                          {f.saldo_usd > 0 && f.estado !== "anulada" && (
+                            <p className="text-[11px] text-[var(--color-orange)]">
+                              saldo {fmtUsd(f.saldo_usd)}
+                            </p>
+                          )}
+                        </div>
+                        {f.estado !== "anulada" && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => startEditFactura(f)}
+                            className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-white/40 hover:text-white"
+                          >
+                            Editar
+                          </button>
+                        )}
+                        {f.estado !== "anulada" && f.pagado_usd <= 0 && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => askAnularFactura(f.id)}
+                            className="border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-red-400/50 hover:text-red-300"
+                          >
+                            Anular
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             )}
           </div>

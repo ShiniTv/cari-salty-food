@@ -39,4 +39,29 @@ describe("fiscalVe", () => {
     expect(res.igtf_usd).toBe(0.75);
     expect(res.total_con_impuestos_usd).toBe(25.75);
   });
+
+  it("calcula IGTF 3% solo sobre la porción pagada en divisas en pagos mixtos", () => {
+    const res = computeFiscalBreakdown({
+      totalUsd: 100,
+      ivaPct: 16,
+      igtfPct: 3,
+      aplicaIgtf: true,
+      montoDivisaUsd: 20,
+    });
+    expect(res.igtf_pct).toBe(3);
+    expect(res.igtf_usd).toBe(0.6);
+    expect(res.total_con_impuestos_usd).toBe(100.6);
+  });
+
+  it("acota el monto base de IGTF al total con IVA", () => {
+    const res = computeFiscalBreakdown({
+      totalUsd: 50,
+      ivaPct: 0,
+      igtfPct: 3,
+      aplicaIgtf: true,
+      montoDivisaUsd: 80,
+    });
+    expect(res.igtf_usd).toBe(1.5);
+    expect(res.total_con_impuestos_usd).toBe(51.5);
+  });
 });
