@@ -61,6 +61,7 @@ const CuponesPanel = lazy(() => import("./CuponesPanel").then((m) => ({ default:
 const MarcaPanel = lazy(() => import("./MarcaPanel").then((m) => ({ default: m.MarcaPanel })));
 const CombosPanel = lazy(() => import("./CombosPanel").then((m) => ({ default: m.CombosPanel })));
 const ClientesPanel = lazy(() => import("./ClientesPanel").then((m) => ({ default: m.ClientesPanel })));
+const RecetasPanel = lazy(() => import("./RecetasPanel").then((m) => ({ default: m.RecetasPanel })));
 
 function toEditable(item: MenuItem): EditableItem {
   return {
@@ -2237,6 +2238,24 @@ function GmWorkspace({ session }: { session: StaffSession }) {
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
               <Suspense fallback={<GmSplitPanelSkeleton />}>
                 <ModulosPanel supabase={supabase} success={success} />
+              </Suspense>
+            </div>
+          )}
+
+          {tab === "recetas" && supabase && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-3 md:pr-3">
+              <Suspense fallback={<GmSplitPanelSkeleton />}>
+                <RecetasPanel
+                  supabase={supabase}
+                  items={items.map((it) => ({
+                    id: it.id,
+                    titulo: it.title,
+                    precio: Number(it.price || 0),
+                    categoria: it.category,
+                  }))}
+                  success={success}
+                  error={error}
+                />
               </Suspense>
             </div>
           )}
