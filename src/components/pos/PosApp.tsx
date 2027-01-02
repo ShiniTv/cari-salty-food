@@ -1056,8 +1056,8 @@ function Desk({ session }: { session: StaffSession }) {
               <div
                 className={
                   arqueoPane === "caja"
-                    ? "hidden min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain lg:flex"
-                    : "flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain"
+                    ? "cari-scroll-ghost hidden min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-1.5 lg:flex"
+                    : "cari-scroll-ghost flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-1.5"
                 }
               >
                 <RecibosRecientes pedidos={pedidos} usdVes={usdVes} />

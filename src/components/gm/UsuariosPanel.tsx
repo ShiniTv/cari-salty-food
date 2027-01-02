@@ -68,6 +68,9 @@ export function UsuariosPanel({
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [pinIds, setPinIds] = useState<Set<string>>(new Set());
   const [pinDraft, setPinDraft] = useState<Record<string, string>>({});
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editAlcance, setEditAlcance] = useState<"local" | "externo">("local");
 
   const loadPins = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -213,6 +216,44 @@ export function UsuariosPanel({
     }
     notifyError(result.error);
     throw new Error("confirm-failed");
+  }
+
+  function startEditProfile(user: StaffUserRow) {
+    setEditingUserId(user.user_id);
+    setEditName(user.display_name ?? "");
+    setEditAlcance(user.alcance_reparto === "externo" ? "externo" : "local");
+  }
+
+  async function saveProfile(user: StaffUserRow) {
+    setBusyId(user.user_id);
+    const body: {
+      user_id: string;
+      display_name: string | null;
+      alcance_reparto?: "local" | "externo";
+    } = {
+      user_id: user.user_id,
+      display_name: editName.trim() || null,
+    };
+    if (user.role === "repartidor") body.alcance_reparto = editAlcance;
+    const result = await call("PATCH", body);
+    setBusyId(null);
+    if (result.ok) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.user_id === user.user_id
+            ? {
+                ...u,
+                display_name: editName.trim() || null,
+                ...(user.role === "repartidor" ? { alcance_reparto: editAlcance } : {}),
+              }
+            : u,
+        ),
+      );
+      setEditingUserId(null);
+      success(`Perfil de ${user.email ?? "la cuenta"} actualizado`);
+      return;
+    }
+    notifyError(result.error);
   }
 
   function askRemove(user: StaffUserRow) {
@@ -465,6 +506,55 @@ export function UsuariosPanel({
                           {user.role === "repartidor" && user.alcance_reparto === "externo" ? "externo · " : ""}
                           {home ? ROUTE_LABELS[home] : "Sin acceso"}
                         </p>
+                        {editingUserId === user.user_id ? (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={editName}
+                              onChange={(e) => setEditName(e.target.value)}
+                              placeholder="Nombre visible"
+                              aria-label={`Nombre de ${user.email}`}
+                              className="h-8 w-40 border border-white/15 bg-black/40 px-2 text-[12px] text-white placeholder:text-white/40"
+                            />
+                            {userRole === "repartidor" && (
+                              <select
+                                value={editAlcance}
+                                onChange={(e) =>
+                                  setEditAlcance(e.target.value === "externo" ? "externo" : "local")
+                                }
+                                aria-label={`Alcance de ${user.email}`}
+                                className="h-8 border border-white/15 bg-black/40 px-2 text-[12px] text-white"
+                              >
+                                <option value="local">Local</option>
+                                <option value="externo">Externo</option>
+                              </select>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyId === user.user_id}
+                              onClick={() => void saveProfile(user)}
+                              className="h-8 bg-[var(--color-orange)] px-2.5 text-[11px] font-semibold text-black disabled:opacity-45"
+                            >
+                              Guardar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUserId(null)}
+                              className="h-8 px-2 text-[11px] text-white/60 hover:text-white"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => startEditProfile(user)}
+                            className="mt-1 text-[11px] text-white/50 underline-offset-2 hover:text-[var(--color-orange)] hover:underline"
+                          >
+                            Editar nombre{userRole === "repartidor" ? " / alcance" : ""}
+                          </button>
+                        )}
                         <p className="mt-0.5 flex items-center gap-1 text-[10.5px] tabular-nums text-white/50">
                           <CariIcon name="calendar" size={11} />
                           {user.last_sign_in_at
