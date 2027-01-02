@@ -20,8 +20,13 @@ export const updateStaffRoleSchema = z.object({
   role: assignableRoleSchema.optional(),
   display_name: z.string().trim().max(80).nullable().optional(),
   alcance_reparto: z.enum(["local", "externo"]).optional(),
+  activa: z.boolean().optional(),
 }).refine(
-  (v) => v.role !== undefined || v.display_name !== undefined || v.alcance_reparto !== undefined,
+  (v) =>
+    v.role !== undefined ||
+    v.display_name !== undefined ||
+    v.alcance_reparto !== undefined ||
+    v.activa !== undefined,
   { message: "Indicá qué campo querés actualizar." },
 );
 
@@ -37,19 +42,24 @@ export type StaffUserRow = {
   display_name: string | null;
   role: string;
   alcance_reparto?: "local" | "externo" | null;
+  activa?: boolean;
   last_sign_in_at: string | null;
   created_at: string;
 };
 
 /**
  * Guards that stop an admin from locking themselves out of the panel. There is no
- * "restore my access" flow short of the Supabase dashboard, so both are hard errors.
+ * "restore my access" flow short of the Supabase dashboard, so these are hard errors.
  */
-export function selfEditError(actorId: string, targetId: string, action: "role" | "delete"): string | null {
+export function selfEditError(
+  actorId: string,
+  targetId: string,
+  action: "role" | "delete" | "suspend",
+): string | null {
   if (actorId !== targetId) return null;
-  return action === "role"
-    ? "No podés cambiar tu propio rol. Pedile a otro administrador que lo haga."
-    : "No podés eliminar tu propia cuenta.";
+  if (action === "role") return "No podés cambiar tu propio rol. Pedile a otro administrador que lo haga.";
+  if (action === "suspend") return "No podés suspender tu propia cuenta.";
+  return "No podés eliminar tu propia cuenta.";
 }
 
 /**

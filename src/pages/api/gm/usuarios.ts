@@ -40,7 +40,13 @@ async function gate(request: Request): Promise<Gate> {
 
 /** Auth users joined with their profile role. Emails only live in `auth.users`. */
 async function listStaff(supabase: ServiceClient) {
-  const authUsers: { id: string; email?: string | null; last_sign_in_at?: string | null; created_at: string }[] = [];
+  const authUsers: {
+    id: string;
+    email?: string | null;
+    last_sign_in_at?: string | null;
+    banned_until?: string | null;
+    created_at: string;
+  }[] = [];
   for (let page = 1; page <= 10; page++) {
     const { data: authData, error: authErr } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
     if (authErr) throw authErr;
@@ -60,14 +66,18 @@ async function listStaff(supabase: ServiceClient) {
   if (profErr) throw profErr;
 
   const byId = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+  const now = Date.now();
   const users: StaffUserRow[] = authUsers.map((u) => {
     const profile = byId.get(u.id);
+    const bannedMs = u.banned_until ? Date.parse(u.banned_until) : NaN;
+    const isBanned = Number.isFinite(bannedMs) && bannedMs > now;
     return {
       user_id: u.id,
       email: u.email ?? null,
       display_name: profile?.display_name ?? null,
       role: profile?.role ?? "viewer",
       alcance_reparto: profile?.alcance_reparto === "externo" ? "externo" : "local",
+      activa: !isBanned,
       last_sign_in_at: u.last_sign_in_at ?? null,
       created_at: u.created_at,
     };
@@ -162,7 +172,18 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (!parsed.success) {
       return json({ ok: false, error: parsed.error.issues[0]?.message || "Datos inválidos" }, 400);
     }
-    const { user_id, role, display_name, alcance_reparto } = parsed.data;
+    const { user_id, role, display_name, alcance_reparto, activa } = parsed.data;
+
+    if (activa === false) {
+      const selfSuspendErr = selfEditError(g.userId, user_id, "suspend");
+      if (selfSuspendErr) return json({ ok: false, error: selfSuspendErr }, 400);
+
+      const { data: profiles, error: readErr } = await g.supabase.from("profiles").select("user_id, role");
+      if (readErr) return json({ ok: false, error: "No pudimos leer los perfiles" }, 502);
+
+      const adminError = lastAdminError(profiles ?? [], user_id, null);
+      if (adminError) return json({ ok: false, error: adminError }, 400);
+    }
 
     if (role !== undefined) {
       const selfError = selfEditError(g.userId, user_id, "role");
@@ -184,13 +205,32 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (display_name !== undefined) patch.display_name = display_name || null;
     if (alcance_reparto !== undefined) patch.alcance_reparto = alcance_reparto;
 
-    const { data: updated, error: updateErr } = await g.supabase
-      .from("profiles")
-      .update(patch)
-      .eq("user_id", user_id)
-      .select("user_id, role, display_name, alcance_reparto");
-    if (updateErr) return json({ ok: false, error: "No pudimos actualizar el perfil" }, 502);
-    if (!updated?.length) return json({ ok: false, error: "Usuario no encontrado" }, 404);
+    if (Object.keys(patch).length > 0) {
+      const { data: updated, error: updateErr } = await g.supabase
+        .from("profiles")
+        .update(patch)
+        .eq("user_id", user_id)
+        .select("user_id, role, display_name, alcance_reparto");
+      if (updateErr) return json({ ok: false, error: "No pudimos actualizar el perfil" }, 502);
+      if (!updated?.length) return json({ ok: false, error: "Usuario no encontrado" }, 404);
+    }
+
+    if (activa !== undefined) {
+      const { error: banErr } = await g.supabase.auth.admin.updateUserById(user_id, {
+        ban_duration: activa ? "none" : "876000h",
+      });
+      if (banErr) {
+        logError("api.gm.usuarios.patch.ban", banErr, { user_id, activa });
+        return json({ ok: false, error: "No pudimos cambiar el estado de la cuenta" }, 502);
+      }
+      if (!activa) {
+        try {
+          await g.supabase.auth.admin.signOut(user_id, "global");
+        } catch (signOutErr) {
+          logError("api.gm.usuarios.patch.suspendSignOut", signOutErr, { user_id });
+        }
+      }
+    }
 
     if (role !== undefined) {
       // Sincronizar cualquier claim legacy en app_metadata (fail-closed) y revocar
@@ -216,7 +256,7 @@ export const PATCH: APIRoute = async ({ request }) => {
       }
     }
 
-    return json({ ok: true, user_id, ...patch });
+    return json({ ok: true, user_id, ...patch, ...(activa !== undefined ? { activa } : {}) });
   } catch (err) {
     logError("api.gm.usuarios.patch", err);
     return json({ ok: false, error: "Error interno" }, 500);

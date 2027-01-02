@@ -256,6 +256,38 @@ export function UsuariosPanel({
     notifyError(result.error);
   }
 
+  function askToggleActiva(user: StaffUserRow) {
+    const next = user.activa === false;
+    setConfirmReq({
+      title: next ? "Reactivar cuenta" : "Suspender cuenta",
+      message: next
+        ? `¿Reactivar el acceso de ${user.email ?? "esta cuenta"}? Podrá iniciar sesión nuevamente.`
+        : `¿Suspender a ${user.email ?? "esta cuenta"}? Se cerrará su sesión y no podrá entrar, conservando todo su historial.`,
+      confirmLabel: next ? "Reactivar" : "Suspender",
+      danger: !next,
+      onConfirm: () => toggleActiva(user, next),
+    });
+  }
+
+  async function toggleActiva(user: StaffUserRow, next: boolean) {
+    setBusyId(user.user_id);
+    const result = await call("PATCH", { user_id: user.user_id, activa: next });
+    setBusyId(null);
+    if (result.ok) {
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === user.user_id ? { ...u, activa: next } : u)),
+      );
+      success(
+        next
+          ? `Cuenta de ${user.email ?? "usuario"} reactivada`
+          : `Cuenta de ${user.email ?? "usuario"} suspendida`,
+      );
+      return;
+    }
+    notifyError(result.error);
+    throw new Error("confirm-failed");
+  }
+
   function askRemove(user: StaffUserRow) {
     setConfirmReq({
       title: "Eliminar cuenta",
@@ -495,10 +527,11 @@ export function UsuariosPanel({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-[13px] font-semibold leading-tight text-white">
+                          <p className={`truncate text-[13px] font-semibold leading-tight ${user.activa === false ? "text-white/50 line-through" : "text-white"}`}>
                             {user.email ?? "sin email"}
                           </p>
                           <Badge tone={ROLE_TONES[userRole]}>{ROLE_LABELS[userRole]}</Badge>
+                          {user.activa === false && <Badge tone="red">Suspendida</Badge>}
                           {isSelf && <Badge tone="neutral">Vos</Badge>}
                         </div>
                         <p className="mt-0.5 truncate text-[11px] text-white/60">
@@ -611,6 +644,25 @@ export function UsuariosPanel({
                         buttonClassName={`${menuSelectCompactClass} sm:w-[9.5rem]`}
                         options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
                       />
+                      <button
+                        type="button"
+                        disabled={isSelf || busyId === user.user_id}
+                        onClick={() => askToggleActiva(user)}
+                        title={
+                          isSelf
+                            ? "No podés suspender tu propia cuenta"
+                            : user.activa === false
+                              ? "Reactivar cuenta"
+                              : "Suspender cuenta sin borrar historial"
+                        }
+                        className={`h-8 shrink-0 border px-2 text-[11px] font-medium transition disabled:opacity-40 ${
+                          user.activa === false
+                            ? "border-emerald-400/35 bg-emerald-500/10 text-emerald-200 hover:border-emerald-300"
+                            : "border-white/15 bg-white/[0.03] text-white/70 hover:border-amber-400/60 hover:text-amber-200"
+                        }`}
+                      >
+                        {user.activa === false ? "Reactivar" : "Suspender"}
+                      </button>
                       <IconButton
                         size="sm"
                         label={isSelf ? "No podés eliminar tu propia cuenta" : `Eliminar cuenta de ${user.email}`}
