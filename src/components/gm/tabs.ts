@@ -1,4 +1,5 @@
 import { ROUTE_LABELS } from "../../lib/roles";
+import type { PermisoKey } from "../../lib/permisos";
 
 export type Tab =
   | "menu"
@@ -75,6 +76,34 @@ export const TAB_GROUPS: { id: string; title: string; items: TabItem[] }[] = [
 ];
 
 export const TAB_ITEMS: TabItem[] = TAB_GROUPS.flatMap((g) => g.items);
+
+export const TAB_PERMISOS: Record<Tab, PermisoKey> = {
+  pedidos: "pedidos.leer",
+  reparto: "reparto.asignar",
+  salon: "salon.operar",
+  ventas: "ventas.ver",
+  clientes: "clientes.ver",
+  menu: "menu.editar",
+  recetas: "menu.editar",
+  promos: "promos.editar",
+  marca: "marca.editar",
+  media: "contenido.editar",
+  reseñas: "contenido.editar",
+  contenido: "contenido.editar",
+  contabilidad: "contabilidad.ver",
+  pagos: "metodos_pago.editar",
+  equipo: "equipo.gestionar",
+  modulos: "modulos.editar",
+  instalacion: "instalacion.gestionar",
+  auditoria: "auditoria.ver",
+  suscripcion: "suscripcion.ver",
+};
+
+/** While permissions are still loading (`null`), keep tabs visible to avoid flicker. */
+export function tabPermitida(permisos: ReadonlySet<string> | null, tab: Tab): boolean {
+  if (!permisos) return true;
+  return permisos.has(TAB_PERMISOS[tab]);
+}
 
 const TAB_IDS = new Set<string>(TAB_ITEMS.map((t) => t.id));
 

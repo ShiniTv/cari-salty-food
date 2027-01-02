@@ -38,7 +38,8 @@ import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
 import { useModalLock } from "../../lib/useModalLock";
 import type { EditableItem } from "./ItemEditModal";
 import type { PaletteAction } from "./CommandPalette";
-import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, tabFromSearch, type Tab } from "./tabs";
+import { STAFF_LINKS, TAB_GROUPS, TAB_ITEMS, tabFromSearch, tabPermitida, type Tab } from "./tabs";
+import { useStaffPermissions } from "../../lib/useStaffPermissions";
 import { MenuSelect } from "./MenuSelect";
 import { rutaStaffActiva, tabActiva } from "../../lib/modulos";
 import { modulosCliente, useModulos } from "../../lib/useModulos";
@@ -322,6 +323,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const modulos = useModulos();
+  const permisos = useStaffPermissions(supabase);
   const [tabElegida, setTab] = useState<Tab>(() =>
     typeof window === "undefined" ? "pedidos" : tabFromSearch(window.location.search),
   );
@@ -1448,13 +1450,15 @@ function GmWorkspace({ session }: { session: StaffSession }) {
       kind: "group" as const,
       id: group.id,
       label: group.title,
-      items: group.items.filter((item) => tabActiva(modulos, item.id)).map((item) => ({
-        id: item.id,
-        label: item.label,
-        description: item.description,
-        badge: item.id === "pedidos" ? pedidosPendientes : undefined,
-      })),
-    })),
+      items: group.items
+        .filter((item) => tabActiva(modulos, item.id) && tabPermitida(permisos, item.id))
+        .map((item) => ({
+          id: item.id,
+          label: item.label,
+          description: item.description,
+          badge: item.id === "pedidos" ? pedidosPendientes : undefined,
+        })),
+    })).filter((group) => group.items.length > 0),
     {
       kind: "group" as const,
       id: "pantallas",
@@ -2999,7 +3003,7 @@ function GmWorkspace({ session }: { session: StaffSession }) {
               </button>
             </div>
             <ul className="space-y-1.5 text-[13px] text-white/80">
-              {TAB_ITEMS.filter((t) => tabActiva(modulos, t.id)).map((t) => (
+              {TAB_ITEMS.filter((t) => tabActiva(modulos, t.id) && tabPermitida(permisos, t.id)).map((t) => (
                 <li key={t.id} className="flex justify-between gap-3">
                   <span>{t.label}</span>
                   <kbd className="text-[var(--color-orange)]">{t.short}</kbd>
