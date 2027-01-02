@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { PortalLinkActions } from "../staff/PortalLinkActions";
+import type { MesaRow } from "../../lib/mesas";
 import type { OpcionesAnulacion } from "../staff/ConfirmDeletePedido";
 import type { PartePago } from "./CobroPanel";
 import { TIPO_LABELS, type MetodoPago } from "../../lib/pos";
@@ -20,17 +21,21 @@ import { minutesAgo, pedidoLines, usd, type PosPedidoRow } from "./types";
  */
 export function OpenTabs({
   pedidos,
+  mesas = [],
   now,
   usdVes,
   busyId,
   onCobrar,
+  onTransferMesa,
   onDelete,
 }: {
   pedidos: PosPedidoRow[];
+  mesas?: MesaRow[];
   now: number;
   usdVes: number | null;
   busyId: string | null;
   onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
+  onTransferMesa?: (pedidos: PosPedidoRow[], mesaId: string) => Promise<void>;
   onDelete: (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => Promise<void>;
 }) {
   const brand = useBrand();
@@ -66,9 +71,11 @@ export function OpenTabs({
         <MesaGroup
           key={key}
           group={group}
+          mesas={mesas}
           usdVes={usdVes}
           busyId={busyId}
           onCobrar={onCobrar}
+          onTransferMesa={onTransferMesa}
         >
           <div className="grid auto-rows-min content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {group.items.map((pedido) => {
@@ -95,19 +102,30 @@ export function OpenTabs({
 
 function MesaGroup({
   group,
+  mesas,
   usdVes,
   busyId,
   onCobrar,
+  onTransferMesa,
   children,
 }: {
   group: { label: string; items: PosPedidoRow[]; total: number };
+  mesas: MesaRow[];
   usdVes: number | null;
   busyId: string | null;
   onCobrar: (pedidos: PosPedidoRow[], metodo: MetodoPago, partes?: PartePago[]) => Promise<void>;
+  onTransferMesa?: (pedidos: PosPedidoRow[], mesaId: string) => Promise<void>;
   children: ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [targetMesaId, setTargetMesaId] = useState("");
   const busy = group.items.some((p) => p.id === busyId);
+  const currentMesaId = group.items.every((p) => p.mesa_id === group.items[0]?.mesa_id)
+    ? group.items[0]?.mesa_id ?? null
+    : null;
+  const moveOptions = mesas.filter((m) => m.activa && m.id !== currentMesaId);
+  const canMove = Boolean(onTransferMesa && moveOptions.length > 0 && group.items.every((p) => p.tipo === "local"));
   const totalBs = group.items.every((p) => p.total_bs != null)
     ? group.items.reduce((acc, p) => acc + Number(p.total_bs), 0)
     : null;
@@ -121,8 +139,57 @@ function MesaGroup({
             ({group.items.length} {group.items.length === 1 ? "ronda" : "rondas"})
           </span>
         </h2>
-        <span className="text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">{usd(group.total)}</span>
+        <div className="flex items-center gap-2">
+          {canMove && !moving && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setTargetMesaId(moveOptions[0]?.id ?? "");
+                setMoving(true);
+              }}
+              className="h-7 border border-white/15 px-2 text-[11px] text-white/70 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
+            >
+              Mover mesa
+            </button>
+          )}
+          <span className="text-[13px] font-semibold tabular-nums text-[var(--color-orange)]">{usd(group.total)}</span>
+        </div>
       </header>
+      {moving && onTransferMesa && (
+        <div className="flex flex-wrap items-center gap-2 border border-white/10 bg-black/25 p-2 text-[12px]">
+          <span className="text-white/60">Transferir a:</span>
+          <select
+            value={targetMesaId}
+            onChange={(e) => setTargetMesaId(e.target.value)}
+            aria-label="Mesa destino"
+            className="h-8 border border-white/15 bg-black/50 px-2 text-[12px] text-white"
+          >
+            {moveOptions.map((m) => (
+              <option key={m.id} value={m.id}>
+                Mesa {m.numero}{m.zona ? ` (${m.zona})` : ""}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={busy || !targetMesaId}
+            onClick={() => {
+              void onTransferMesa(group.items, targetMesaId).finally(() => setMoving(false));
+            }}
+            className="h-8 bg-[var(--color-orange)] px-3 text-[12px] font-semibold text-black disabled:opacity-40"
+          >
+            Confirmar
+          </button>
+          <button
+            type="button"
+            onClick={() => setMoving(false)}
+            className="h-8 px-2 text-[12px] text-white/60 hover:text-white"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
       {group.items.length > 1 && group.items.every((p) => p.mesa_id) && (
         <div>
           {picking ? (

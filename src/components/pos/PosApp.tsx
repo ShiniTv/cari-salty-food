@@ -691,6 +691,55 @@ function Desk({ session }: { session: StaffSession }) {
     [supabase],
   );
 
+  const transferirMesa = useCallback(
+    async (rondas: PosPedidoRow[], mesaId: string) => {
+      const first = rondas[0];
+      if (!first) return;
+      setBusyId(first.id);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setError("Sesión expirada. Volvé a entrar.");
+        setBusyId(null);
+        return;
+      }
+      try {
+        const res = await fetch("/api/pos/pedidos/mesa", {
+          method: "PATCH",
+          headers: cajaAuthHeaders(token, true),
+          body: JSON.stringify({
+            pedido_ids: rondas.map((p) => p.id),
+            mesa_id: mesaId,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          mesa_id?: string;
+          mesa?: string;
+          error?: string;
+        } | null;
+        if (!res.ok || !json?.ok) {
+          setError(json?.error || "No pudimos transferir la mesa.");
+          if (res.status === 423) setPinLocked(true);
+        } else {
+          const movedSet = new Set(rondas.map((p) => p.id));
+          setPedidos((prev) =>
+            prev.map((p) =>
+              movedSet.has(p.id)
+                ? { ...p, mesa_id: json.mesa_id ?? mesaId, mesa: json.mesa ?? p.mesa }
+                : p,
+            ),
+          );
+          setFlash(`Transferido a Mesa ${json.mesa ?? ""}`.trim());
+        }
+      } catch {
+        setError("Sin conexión al transferir la mesa.");
+      }
+      setBusyId(null);
+    },
+    [supabase],
+  );
+
   const borrar = useCallback(
     async (pedido: PosPedidoRow, opciones?: OpcionesAnulacion) => {
       setBusyId(pedido.id);
@@ -1011,7 +1060,16 @@ function Desk({ session }: { session: StaffSession }) {
             {loadingPedidos ? (
               <PosCardsSkeleton />
             ) : (
-              <OpenTabs pedidos={cuentas} now={now} usdVes={usdVes} busyId={busyId} onCobrar={cobrar} onDelete={borrar} />
+              <OpenTabs
+                pedidos={cuentas}
+                mesas={modulos.salon ? mesas : SIN_MESAS}
+                now={now}
+                usdVes={usdVes}
+                busyId={busyId}
+                onCobrar={cobrar}
+                onTransferMesa={transferirMesa}
+                onDelete={borrar}
+              />
             )}
           </div>
         )}
