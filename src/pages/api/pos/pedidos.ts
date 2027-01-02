@@ -13,6 +13,8 @@ import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { getUsdVesRate, toVes } from "../../../lib/rates";
 import { logError, logWarn } from "../../../lib/observability";
+import { descontarRecetaPedidoSafe } from "../../../lib/recetasServer";
+import { guardarFiscalPedidoSafe } from "../../../lib/fiscalVeServer";
 import { normalizeTelefono } from "../../../lib/clientes";
 import { costoEnvioDeModo } from "../../../lib/entrega";
 import { moduloFaltantePedidoPos, modulosDesdeContenido } from "../../../lib/modulos";
@@ -327,6 +329,31 @@ export const POST: APIRoute = async ({ request }) => {
         JSON.stringify({ ok: false, error: "No pudimos guardar el pedido. Reintentá." }),
         { status: lastDbError ? estadoErrorOperacion(lastDbError, 502) : 502, headers },
       );
+    }
+
+    if (cobrado && body.metodo_pago) {
+      const insertedRecord = inserted as { id?: unknown; codigo?: unknown };
+      let pedidoId = typeof insertedRecord.id === "string" ? insertedRecord.id : null;
+      if (!pedidoId && typeof insertedRecord.codigo === "string") {
+        const { data: lookup } = await supabase
+          .from("pedidos")
+          .select("id")
+          .eq("codigo", insertedRecord.codigo)
+          .maybeSingle();
+        pedidoId = lookup?.id ?? null;
+      }
+      if (pedidoId) {
+        const brand = resolveBrand(siteContent);
+        await Promise.all([
+          descontarRecetaPedidoSafe(supabase, pedidoId),
+          guardarFiscalPedidoSafe(supabase, {
+            pedidoId,
+            totalUsd: priced.total,
+            metodoPago: body.metodo_pago,
+            config: { ivaPct: brand.ivaPct, igtfPct: brand.igtfPct },
+          }),
+        ]);
+      }
     }
 
     return new Response(JSON.stringify(inserted), { status: 200, headers });
