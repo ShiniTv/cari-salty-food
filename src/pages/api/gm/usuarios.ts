@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import {
   createStaffUserSchema,
   deleteStaffUserSchema,
@@ -28,7 +28,7 @@ type Gate =
 
 /** Every handler here needs the admin API, so resolve auth and the service client together. */
 async function gate(request: Request): Promise<Gate> {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "equipo.gestionar");
   if (!auth.ok) return { ok: false, response: json({ ok: false, error: auth.error }, auth.status) };
   if (!(await checkRateLimitDurable(`gm-users:${auth.userId}`, 60, 60_000))) {
     return { ok: false, response: json({ ok: false, error: "Demasiadas solicitudes. Esperá un momento." }, 429) };

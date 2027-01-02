@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 
 export const prerender = false;
@@ -20,7 +20,7 @@ function hasEnv(name: string): boolean {
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "instalacion.gestionar");
   if (!auth.ok) {
     return new Response(JSON.stringify({ ok: false, error: auth.error }), {
       status: auth.status,

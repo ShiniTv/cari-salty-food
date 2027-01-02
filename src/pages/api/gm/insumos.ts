@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 import { insumoSchema } from "../../../lib/foodCost";
 import { logError } from "../../../lib/observability";
@@ -28,7 +28,7 @@ function isMissingRelation(err: { code?: string; message?: string } | null): boo
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "inventario.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();
@@ -54,7 +54,7 @@ export const GET: APIRoute = async ({ request }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "inventario.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const raw = await request.json().catch(() => null);
@@ -93,7 +93,7 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const PATCH: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "inventario.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const raw = await request.json().catch(() => null);
@@ -135,7 +135,7 @@ export const PATCH: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "inventario.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const raw = await request.json().catch(() => null);

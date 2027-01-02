@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../../lib/supabase/client";
-import { authorizeStaff } from "../../../../lib/staffAuth";
+import { authorizePermission } from "../../../../lib/staffAuth";
 import { checkRateLimitDurable } from "../../../../lib/ratelimit";
 import { logError } from "../../../../lib/observability";
 import { caracasToday } from "../../../../lib/contabilidad";
@@ -33,7 +33,7 @@ type Detalle = (typeof DETALLES)[number];
  * - sin parámetros adicionales: totales y detalle completo.
  */
 export const GET: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "ventas.ver");
   if (!auth.ok) return json({ error: auth.error }, auth.status);
 
   const url = new URL(request.url);

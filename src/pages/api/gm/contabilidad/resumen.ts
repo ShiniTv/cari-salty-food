@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../../lib/supabase/client";
-import { authorizeStaff } from "../../../../lib/staffAuth";
+import { authorizePermission } from "../../../../lib/staffAuth";
 import {
   caracasToday,
   periodoRangeCaracas,
@@ -21,7 +21,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async ({ request, url }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "contabilidad.ver");
     if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
     const parsed = resumenQuerySchema.safeParse({

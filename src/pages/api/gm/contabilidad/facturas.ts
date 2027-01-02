@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { createServiceClient, type Database } from "../../../../lib/supabase/client";
-import { authorizeStaff } from "../../../../lib/staffAuth";
+import { authorizePermission } from "../../../../lib/staffAuth";
 import { anularFacturaSchema, createFacturaSchema, montoUsd, round2 } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
 import { checkPeriodoAbierto } from "../../../../lib/contabilidadServer";
@@ -14,7 +14,7 @@ const HEADERS = {
 
 export const GET: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "contabilidad.ver");
     if (!auth.ok) {
       return new Response(JSON.stringify({ ok: false, error: auth.error }), {
         status: auth.status,
@@ -128,7 +128,7 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "contabilidad.editar");
     if (!auth.ok) {
       return new Response(JSON.stringify({ ok: false, error: auth.error }), {
         status: auth.status,
@@ -218,7 +218,7 @@ export const POST: APIRoute = async ({ request }) => {
 
 export const PATCH: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "contabilidad.editar");
     if (!auth.ok) {
       return new Response(JSON.stringify({ ok: false, error: auth.error }), {
         status: auth.status,

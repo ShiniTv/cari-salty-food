@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { createServiceClient } from "../../../lib/supabase/client";
 import {
   createCuentaSchema,
@@ -22,7 +22,7 @@ function isMissingRelation(err: { code?: string; message?: string } | null): boo
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "contabilidad.ver");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();
@@ -55,7 +55,7 @@ export const GET: APIRoute = async ({ request }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "contabilidad.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const raw = (await request.json().catch(() => null)) as { kind?: string } | null;
@@ -128,7 +128,7 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const PATCH: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "contabilidad.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const raw = await request.json().catch(() => null);

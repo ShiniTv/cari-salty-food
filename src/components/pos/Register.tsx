@@ -32,6 +32,27 @@ const TYPE_ICONS: Record<PosTipo, CariIconName> = {
   delivery: "truck",
 };
 
+const QUICK_NOTE_CHIPS = [
+  "Sin cebolla",
+  "Sin salsas",
+  "Bien cocido",
+  "Extra salsa",
+  "Para llevar",
+  "Alérgico",
+] as const;
+
+function toggleNoteChip(current: string | undefined, chip: string): string {
+  const parts = (current ?? "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const exists = parts.some((p) => p.toLowerCase() === chip.toLowerCase());
+  const next = exists
+    ? parts.filter((p) => p.toLowerCase() !== chip.toLowerCase())
+    : [...parts, chip];
+  return next.join(", ").slice(0, 200);
+}
+
 export function Register({
   catalog,
   mesas = [],
@@ -101,6 +122,8 @@ export function Register({
   const ticketDialogRef = useRef<HTMLElement | null>(null);
   const ticketTriggerRef = useRef<HTMLButtonElement | null>(null);
   const catTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const confirmRef = useRef<() => void>(() => {});
   const catDialogRef = useRef<HTMLDivElement | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
@@ -433,6 +456,38 @@ export function Register({
     onDone(result.codigo);
   }
 
+  confirmRef.current = () => {
+    void confirm();
+  };
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const inField =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if (e.key === "F2" || (!inField && e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (e.key === "F9" || ((e.ctrlKey || e.metaKey) && e.key === "Enter")) {
+        if (lines.length > 0 && !sending && draftReady) {
+          e.preventDefault();
+          confirmRef.current();
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lines.length, sending, draftReady]);
+
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
   const qtyById = useMemo(() => {
     const map = new Map<string, number>();
@@ -458,10 +513,17 @@ export function Register({
               <CariIcon name="search" size={16} />
             </span>
             <input
+              ref={searchInputRef}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar producto…"
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && search) {
+                  e.preventDefault();
+                  setSearch("");
+                }
+              }}
+              placeholder="Buscar producto… (F2)"
               className="h-11 w-full rounded-none border border-white/10 bg-[var(--color-panel)] pl-9 pr-9 text-base text-white placeholder:text-white/35 transition [appearance:none] focus:border-[var(--color-orange)]/60 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-orange)] sm:h-10 sm:text-[14px]"
             />
             {search && (
@@ -645,19 +707,46 @@ export function Register({
                       </div>
                     </div>
                     {(noteFor === `${line.id}-${i}` || line.notes) && (
-                      <input
-                        type="text"
-                        value={line.notes ?? ""}
-                        onChange={(e) =>
-                          setLines((prev) =>
-                            prev.map((l, idx) => (idx === i ? { ...l, notes: e.target.value } : l)),
-                          )
-                        }
-                        placeholder="Sin cebolla, término medio…"
-                        aria-label={`Nota para ${line.title}`}
-                        maxLength={200}
-                        className={`${inputClass} mt-1.5 py-1.5 text-[13px]`}
-                      />
+                      <div className="mt-1.5 space-y-1.5">
+                        <div className="flex flex-wrap gap-1">
+                          {QUICK_NOTE_CHIPS.map((chip) => {
+                            const active = (line.notes ?? "").toLowerCase().includes(chip.toLowerCase());
+                            return (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() =>
+                                  setLines((prev) =>
+                                    prev.map((l, idx) =>
+                                      idx === i ? { ...l, notes: toggleNoteChip(l.notes, chip) } : l,
+                                    ),
+                                  )
+                                }
+                                className={`border px-1.5 py-0.5 text-[11px] transition ${
+                                  active
+                                    ? "border-[var(--color-orange)]/70 bg-[var(--color-orange)]/15 text-[var(--color-orange-soft)]"
+                                    : "border-white/10 bg-white/[0.02] text-white/55 hover:border-white/25 hover:text-white"
+                                }`}
+                              >
+                                {chip}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          value={line.notes ?? ""}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              prev.map((l, idx) => (idx === i ? { ...l, notes: e.target.value } : l)),
+                            )
+                          }
+                          placeholder="Sin cebolla, término medio…"
+                          aria-label={`Nota para ${line.title}`}
+                          maxLength={200}
+                          className={`${inputClass} py-1.5 text-[13px]`}
+                        />
+                      </div>
                     )}
                   </li>
                 ))}

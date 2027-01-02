@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { authorizeStaff } from "../../../../lib/staffAuth";
+import { authorizePermission } from "../../../../lib/staffAuth";
 import { createServiceClient } from "../../../../lib/supabase/client";
 import { periodoContableSchema } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
@@ -13,7 +13,7 @@ function json(body: Record<string, unknown>, status = 200): Response {
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "contabilidad.ver");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const supabase = createServiceClient();
@@ -35,7 +35,7 @@ export const GET: APIRoute = async ({ request }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const auth = await authorizeStaff(request, ["gm"]);
+  const auth = await authorizePermission(request, "contabilidad.editar");
   if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
   const raw = await request.json().catch(() => null);

@@ -10,7 +10,7 @@ vi.mock("./supabase/client", () => ({
   createServiceClient: () => ({ rpc: mocks.rpc }),
   createBrowserClient: () => null,
 }));
-vi.mock("./staffAuth", () => ({ authorizeStaff: mocks.authorize }));
+vi.mock("./staffAuth", () => ({ authorizeStaff: mocks.authorize, authorizePermission: mocks.authorize }));
 vi.mock("./ratelimit", () => ({ checkRateLimitDurable: mocks.rate }));
 vi.mock("./observability", () => ({ logError: vi.fn() }));
 
@@ -183,7 +183,7 @@ describe("API de reportes", () => {
     expect((await call(ventasGET, "/api/gm/reportes/ventas")).status).toBe(403);
     expect((await call(contabilidadGET, "/api/gm/contabilidad/resumen")).status).toBe(403);
     expect((await call(auditoriaGET, "/api/gm/auditoria")).status).toBe(403);
-    expect(mocks.authorize).toHaveBeenLastCalledWith(expect.any(Request), ["gm"]);
+    expect(mocks.authorize).toHaveBeenLastCalledWith(expect.any(Request), "auditoria.ver");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

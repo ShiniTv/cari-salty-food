@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { createServiceClient } from "../../../lib/supabase/client";
-import { authorizeStaff } from "../../../lib/staffAuth";
+import { authorizePermission } from "../../../lib/staffAuth";
 import { logError } from "../../../lib/observability";
 import { esFechaValida, parseCursorReporte, type CursorReporte } from "../../../lib/reportes";
 import { leerPaginaReporte } from "../../../lib/reportesServer";
@@ -24,7 +24,7 @@ const TABLAS = new Set([
 
 export const GET: APIRoute = async ({ request }) => {
   try {
-    const auth = await authorizeStaff(request, ["gm"]);
+    const auth = await authorizePermission(request, "auditoria.ver");
     if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
     const url = new URL(request.url);
