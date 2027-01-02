@@ -5,6 +5,7 @@ import { requireCajaUnlock } from "../../../lib/cajaUnlock";
 import { checkRateLimitDurable } from "../../../lib/ratelimit";
 import { logError } from "../../../lib/observability";
 import { descontarRecetaPedidoSafe } from "../../../lib/recetasServer";
+import { guardarFiscalPedidoSafe, loadFiscalConfig } from "../../../lib/fiscalVeServer";
 import { assertLoteCobro, cobrarPedidoRequestSchema, planCobro, type CobroPedidoInput } from "../../../lib/pedidoCobro";
 import type { PedidoEstado } from "../../../lib/orders";
 import {
@@ -106,6 +107,18 @@ export const POST: APIRoute = async ({ request }) => {
       return respuestaErrorOperacion(result.error, "No pudimos registrar el cobro");
     }
     await Promise.all(ids.map((id) => descontarRecetaPedidoSafe(supabase, id)));
+    const fiscalConfig = await loadFiscalConfig(supabase);
+    await Promise.all(
+      rows.map((row) =>
+        guardarFiscalPedidoSafe(supabase, {
+          pedidoId: row.id,
+          totalUsd: Number(row.total_estimado),
+          metodoPago: parsed.data.metodo_pago,
+          partes: parsed.data.partes,
+          config: fiscalConfig,
+        }),
+      ),
+    );
     return json(result.data);
   } catch (err) {
     logError("api.pos.cobrar", err);
