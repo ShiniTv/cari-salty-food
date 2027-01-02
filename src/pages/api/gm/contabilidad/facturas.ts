@@ -3,6 +3,7 @@ import { createServiceClient, type Database } from "../../../../lib/supabase/cli
 import { authorizeStaff } from "../../../../lib/staffAuth";
 import { anularFacturaSchema, createFacturaSchema, montoUsd, round2 } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
+import { checkPeriodoAbierto } from "../../../../lib/contabilidadServer";
 import { parseCursorReporte } from "../../../../lib/reportes";
 import { leerPaginaReporte } from "../../../../lib/reportesServer";
 
@@ -151,6 +152,14 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const periodoCheck = await checkPeriodoAbierto(supabase, parsed.data.fecha);
+    if (!periodoCheck.ok) {
+      return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
+        status: periodoCheck.status,
+        headers: HEADERS,
+      });
+    }
+
     const usd = montoUsd(parsed.data.moneda, parsed.data.monto, parsed.data.tasa);
     const payload = {
       proveedor_id: parsed.data.proveedor_id,
@@ -259,9 +268,24 @@ export const PATCH: APIRoute = async ({ request }) => {
       );
     }
 
-    const { data, error } = await supabase
+    const { data: existingFac } = await supabase
       .from("facturas_compra")
-      .update({ estado: "anulada" })
+      .select("id, fecha")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    if (existingFac?.fecha) {
+      const periodoCheck = await checkPeriodoAbierto(supabase, existingFac.fecha);
+      if (!periodoCheck.ok) {
+        return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
+          status: periodoCheck.status,
+          headers: HEADERS,
+        });
+      }
+    }
+
+    const { data, error } = await (supabase as any)
+      .from("facturas_compra")
+      .update({ estado: "anulada", anulado_at: new Date().toISOString(), anulado_por: auth.userId })
       .eq("id", parsed.data.id)
       .select("*")
       .single();

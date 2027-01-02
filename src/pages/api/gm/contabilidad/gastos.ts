@@ -10,6 +10,7 @@ import {
   round2,
 } from "../../../../lib/contabilidad";
 import { logError } from "../../../../lib/observability";
+import { checkPeriodoAbierto } from "../../../../lib/contabilidadServer";
 import { parseCursorReporte } from "../../../../lib/reportes";
 import { leerPaginaReporte } from "../../../../lib/reportesServer";
 
@@ -158,6 +159,14 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
+    const periodoCheck = await checkPeriodoAbierto(supabase, parsed.data.fecha);
+    if (!periodoCheck.ok) {
+      return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
+        status: periodoCheck.status,
+        headers: HEADERS,
+      });
+    }
+
     const usd = montoUsd(parsed.data.moneda, parsed.data.monto, parsed.data.tasa);
     let proveedorId = parsed.data.proveedor_id ?? null;
     if (parsed.data.factura_id) {
@@ -275,9 +284,24 @@ export const PATCH: APIRoute = async ({ request }) => {
       });
     }
 
-    const { data, error } = await supabase
+    const { data: existingGasto } = await supabase
       .from("gastos")
-      .update({ anulado: true })
+      .select("id, fecha")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    if (existingGasto?.fecha) {
+      const periodoCheck = await checkPeriodoAbierto(supabase, existingGasto.fecha);
+      if (!periodoCheck.ok) {
+        return new Response(JSON.stringify({ ok: false, error: periodoCheck.error }), {
+          status: periodoCheck.status,
+          headers: HEADERS,
+        });
+      }
+    }
+
+    const { data, error } = await (supabase as any)
+      .from("gastos")
+      .update({ anulado: true, anulado_at: new Date().toISOString(), anulado_por: auth.userId })
       .eq("id", parsed.data.id)
       .select("*")
       .single();

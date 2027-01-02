@@ -763,7 +763,7 @@ export function ContabilidadPanel({
                 />
               </div>
               <p className="mt-1 text-[11px] text-white/35">
-                {resumen.ingresos_count} pedidos · neto de devoluciones
+                {resumen.ingresos_count} pedidos · neto · ref. BCV actual
               </p>
             </Card>
             <Card className="p-3">
@@ -776,7 +776,7 @@ export function ContabilidadPanel({
                   bsClassName="mt-0.5 text-[11px] text-white/45 tabular-nums"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-white/35">{resumen.egresos_count} gastos</p>
+              <p className="mt-1 text-[11px] text-white/35">{resumen.egresos_count} gastos · ref. BCV actual</p>
             </Card>
             <Card className="p-3">
               <p className="text-[11px] uppercase tracking-wider text-white/45">Resultado</p>
