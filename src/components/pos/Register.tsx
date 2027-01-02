@@ -85,6 +85,10 @@ export function Register({
   const [direccion, setDireccion] = useState("");
   const [zonaId, setZonaId] = useState(catalog.zonas[0]?.id ?? "");
   const [notas, setNotas] = useState("");
+  const [cuponInput, setCuponInput] = useState("");
+  const [cuponAplicado, setCuponAplicado] = useState<{ codigo: string; descuento_usd: number } | null>(null);
+  const [cuponBusy, setCuponBusy] = useState(false);
+  const [cuponError, setCuponError] = useState<string | null>(null);
   const [cobrado, setCobrado] = useState(false);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>("efectivo_usd");
   const [sending, setSending] = useState(false);
@@ -238,16 +242,55 @@ export function Register({
     const subtotal = Math.round(lines.reduce((acc, l) => acc + l.price * l.qty, 0) * 100) / 100;
     const pct = catalog.descuento_pct || 0;
     const descuento = pct > 0 ? Math.round(subtotal * (pct / 100) * 100) / 100 : 0;
+    const baseAfterPromo = Math.max(0, Math.round((subtotal - descuento) * 100) / 100);
+    const cupon = cuponAplicado ? Math.min(baseAfterPromo, Math.round(cuponAplicado.descuento_usd * 100) / 100) : 0;
     const zona = catalog.zonas.find((z) => z.id === zonaId);
     const envio = tipo === "delivery" && !repartoExterno ? (zona?.costo_usd ?? 0) : 0;
     return {
       subtotal,
       descuento,
+      cupon,
       pct,
       envio,
-      total: Math.round((subtotal - descuento + envio) * 100) / 100,
+      total: Math.round((baseAfterPromo - cupon + envio) * 100) / 100,
     };
-  }, [lines, catalog.descuento_pct, catalog.zonas, zonaId, tipo, repartoExterno]);
+  }, [lines, catalog.descuento_pct, catalog.zonas, zonaId, tipo, repartoExterno, cuponAplicado]);
+
+  async function aplicarCupon() {
+    const code = cuponInput.trim().toUpperCase();
+    if (!code) return;
+    const base = Math.max(0, Math.round((totals.subtotal - totals.descuento) * 100) / 100);
+    if (base <= 0) {
+      setCuponError("Agregá productos antes de aplicar un cupón.");
+      return;
+    }
+    setCuponBusy(true);
+    setCuponError(null);
+    try {
+      const res = await fetch("/api/cupones/validar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codigo: code, subtotal_usd: base }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        codigo?: string;
+        descuento_usd?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok || !json.codigo) {
+        setCuponAplicado(null);
+        setCuponError(json?.error || "Cupón no válido");
+        return;
+      }
+      setCuponAplicado({ codigo: json.codigo, descuento_usd: Number(json.descuento_usd || 0) });
+      setCuponInput(json.codigo);
+    } catch {
+      setCuponError("No se pudo validar el cupón.");
+    } finally {
+      setCuponBusy(false);
+    }
+  }
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -266,6 +309,9 @@ export function Register({
     setTelefono("");
     setDireccion("");
     setNotas("");
+    setCuponInput("");
+    setCuponAplicado(null);
+    setCuponError(null);
     setCobrado(false);
     setNoteFor(null);
     setTipo("local");
@@ -338,6 +384,7 @@ export function Register({
       retiro_tercero: tipo === "pickup" && retiroTercero,
       reparto_modo: tipo === "delivery" ? (repartoExterno ? "externo" : "local") : null,
       notas: notas.trim() || null,
+      ...(cuponAplicado ? { cupon_codigo: cuponAplicado.codigo } : {}),
       cobrado,
       metodo_pago: cobrado ? metodoPago : null,
     };
@@ -763,6 +810,43 @@ export function Register({
           </div>
 
           <div className="mt-1.5 shrink-0 border-t border-white/10 pt-1.5">
+            <div className="mb-1.5 flex items-center gap-1.5">
+              <input
+                type="text"
+                value={cuponInput}
+                onChange={(e) => {
+                  setCuponInput(e.target.value.toUpperCase());
+                  setCuponError(null);
+                }}
+                placeholder="Cupón (opcional)"
+                aria-label="Código de cupón"
+                maxLength={40}
+                className="h-9 min-w-0 flex-1 border border-white/10 bg-black/35 px-2.5 text-[12px] uppercase text-white placeholder:normal-case placeholder:text-white/30 focus:border-[var(--color-orange)]/60 focus:outline-none"
+              />
+              {cuponAplicado ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCuponAplicado(null);
+                    setCuponInput("");
+                    setCuponError(null);
+                  }}
+                  className="h-9 border border-white/15 px-2.5 text-[11px] text-white/70 hover:text-white"
+                >
+                  Quitar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={cuponBusy || !cuponInput.trim()}
+                  onClick={() => void aplicarCupon()}
+                  className="h-9 border border-white/15 px-2.5 text-[11px] font-medium text-white/80 hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
+                >
+                  {cuponBusy ? "…" : "Aplicar"}
+                </button>
+              )}
+            </div>
+            {cuponError && <p className="mb-1.5 text-[11px] text-red-200">{cuponError}</p>}
             <label className="flex items-center justify-between gap-3 text-[13px] text-white/80">
               <span>
                 Cobrar ahora
@@ -784,6 +868,9 @@ export function Register({
               <Row label="Subtotal" value={usd(totals.subtotal)} />
               {totals.descuento > 0 && (
                 <Row label={`Descuento ${totals.pct}%`} value={`− ${usd(totals.descuento)}`} tone="green" />
+              )}
+              {totals.cupon > 0 && cuponAplicado && (
+                <Row label={`Cupón ${cuponAplicado.codigo}`} value={`− ${usd(totals.cupon)}`} tone="green" />
               )}
               {totals.envio > 0 && <Row label="Envío" value={usd(totals.envio)} />}
               <div className="flex items-center justify-between pt-1">

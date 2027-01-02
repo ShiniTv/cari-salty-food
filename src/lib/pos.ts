@@ -72,6 +72,7 @@ export const posPedidoRequestSchema = z
     zona_id: z.string().min(1).max(80).nullable().optional(),
     retiro_tercero: z.boolean().optional(),
     reparto_modo: z.enum(["local", "externo"]).nullable().optional(),
+    cupon_codigo: z.string().trim().max(40).nullable().optional(),
     /** True when the cashier already took the money. */
     cobrado: z.boolean().default(false),
     metodo_pago: z.enum(METODOS_PAGO).nullable().optional(),

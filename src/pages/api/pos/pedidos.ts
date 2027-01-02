@@ -17,6 +17,7 @@ import { normalizeTelefono } from "../../../lib/clientes";
 import { costoEnvioDeModo } from "../../../lib/entrega";
 import { moduloFaltantePedidoPos, modulosDesdeContenido } from "../../../lib/modulos";
 import { respuestaModuloInactivo } from "../../../lib/modulosServer";
+import { evaluateCupon, normalizeCuponCodigo, type CuponRow } from "../../../lib/cupones";
 import { envioDiferidoSchema, notaEnvioDiferido, totalCambio, type EnvioDiferido } from "../../../lib/posCola";
 import {
   ejecutarOperacion,
@@ -182,7 +183,39 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const [catalog, descuentoPct] = await Promise.all([getAllItemsForPricing(), getActiveDiscountPct()]);
-    const priced = recalculatePedido(body.items_json, catalog, { descuentoPct, costoEnvio });
+    const prePriced = recalculatePedido(body.items_json, catalog, { descuentoPct, costoEnvio });
+    if (!prePriced.ok) {
+      return new Response(JSON.stringify({ ok: false, error: prePriced.error }), { status: 400, headers });
+    }
+
+    let cuponRow: CuponRow | null = null;
+    let cuponDescuentoUsd = 0;
+    const rawCupon = body.cupon_codigo ? normalizeCuponCodigo(body.cupon_codigo) : "";
+    if (rawCupon) {
+      if (!modulosDesdeContenido(siteContent).cupones) {
+        return respuestaModuloInactivo("cupones");
+      }
+      const { data: foundCupon, error: cuponErr } = await supabase
+        .from("cupones")
+        .select("*")
+        .eq("codigo", rawCupon)
+        .maybeSingle();
+      if (cuponErr || !foundCupon) {
+        return new Response(JSON.stringify({ ok: false, error: "Cupón no válido" }), { status: 400, headers });
+      }
+      const baseAfterPromo = Math.max(0, Math.round((prePriced.subtotal - prePriced.descuento) * 100) / 100);
+      const evalRes = evaluateCupon(foundCupon as unknown as CuponRow, baseAfterPromo);
+      if (!evalRes.valid) {
+        return new Response(JSON.stringify({ ok: false, error: evalRes.reason }), { status: 400, headers });
+      }
+      cuponRow = foundCupon as unknown as CuponRow;
+      cuponDescuentoUsd = evalRes.descuento_usd;
+    }
+
+    const priced =
+      cuponDescuentoUsd > 0
+        ? recalculatePedido(body.items_json, catalog, { descuentoPct, cuponDescuentoUsd, costoEnvio })
+        : prePriced;
     if (!priced.ok) {
       return new Response(JSON.stringify({ ok: false, error: priced.error }), { status: 400, headers });
     }
@@ -217,6 +250,12 @@ export const POST: APIRoute = async ({ request }) => {
           subtotal: priced.subtotal,
           descuento: priced.descuento,
           descuento_pct: priced.descuento_pct,
+          ...(cuponRow
+            ? {
+                cupon_codigo: cuponRow.codigo,
+                cupon_descuento: priced.cupon_descuento,
+              }
+            : {}),
           costo_envio: priced.costo_envio,
           zona_id: zonaId,
           total_bs: totalBs,
@@ -250,6 +289,8 @@ export const POST: APIRoute = async ({ request }) => {
             subtotal: priced.subtotal,
             descuento: priced.descuento,
             descuento_pct: priced.descuento_pct,
+            cupon_codigo: cuponRow?.codigo ?? null,
+            cupon_descuento: priced.cupon_descuento,
             costo_envio: priced.costo_envio,
             total: priced.total,
             total_bs: totalBs,
