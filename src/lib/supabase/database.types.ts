@@ -808,7 +808,10 @@ export type Database = {
         Row: {
           id: string;
           nombre: string;
+          rif: string | null;
           telefono: string | null;
+          direccion: string | null;
+          email: string | null;
           nota: string | null;
           activo: boolean;
           created_at: string;
@@ -816,7 +819,10 @@ export type Database = {
         Insert: {
           id?: string;
           nombre: string;
+          rif?: string | null;
           telefono?: string | null;
+          direccion?: string | null;
+          email?: string | null;
           nota?: string | null;
           activo?: boolean;
         };

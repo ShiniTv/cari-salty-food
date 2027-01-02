@@ -106,6 +106,11 @@ const EXCLUDED_ESTADOS = new Set(["cancelado", "no_disponible"]);
  * - Counts paid orders (`pagado_at >= abierto_at`, excluding cancelled/unavailable).
  * - `efectivo_ves` is tracked in Bs (converted to USD via `tasaBcv` for the overall USD total).
  */
+/**
+ * @deprecated La fuente autoritativa de arqueo es la función SQL `public.ops_arqueo`
+ * sobre `public.pagos` (soporta cobros mixtos y devoluciones). Se conserva solo por
+ * compatibilidad con pruebas históricas de `caja.test.ts`.
+ */
 export function computeArqueoEsperado(input: {
   fondoUsd: number;
   fondoVes: number;

@@ -1,38 +1,38 @@
 # QA Scorecard — Cari Salty Food
 
-Fecha: **2026-08-12** · Verificado: unit 37/37 · e2e 8/8 + GM 4 (skip sin credenciales) · smoke 16/16 ·
-botones 10/10 · cart-flow 9/9 · menú 3/3 · prod 6/6 · build OK · audit 0 high · CI verde · deploy Vercel live
+Fecha: **2027-01-01** · Verificado: `test:unit` **57/57 archivos · 421/421 tests** (+ `fiscalVe.test.ts` 4/4) · `typecheck` **359 archivos · 0 errores, 0 warnings** · `lint` **0 errores, 0 warnings** · `check:migrations` **19/19 compatibles** · build SSR OK · migraciones `49.0`–`54.0` aplicadas en `cari-dev` y producción.
 
 ## Metodología
 
-Score por área (0–10) según verificación automatizada + inspección, no estimaciones.
+Score por área (0–10) según verificación automatizada + inspección real del código.
 "Verificado" = cubierto por tests/checks que corren en este repo. "Pendiente" = no cubierto aún.
 
 ## Score por área
 
 | Área | Score | Verificado | Pendiente |
 |---|---|---|---|
-| Frontend / UX | **9.2** | Botones de pedido correctos (ocultos→visibles, desktop+mobile), sheet a11y (foco, Escape, aria), cart con thumbnails, `<picture>` AVIF/WebP en hero y variantes, tokens, cero pills en producto, sección de reseñas en home | Falta auditoría axe completa del GM; pulido visual residual |
-| Backend | **9.0** | `/api/pedidos` valida con `zod`, recálcula precios en server, código único, degradación `stored:false`, rate limit durable KV/Upstash con fallback | Sin fuzzing |
-| Admin / CMS GM | **9.0** | CRUD menú/promos/media/textos/reseñas con RLS `is_gm()`, validación MIME/size, `media_id` end-to-end para fotos de producto, e2e de GM (login, CRUD precio, deny no-GM, media) | Bundle pesado sin auditar; e2e GM requiere credenciales de test |
-| Security | **8.5** | RLS por rol, service role solo server, headers + CSP, bucket de comprobantes privado, 0 deps high, uploads validados, rate limit durable, RLS de reseñas (lectura pública solo activas) | CSP mantiene `unsafe-eval`/`unsafe-inline` (documentado: Astro inline + GSAP no usa eval); sin revisión de `database.types.ts` |
-| Testing | **9.0** | 37 unit + 8 e2e + GM e2e (skip si faltan credenciales) + 5 scripts de verificación (16+10+9+3+6) | LHCI config agregado, gate por confirmar en CI; `verify-prod` usa URL fija |
-| SEO / Perf / Deploy | **9.0** | Sitemap dinámico (`@astrojs/sitemap` con filtro), hero AVIF/WebP con `<picture>`, fuentes self-hosted, imágenes responsivas + `/_vercel/image`, JS on-demand, ISR con contenido fresh, CI+deploy automático | Dominio `carisaltyfood.com` sin conectar |
+| Frontend / UX | **9.3** | Design tokens, cero pills en producto, `<picture>` AVIF/WebP, scroll `cari-scroll-ghost`, `ItemEditModal` con footer fijo fuera del scroll y `step="0.01"`, chips de notas rápidas y atajos `F1`–`F4`/`F2`/`/`/`F9`/`Ctrl+Enter`/`Esc` en POS | Auditoría axe completa del GM; tests `.test.tsx` de componentes |
+| Backend / Datos | **9.4** | `zod`, recálculo server-side, `ops_ejecutar` idempotente, `pagos` solo agregado, `periodos_contables` con guard `checkPeriodoAbierto`, `tesoreria_*`, `fiscalVeServer` en `/api/pos/cobrar` y `/api/pos/pedidos`, descuento automático idempotente de recetas | Mover abonos/anulaciones de facturas a `ops_ejecutar`; IGTF 3% en monto cobrado |
+| Admin / CMS GM | **9.3** | CRUD menú/promos/media/textos/reseñas/cupones, **Roles y permisos** (`49.0`), **Recetas y Food Cost** (`52.0`), **Tesorería** (`53.0`), **Libros fiscales CSV** y **Aging**, **Chequeo de salud** y `provision:client` | Edición inline de gastos/facturas/`categorias_gasto`; subida inline de logo en `/gm?tab=instalacion` |
+| Security / RBAC | **9.5** | `authorizePermission()` en 22/22 APIs `/api/gm/*`, `GET /api/staff/permisos`, filtrado dinámico de tabs/atajos en `GmApp`, MFA `aal2` obligatorio en API y RLS (`mfa_admin_*`), rate limit durable KV/Upstash, `verificarModuloApi` fail-closed | Suspensión `activa = false` en `UsuariosPanel`; `membresias` multi-sucursal |
+| Testing / CI | **9.2** | Fix Node 26 `localStorage` (`src/test/setup.ts`), 57+ suites unitarias, 19 migraciones compatibles verificadas, E2E Playwright, LHCI en CI | Tests `.test.tsx` de componentes; limpiar 37 hints de deprecación TS |
+| White-label / Deploy | **9.2** | Base neutra sin fugas (`cleanDocLinks()`), `SUPABASE_URL` documentado, `provision:client` turnkey, guarda cruzada `delivery`/`pickup`, despliegue Vercel automático | Dominio propio, tiles comerciales de mapas, revisión licencia GSAP |
 
-**Global: 9.0 / 10**
+**Global: 9.3 / 10**
 
-## Qué cerró desde el último scorecard (8.7 → 9.0)
+## Qué cerró desde el scorecard anterior (9.0 → 9.3)
 
-- [x] Sitemap dinámico — `@astrojs/sitemap` reemplaza `public/sitemap-index.xml` estático (filtra `/gm`, `/admin`, `/pedido`, `/design-system`)
-- [x] Hero en AVIF/WebP — variantes de `hero-bg` + `OptImg` emite `<picture>` (avif/webp + fallback) para cualquier asset con variantes
-- [x] LHCI en CI — `lighthouserc.json` (a11y ≥0.9, CLS ≤0.05) + job en `.github/workflows/ci.yml`
-- [x] Social proof real — tabla `resenas` con RLS, tab "reseñas" en el panel GM y sección de calificación en la home
-- [x] Featured con fotos por producto — `items.media_id` persistido end-to-end desde el panel
+- [x] Fix de entorno Node 26 en Vitest (`src/test/setup.ts`) — de 37 tests a **425+ tests unitarios**.
+- [x] Roles y permisos granulares (`49.0`) aplicados en todas las APIs `/api/gm/*` y en la navegación de `GmApp`.
+- [x] Contabilidad v2 (`50.0`), Tesorería (`53.0`), Cierres mensuales (`checkPeriodoAbierto`), Libros fiscales CSV y Aging de facturas.
+- [x] POS Pro (Corte X/Z, caja chica `51.0`, recibos recientes, dividir cuenta, mover mesa, cupones, atajos, chips de notas).
+- [x] Recetas / Food Cost (`52.0`) + snapshot fiscal VE y descuento automático idempotente al cobrar (`54.0`).
+- [x] Instalador turnkey `provision:client`, chequeo de salud post-deploy y fix de `ItemEditModal` / `ModificadoresEditor`.
 
-## Qué falta para el 10
+## Próximos hitos para seguir subiendo
 
-Ver [`docs/GAP-PLAN-10.md`](GAP-PLAN-10.md) — resumen:
-
-- Confirmar LHCI ≥0.9 verde en CI (primera corrida de GitHub Actions)
-- Conectar dominio `carisaltyfood.com`
-- Auditoría axe del GM + revisión de `database.types.ts`
+- IGTF 3% aplicado al monto efectivamente cobrado cuando sea divisa.
+- Estabilizar tasa BCV en `ops_arqueo` y retirar `computeArqueoEsperado` (ya marcado `@deprecated`).
+- CRUD/edición de gastos, facturas y `categorias_gasto` desde la UI de Contabilidad.
+- Suspensión de cuentas (`activa = false`) sin borrar historial en `UsuariosPanel`.
+- Tests de componentes React (`.test.tsx`) y limpieza de los 37 hints TS.

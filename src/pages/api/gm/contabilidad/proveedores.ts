@@ -166,7 +166,10 @@ export const PATCH: APIRoute = async ({ request }) => {
     const { id, ...rest } = parsed.data;
     const update: Database["public"]["Tables"]["proveedores"]["Update"] = {};
     if (rest.nombre !== undefined) update.nombre = rest.nombre;
+    if (rest.rif !== undefined) update.rif = rest.rif || null;
     if (rest.telefono !== undefined) update.telefono = rest.telefono || null;
+    if (rest.direccion !== undefined) update.direccion = rest.direccion || null;
+    if (rest.email !== undefined) update.email = rest.email || null;
     if (rest.nota !== undefined) update.nota = rest.nota || null;
     if (rest.activo !== undefined) update.activo = rest.activo;
 
