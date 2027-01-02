@@ -59,17 +59,17 @@ export function ModificadoresEditor({ value, onChange }: Props) {
 
   return (
     <div className="space-y-3 border-t border-white/10 pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <span className={labelClass}>Extras y modificadores</span>
-          <p className="mt-0.5 text-[11px] text-white/40">
+          <p className="mt-0.5 text-[11px] leading-snug text-white/45">
             Opcionales o obligatorios (ej. término, salsas, extra queso).
           </p>
         </div>
         <button
           type="button"
           onClick={addGroup}
-          className="border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[12px] font-medium text-white/80 transition hover:border-[var(--color-orange)] hover:text-white"
+          className="shrink-0 whitespace-nowrap border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-white/85 transition hover:border-[var(--color-orange)] hover:text-white"
         >
           + Grupo
         </button>
@@ -142,14 +142,15 @@ export function ModificadoresEditor({ value, onChange }: Props) {
                       onChange={(e) => updateOption(gIdx, oIdx, { nombre: e.target.value })}
                       className={`${inputClass} min-w-[8.5rem] flex-1 py-1.5 sm:text-[12px]`}
                     />
-                    <div className="relative w-20 shrink-0">
+                    <div className="relative w-24 shrink-0">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-white/40">
                         $
                       </span>
                       <input
                         type="number"
                         min={0}
-                        step={0.1}
+                        step={0.01}
+                        inputMode="decimal"
                         aria-label="Precio extra USD"
                         value={opt.precio}
                         onChange={(e) =>
