@@ -28,6 +28,14 @@ import { fetchPaginasReporte, verificarDetallePagos, type ReportePago } from "..
 import { ConciliacionReportePanel } from "./ConciliacionReporte";
 import { PeriodosContablesCard } from "./PeriodosContablesCard";
 import { TesoreriaPanel } from "./TesoreriaPanel";
+import { downloadCsv } from "../../lib/csv";
+import {
+  buildLibroComprasRows,
+  buildLibroVentasRows,
+  computeAgingFacturas,
+  LIBRO_COMPRAS_HEADERS,
+  LIBRO_VENTAS_HEADERS,
+} from "../../lib/librosFiscales";
 import { useUsdVesRate } from "../../lib/useUsdVesRate";
 import { Badge, Card, EmptyState, MobileSplitView, Spinner, Toggle } from "./ui";
 import { MenuSelect } from "./MenuSelect";
@@ -345,6 +353,59 @@ export function ContabilidadPanel({
       setExporting(null);
     }
   }
+
+  async function exportLibroCsv(kind: "compras" | "ventas") {
+    setExporting("excel");
+    setError(null);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Sesión expirada. Recargá el panel.");
+      const res = await fetch(
+        `/api/gm/contabilidad/resumen?vista=${encodeURIComponent(vista)}&fecha=${encodeURIComponent(fecha)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        resumen?: ResumenContable;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok || !json.resumen) {
+        throw new Error(json?.error || "No pudimos cargar el resumen");
+      }
+      const actual = json.resumen;
+      const range = { desde: actual.periodo.startDate, hasta: actual.periodo.endDate };
+      if (kind === "compras") {
+        const [allFacturas, allProveedores] = await Promise.all([
+          fetchPaginasReporte<FacturaWithSaldo & { proveedor_nombre?: string | null }>(
+            "/api/gm/contabilidad/facturas", range, token, "facturas",
+          ),
+          fetchPaginasReporte<ProveedorRow>("/api/gm/contabilidad/proveedores", {}, token, "proveedores"),
+        ]);
+        downloadCsv(
+          `libro-compras-${range.desde}_a_${range.hasta}.csv`,
+          LIBRO_COMPRAS_HEADERS,
+          buildLibroComprasRows(allFacturas, allProveedores),
+        );
+        success("Libro de Compras (CSV) descargado");
+      } else {
+        const pagos = await fetchPaginasReporte<ReportePago>(
+          "/api/gm/reportes/ventas", { ...range, detalle: "pagos" }, token, "pagos",
+        );
+        downloadCsv(
+          `libro-ventas-${range.desde}_a_${range.hasta}.csv`,
+          LIBRO_VENTAS_HEADERS,
+          buildLibroVentasRows(pagos),
+        );
+        success("Libro de Ventas (CSV) descargado");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error exportando libro CSV");
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  const aging = useMemo(() => computeAgingFacturas(facturas, caracasToday()), [facturas]);
 
   async function onSelectFacturaEnGasto(facturaId: string) {
     setGFacturaId(facturaId);
@@ -716,6 +777,22 @@ export function ContabilidadPanel({
             className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-white/85 transition hover:border-white/35 hover:text-white disabled:opacity-40"
           >
             PDF / Imprimir
+          </button>
+          <button
+            type="button"
+            disabled={loading || exporting !== null}
+            onClick={() => void exportLibroCsv("compras")}
+            className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-medium text-white/80 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
+          >
+            CSV Compras
+          </button>
+          <button
+            type="button"
+            disabled={loading || exporting !== null}
+            onClick={() => void exportLibroCsv("ventas")}
+            className="inline-flex h-8 items-center gap-1.5 border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-medium text-white/80 transition hover:border-[var(--color-orange)]/60 hover:text-white disabled:opacity-40"
+          >
+            CSV Ventas
           </button>
           <StaffIconButton label="Recargar contabilidad" disabled={loading || busy} onClick={() => void loadAll()}>
             <CariIcon name="refresh" size={16} className={loading ? "animate-spin" : undefined} />
@@ -1272,6 +1349,30 @@ export function ContabilidadPanel({
           }
           list={
           <div className="flex flex-col lg:min-h-0 lg:overflow-hidden">
+            {facturasAbiertas.length > 0 && (
+              <div className="mb-2 grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <div className="border border-white/10 bg-black/25 px-2.5 py-1.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/45">Al día</p>
+                  <p className="text-[13px] font-semibold tabular-nums text-emerald-300">{fmtUsd(aging.al_dia.saldo_usd)}</p>
+                  <p className="text-[10px] text-white/40">{aging.al_dia.count} fac.</p>
+                </div>
+                <div className="border border-white/10 bg-black/25 px-2.5 py-1.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/45">Venc. 1-30d</p>
+                  <p className="text-[13px] font-semibold tabular-nums text-amber-300">{fmtUsd(aging.vencida_1_30.saldo_usd)}</p>
+                  <p className="text-[10px] text-white/40">{aging.vencida_1_30.count} fac.</p>
+                </div>
+                <div className="border border-white/10 bg-black/25 px-2.5 py-1.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/45">Venc. 31-60d</p>
+                  <p className="text-[13px] font-semibold tabular-nums text-orange-300">{fmtUsd(aging.vencida_31_60.saldo_usd)}</p>
+                  <p className="text-[10px] text-white/40">{aging.vencida_31_60.count} fac.</p>
+                </div>
+                <div className="border border-white/10 bg-black/25 px-2.5 py-1.5">
+                  <p className="text-[10px] uppercase tracking-wider text-white/45">Venc. +60d</p>
+                  <p className="text-[13px] font-semibold tabular-nums text-red-300">{fmtUsd(aging.vencida_60_mas.saldo_usd)}</p>
+                  <p className="text-[10px] text-white/40">{aging.vencida_60_mas.count} fac.</p>
+                </div>
+              </div>
+            )}
             {facturas.length === 0 ? (
               <EmptyState
                 icon="bag"
